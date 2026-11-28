@@ -22,7 +22,7 @@ export async function invoiceSmsEligibility(row:typeof studioInvoices.$inferSele
  result.phone=client.phone;
  if(client.smsConsentStatus==='OPTED_OUT')return {...result,reason:'The client opted out of SMS. They can text START to the artist’s number to opt back in.'};
  result.consent=await hasScopedSmsConsent({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,phone:client.phone});
- if(!result.consent)return {...result,reason:'No current SMS consent is recorded for this artist and phone. Obtain and record consent through a supported SMS opt-in method. An existing conversation alone does not establish that this invoice responds to the client’s inquiry.'};
+ if(!result.consent)return {...result,reason:'The client has not opted in to texts from this artist. Ask the client to complete SMS opt-in, then check consent and text the invoice.'};
  if(row.status!=='OPEN'||!row.hostedUrl||!/^https:\/\/(?:invoice|pay)\.stripe\.com\//.test(row.hostedUrl))return {...result,reason:'Create an open invoice payment link before sending.'};
  if(row.smsStatus==='SENT'&&!allowPreviouslySent)return {...result,reason:'This invoice was already submitted by SMS. Check delivery in Inbox.'};
  if(row.smsStatus!=='NOT_SENT'&&!(allowPreviouslySent&&row.smsStatus==='SENT'))return {...result,reason:'SMS delivery needs review in Inbox or with the provider before sending again.'};

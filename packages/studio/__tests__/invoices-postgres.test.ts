@@ -419,8 +419,8 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   await local.query("INSERT INTO messages(conversation_id,sender_type,role,content,external_message_id,metadata) VALUES($1,'CLIENT','user','Question about a service','SM_inbound_synthetic','{\"provider\":\"twilio\",\"studioPhone\":\"+15555550100\"}')",[smsConversation]);
   await local.query("UPDATE clients SET sms_consent_status='INBOUND_ONLY' WHERE id=$1",[clientId]);
   let eligibility=await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json();
-  assert.equal(eligibility.eligible,false);assert.match(eligibility.reason,/conversation alone/);
-  await assert.rejects(sendInvoiceSms(smsInvoice,sender,delivery),/conversation alone/);
+  assert.equal(eligibility.eligible,false);assert.match(eligibility.reason,/not opted in/);
+  await assert.rejects(sendInvoiceSms(smsInvoice,sender,delivery),/not opted in/);
   await local.query("UPDATE clients SET sms_opt_in=true,sms_consent_status='OPTED_IN' WHERE id=$1",[clientId]);
   const peerForm=randomUUID();
   await local.query("INSERT INTO artist_consent_forms(id,organization_id,artist_id,slug,disclosure_text) VALUES($1,$2,$3,'synthetic-peer','Synthetic disclosure')",[peerForm,org,peer]);
@@ -434,7 +434,7 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   await local.query("INSERT INTO phone_numbers(organization_id,artist_id,phone_number,provider,compliance_status) VALUES($1,$2,'+15555550103','twilio','APPROVED')",[org,peer]);
   assert.equal((await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json()).eligible,false);
   await local.query("INSERT INTO phone_numbers(organization_id,artist_id,phone_number,provider,compliance_status) VALUES($1,$2,'+15555550100','twilio','APPROVED')",[org,artist]);
-  eligibility=await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json();assert.equal(eligibility.eligible,true);
+  eligibility=await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json();assert.equal(eligibility.eligible,true);assert.equal(eligibility.optIn.number,'+15555550100');assert.equal(eligibility.optIn.disclosure,'Synthetic disclosure');
   await local.query("UPDATE phone_numbers SET compliance_status='NOT_REGISTERED' WHERE organization_id=$1 AND artist_id=$2",[org,artist]);
   eligibility=await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json();assert.equal(eligibility.eligible,false);assert.match(eligibility.reason,/approved for messaging/);
   await local.query("UPDATE phone_numbers SET compliance_status='APPROVED' WHERE organization_id=$1 AND artist_id=$2",[org,artist]);

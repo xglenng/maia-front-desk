@@ -14,7 +14,7 @@ test('SMS eligibility failure does not hide a successful email submission',async
 });
 test('send and resend require valid retry identifiers',()=>{
  const invoiceId='11111111-1111-4111-8111-111111111111';
- for(const action of ['SEND_INVOICE','RESEND_INVOICE']){
+ for(const action of ['SEND_INVOICE','RESEND_INVOICE','RESEND_SMS']){
   assert.equal(invoiceActionInput.safeParse({invoiceId,action}).success,false);
   assert.equal(invoiceActionInput.safeParse({invoiceId,action,requestId:invoiceId}).success,true);
  }

@@ -105,9 +105,9 @@ async function post(request:NextRequest){
    const [invoice]=await db.select(invoiceFields).from(studioInvoices).where(and(eq(studioInvoices.id,row.id),eq(studioInvoices.organizationId,user.organization_id)));
    return NextResponse.json({invoice,deliveryResults,message:'Invoice delivery attempted. Review the email and SMS results.'},{headers});
   }
-  if(action.data.action==='SEND_SMS'){
+  if(action.data.action==='SEND_SMS'||action.data.action==='RESEND_SMS'){
    if(remote.status!=='open')return NextResponse.json({error:'Only open invoices can be sent.'},{status:409,headers});
-   try{return NextResponse.json(await sendInvoiceSms(row,undefined,invoiceDelivery(remote)),{headers});}catch(error){const [updated]=await db.select(invoiceFields).from(studioInvoices).where(and(eq(studioInvoices.organizationId,user.organization_id),eq(studioInvoices.id,row.id)));return NextResponse.json({error:error instanceof Error?error.message:'Unable to send invoice SMS.',invoice:updated},{status:409,headers});}
+   try{return NextResponse.json(await sendInvoiceSms(row,undefined,invoiceDelivery(remote),action.data.action==='RESEND_SMS'?action.data.requestId:undefined),{headers});}catch(error){const [updated]=await db.select(invoiceFields).from(studioInvoices).where(and(eq(studioInvoices.organizationId,user.organization_id),eq(studioInvoices.id,row.id)));return NextResponse.json({error:error instanceof Error?error.message:'Unable to send invoice SMS.',invoice:updated},{status:409,headers});}
   }
   if(action.data.action==='SEND_EMAIL'||action.data.action==='RESEND_EMAIL'){
    if(remote.status!=='open')return NextResponse.json({error:'Only open invoices can be sent.'},{status:409,headers});

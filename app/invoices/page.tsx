@@ -108,6 +108,7 @@ export default function Invoices() {
       eligible: boolean;
       reason: string;
       delivery: string | null;
+      optIn?: {number:string;disclosure:string;publicUrl:string|null}|null;
     } | null>(null),
     [smsLoading, setSmsLoading] = useState(false),
     [smsError, setSmsError] = useState(""),
@@ -130,6 +131,8 @@ export default function Invoices() {
     } | null>(null),
     [emailSending, setEmailSending] = useState(false),
     [emailForm, setEmailForm] = useState({ open: false, address: "", confirmed: false });
+  const [deliveryResults,setDeliveryResults]=useState<{email:{status:string;message:string};sms:{status:string;message:string}}|null>(null);
+  const [optInCopied,setOptInCopied]=useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuActionResult, setMenuActionResult] = useState<{
     type: "error" | "success";
@@ -142,6 +145,7 @@ export default function Invoices() {
   useEffect(() => {
     setMenuOpen(false);
     setMenuActionResult(null);
+    setDeliveryResults(null);setOptInCopied(false);
   }, [selected?.id]);
   useEffect(() => {
     setSmsDetails(null);
@@ -199,9 +203,11 @@ export default function Invoices() {
         eligible: data.eligible,
         reason: data.reason,
         delivery: current?.delivery || null,
+        optIn: current?.optIn,
       }));
       setPhoneOpen(false);
       setMessage("Phone number saved. No message was sent.");
+      setSmsVersion(current=>current+1);
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "Unable to save phone number.",
@@ -320,6 +326,7 @@ export default function Invoices() {
       setMessage(
         "Draft saved. Review it before creating a payment link or sending an SMS.",
       );
+      setSmsVersion(current=>current+1);
       await load();
     } catch (error) {
       setError(
@@ -329,7 +336,7 @@ export default function Invoices() {
       setBusy(false);
     }
   }
-  async function action(action: "ISSUE" | "SYNC" | "SEND_SMS" | "SEND_EMAIL" | "VOID" | "MARK_PAID" | "RESEND_EMAIL" | "SEND_INVOICE" | "RESEND_INVOICE") {
+  async function action(action: "ISSUE" | "SYNC" | "SEND_SMS" | "SEND_EMAIL" | "VOID" | "MARK_PAID" | "RESEND_EMAIL" | "SEND_INVOICE" | "RESEND_INVOICE" | "RESEND_SMS") {
     if (!selected || actionRunning.current) return;
     if (["ISSUE", "SEND_INVOICE"].includes(action) && !selected.clientEmail && !selected.stripeInvoiceId && issueEmail.trim()) {
       if (!invoiceEmail.safeParse(issueEmail).success) {
@@ -341,7 +348,8 @@ export default function Invoices() {
     setBusy(true);
     setError("");
     setMessage("");
-    if (action === "SEND_SMS") setSmsSendFeedback(null);
+    setDeliveryResults(null);
+    if (action === "SEND_SMS" || action === "RESEND_SMS") setSmsSendFeedback(null);
     if (action === "SEND_EMAIL") setEmailFeedback(null);
     try {
       const response = await fetch("/api/invoices", {
@@ -355,7 +363,7 @@ export default function Invoices() {
           !selected.stripeInvoiceId && issueEmail.trim()
             ? { customerEmail: issueEmail.trim() }
             : {}),
-          ...(["RESEND_EMAIL", "SEND_INVOICE", "RESEND_INVOICE"].includes(action)?{requestId:resendRequest.current}:{}),
+          ...(["RESEND_EMAIL", "SEND_INVOICE", "RESEND_INVOICE", "RESEND_SMS"].includes(action)?{requestId:resendRequest.current}:{}),
           ...(action === "SEND_EMAIL" && emailForm.address
             ? { recipientEmail: emailForm.address.trim() }
             : {}),
@@ -366,17 +374,17 @@ export default function Invoices() {
       if (!response.ok) throw Error(data.error || "Unable to update invoice.");
       if (action === "SEND_INVOICE" || action === "RESEND_INVOICE") {
         const results = data.deliveryResults;
-        setMessage(`Email: ${results.email.message} SMS: ${results.sms.message}`);
+        setDeliveryResults(results);
         if (results.email.status === 'FAILED' || results.sms.status === 'FAILED') {
           setError('Some delivery attempts could not be completed. Review the results before retrying.');
         }
         // Keep the request key after a partial failure so retrying cannot duplicate a successful resend.
         if (results.email.status !== 'FAILED' && results.sms.status !== 'FAILED') resendRequest.current = crypto.randomUUID();
-      } else if (action === "SEND_SMS") {
+      } else if (action === "SEND_SMS" || action === "RESEND_SMS") {
         setSmsSendFeedback({
           invoiceId: selected.id,
           type: "success",
-          message: data.message || "Invoice sent by SMS.",
+          message: data.message || "Invoice submitted by SMS.",
         });
         if (sendButtonRef.current) {
           setTimeout(() => {
@@ -392,6 +400,7 @@ export default function Invoices() {
             }
           }, 0);
         }
+        if(action === "RESEND_SMS") resendRequest.current=crypto.randomUUID();
       } else if (action === "RESEND_EMAIL") {
         resendRequest.current=crypto.randomUUID();setMessage("Invoice resent by email.");
       } else if (action === "SEND_EMAIL") {
@@ -413,7 +422,7 @@ export default function Invoices() {
     } catch (error) {
       const msg =
         error instanceof Error ? error.message : "Unable to update invoice.";
-      if (action === "SEND_SMS") {
+      if (action === "SEND_SMS" || action === "RESEND_SMS") {
         setSmsSendFeedback({
           invoiceId: selected.id,
           type: "error",
@@ -443,7 +452,7 @@ export default function Invoices() {
         setError(msg);
       }
     } finally {
-      if (action === "SEND_SMS") setSmsVersion(current => current + 1);
+      setSmsVersion(current => current + 1);
       actionRunning.current = false;
       setBusy(false);
     }
@@ -832,6 +841,7 @@ export default function Invoices() {
       )}
       {selected && (
         <section className="checkout-cart">
+          {deliveryResults&&<div className="invoice-channel-results" aria-label="Invoice delivery results">{(['email','sms'] as const).map(channel=><p key={channel} className={deliveryResults[channel].status==='FAILED'?'checkout-error':'checkout-receipt'} role={deliveryResults[channel].status==='FAILED'?'alert':'status'}><strong>{channel==='email'?'Email':'SMS'}:</strong> {deliveryResults[channel].message}</p>)}</div>}
           <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
             <h2 ref={reviewHeadingRef} tabIndex={-1} className="invoice-review-heading" style={{ flex: 1, margin: 0 }}>Invoice details</h2>
             <div className="invoice-menu-container">
@@ -979,6 +989,20 @@ export default function Invoices() {
           {selected.status !== "VOID" && shareUrl && <div className="invoice-link-row"><label>Invoice link<input readOnly value={shareUrl} onFocus={event => event.currentTarget.select()} /></label><button className="invoice-copy-button" onClick={() => void copyPaymentLink(selected.id, shareUrl)} aria-label="Copy invoice link"><UiIcon name="copy" /></button><a href={shareUrl} target="_blank" rel="noreferrer">Open invoice</a></div>}
           {shareError && <p role="alert">{shareError}</p>}
           {copyFeedback?.invoiceId === selected.id && <p role="status">{copyFeedback.message}</p>}
+          {selected.status==='OPEN'&&<section className="invoice-text-panel" aria-label="Text invoice"><h3>Text invoice</h3>
+            {!selected.clientId?<p>Choose a saved client with a phone number to text this invoice.</p>:<>
+              {smsLoading&&<p role="status">Checking SMS permission…</p>}{smsError&&<p role="alert">{smsError}</p>}
+              {smsDetails?.phone&&<p>Client phone: {smsDetails.phone}</p>}
+              {smsDetails&&!smsDetails.consent&&<><p>The client needs to opt in before Maia can text this invoice. No email address is needed.</p>
+                {smsDetails.optIn?<><p>From the client’s phone ({smsDetails.phone||'their mobile number'}), text <strong>START</strong> to <strong>{smsDetails.optIn.number}</strong>.</p><p>{smsDetails.optIn.disclosure}</p>{smsDetails.optIn.publicUrl&&<a href={smsDetails.optIn.publicUrl} target="_blank" rel="noreferrer">View SMS opt-in information</a>}<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(`${smsDetails.optIn!.disclosure} To opt in, text START to ${smsDetails.optIn!.number}.${smsDetails.optIn!.publicUrl?' '+smsDetails.optIn!.publicUrl:''}`);setOptInCopied(true);}catch{setError('Unable to copy. Share the opt-in instructions shown above.');}}}>{optInCopied?'Instructions copied':'Copy opt-in instructions'}</button></>:<p>Finish this artist’s <a href="/settings/sms?tab=consent">SMS consent setup</a> and number approval first.</p>}
+              </>}
+              {smsDetails&&!smsDetails.phone&&<form onSubmit={event=>void savePhone(event)}><label>Client mobile number<input type="tel" required value={phoneInput} onChange={event=>setPhoneInput(event.target.value)}/></label><button disabled={busy}>Save phone number</button></form>}
+              {smsDetails?.consent&&<p>SMS opt-in is recorded.</p>}
+              {smsDetails?.reason&&smsDetails.consent&&<p>{smsDetails.reason}</p>}
+              <div className="invoice-text-actions"><button type="button" disabled={smsLoading||busy} onClick={()=>setSmsVersion(current=>current+1)}>Check SMS consent</button><button type="button" className="checkout-primary" disabled={busy||smsLoading||!smsDetails?.consent||!smsDetails.eligible} onClick={()=>void action(selected.smsStatus==='SENT'?'RESEND_SMS':'SEND_SMS')}>{busy?'Sending…':selected.smsStatus==='SENT'?'Resend invoice by text':'Text invoice'}</button></div>
+              {smsSendFeedback?.invoiceId===selected.id&&<p role={smsSendFeedback.type==='error'?'alert':'status'}>{smsSendFeedback.message}</p>}
+            </>}
+          </section>}
           {selected.status === "OPEN" && <div className="invoice-simple-actions"><button disabled={busy} onClick={()=>void action('RESEND_INVOICE')}>{busy ? 'Sending…' : 'Resend invoice'}</button></div>}
         </section>
       )}
