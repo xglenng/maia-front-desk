@@ -281,6 +281,13 @@
       "when": 1795710000000,
       "tag": "0039_artist_clients",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1795910400000,
+      "tag": "0040_platform_admin_accounts",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,7 @@ import { identity, cookieName, sameOrigin } from '@/packages/auth/server';
 import { pool } from '@/packages/db/src';
 import { digest } from '@/packages/auth/crypto';
 export async function GET(req: NextRequest) {
-  const user=await identity(req);
+  const user=await identity(req, true);
   if (!user) return NextResponse.json({user:null},{status:401,headers:{'Cache-Control':'no-store'}});
   return NextResponse.json({user},{headers:{'Cache-Control':'no-store'}});
 }

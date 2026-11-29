@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { pool } from '@/packages/db/src';
 import { digest } from './crypto';
+import {platformAdmin} from '@/packages/usage/metrics';
 import { readWaiver } from './waiver-token';
 import {canManageStudioSettings,sharedStudioSettingsPath} from './settings-policy';
 
@@ -25,13 +26,18 @@ export function sameOrigin(req: Request) {
 
   return allowedOrigins.has(origin);
 }
-export async function identity(req: NextRequest): Promise<Identity | null> {
+export async function identity(req: NextRequest, allowPlatformAccount = false): Promise<Identity | null> {
   const raw = req.cookies.get(cookieName)?.value;
   if (!raw || !/^[a-f0-9]{64}$/.test(raw)) return null;
-  const result = await pool.query(`SELECT u.id,u.organization_id,u.role,u.name,u.email,o.slug AS organization_slug FROM auth_sessions s
-    JOIN users u ON u.id=s.user_id JOIN organizations o ON o.id=u.organization_id JOIN auth_credentials c ON c.user_id=u.id
+  const result = await pool.query(`SELECT u.id,coalesce(u.organization_id::text,'') AS organization_id,u.role,u.name,u.email,o.slug AS organization_slug FROM auth_sessions s
+    JOIN users u ON u.id=s.user_id LEFT JOIN organizations o ON o.id=u.organization_id JOIN auth_credentials c ON c.user_id=u.id
     WHERE s.token_hash=$1 AND s.expires_at>now() AND c.active=true`, [digest(raw)]);
-  return result.rows[0] || null;
+  const user=result.rows[0];
+  if(!user)return null;
+  // Only platform/session entry points may resolve a tenantless admin. All
+  // existing studio APIs fail closed, even if given an arbitrary tenant ID.
+  if(user.role==='PLATFORM_ADMIN')return allowPlatformAccount&&user.organization_id===''&&platformAdmin(user.id)?user:null;
+  return user.organization_id?user:null;
 }
 export function permitted(user: Identity, org: string, owner: boolean) {
   return user.organization_id === org && (owner ? user.role === 'OWNER' : ['OWNER','ARTIST'].includes(user.role));

@@ -5,7 +5,7 @@ import { modelCost, monthRange, platformAdmin, smsSegments } from '@/packages/us
 
 export async function GET(request: NextRequest) {
   const respond = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-  const user = await identity(request);
+  const user = await identity(request, request.nextUrl.searchParams.get('scope') === 'platform');
   if (!user) return respond({ error: 'Sign in required.' }, 401);
   const platform = request.nextUrl.searchParams.get('scope') === 'platform';
   const isAdmin = platformAdmin(user.id);

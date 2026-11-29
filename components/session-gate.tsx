@@ -11,7 +11,7 @@ import {avatarSmsStatus, type AvatarSmsStatus, type SmsNumberRecord} from '@/pac
 import {requestTypeLabel} from '@/packages/waivers/request-starters';
 import { BRAND_ASSET_ROOT } from '@/app/brand-assets';
 
-export type SessionUser = { id: string; name: string; email: string; organization_id: string; organization_slug?: string; role: 'OWNER' | 'ARTIST' };
+export type SessionUser = { id: string; name: string; email: string; organization_id: string; organization_slug?: string; role: 'OWNER' | 'ARTIST' | 'PLATFORM_ADMIN' };
 type Notification={id:string;clientName:string;createdAt:string;readAt:string|null} & (
   {kind:'REQUEST';submissionId:string;requestType:string} |
   {kind:'INVOICE';invoiceId:string;totalCents:number}
@@ -70,7 +70,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
     }
   },[]);
   useEffect(()=>{
-    if(publicPage||!user)return;
+    if(publicPage||!user||user.role==='PLATFORM_ADMIN')return;
     void loadNotifications();
     const timer=window.setInterval(()=>void loadNotifications(notificationPageRef.current),30000);
     return ()=>window.clearInterval(timer);
@@ -128,7 +128,8 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       if (!current || typeof current.id !== 'string' || typeof current.name !== 'string' ||
           typeof current.email !== 'string' || typeof current.organization_id !== 'string' || typeof current.role !== 'string') throw new Error('Invalid session response');
       if (!active) return;
-      if (current.role !== 'OWNER' && ownerPage) { window.location.replace('/?access=owner-required'); return; }
+      if(current.role==='PLATFORM_ADMIN'&&path!=='/platform'){window.location.replace('/platform');return;}
+      if (current.role !== 'OWNER' && current.role !== 'PLATFORM_ADMIN' && ownerPage) { window.location.replace('/?access=owner-required'); return; }
       userRef.current = current;
       setUser(current);
     }).catch(() => {
@@ -139,7 +140,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
     return () => { active = false; controller.abort(); window.clearTimeout(timer); };
   }, [publicPage, ownerPage, path, sessionRetry]);
   useEffect(()=>{
-    if(!accountOpen||!user)return;
+    if(!accountOpen||!user||user.role==='PLATFORM_ADMIN')return;
     const controller=new AbortController();
     setSmsState({kind:'loading'});setSmsNumberMessage('');
     fetch(`/api/twilio/status?organizationId=${encodeURIComponent(user.organization_id)}`,{cache:'no-store',signal:controller.signal})
@@ -167,6 +168,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       <noscript><p>JavaScript is required. Enable it and reload, or <a href="/login">sign in</a>.</p></noscript>
     </div>
   </main>;
+  if(user.role==='PLATFORM_ADMIN')return <SessionContext.Provider value={user}>{children}</SessionContext.Provider>;
   return <SessionContext.Provider value={user}><RefreshContext.Provider value={pageRefresh.registry}>
     <header className="session-bar">
       <a href="/" className="session-brand" aria-label="Maia home"><img src={`${BRAND_ASSET_ROOT}/icon-48.png`} width={32} height={32} alt="" /> Maia</a>

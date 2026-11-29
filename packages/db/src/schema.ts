@@ -22,12 +22,13 @@ export const organizations = pgTable("organizations", {
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
-  organizationId: uuid("organization_id").references(() => organizations.id).notNull(),
+  organizationId: uuid("organization_id").references(() => organizations.id),
   email: text("email").notNull(),
   name: text("name").notNull(),
   role: text("role").notNull().default("OWNER"),
   createdAt: timestamp("created_at").defaultNow().notNull()
 }, table => ({
+  platformAccountScope: check('users_platform_account_scope', sql`(${table.role} = 'PLATFORM_ADMIN' AND ${table.organizationId} IS NULL) OR (${table.role} <> 'PLATFORM_ADMIN' AND ${table.organizationId} IS NOT NULL)`),
   tenantIdentityUnique: uniqueIndex("users_id_organization_uidx").on(table.id, table.organizationId),
   normalizedEmailUnique: uniqueIndex("users_normalized_email_uidx").on(sql`lower(btrim(${table.email}))`),
 }));
