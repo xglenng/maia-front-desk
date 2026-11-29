@@ -8,17 +8,25 @@ function key() {
   return decoded;
 }
 
-export function encryptComplianceSecret(value: string) {
+export function encryptComplianceBytes(value: Buffer) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);
-  const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+  const encrypted = Buffer.concat([cipher.update(value), cipher.final()]);
   return `${iv.toString("base64")}.${cipher.getAuthTag().toString("base64")}.${encrypted.toString("base64")}`;
 }
 
-export function decryptComplianceSecret(value: string) {
+export function decryptComplianceBytes(value: string) {
   const [ivRaw, tagRaw, encryptedRaw] = value.split(".");
   if (!ivRaw || !tagRaw || !encryptedRaw) throw new Error("Invalid encrypted compliance secret.");
   const decipher = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(ivRaw, "base64"));
   decipher.setAuthTag(Buffer.from(tagRaw, "base64"));
-  return Buffer.concat([decipher.update(Buffer.from(encryptedRaw, "base64")), decipher.final()]).toString("utf8");
+  return Buffer.concat([decipher.update(Buffer.from(encryptedRaw, "base64")), decipher.final()]);
+}
+
+export function encryptComplianceSecret(value: string) {
+  return encryptComplianceBytes(Buffer.from(value, "utf8"));
+}
+
+export function decryptComplianceSecret(value: string) {
+  return decryptComplianceBytes(value).toString("utf8");
 }

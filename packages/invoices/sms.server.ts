@@ -50,7 +50,7 @@ export async function sendInvoiceSms(row:typeof studioInvoices.$inferSelect,send
  const [studio]=await db.select({name:organizations.name,publicName:organizations.publicName}).from(organizations).where(eq(organizations.id,row.organizationId)).limit(1);
  const studioName=(studio?.publicName?.trim()||studio?.name||'Your studio').replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,160);
  const shareUrl=createInvoiceShareUrl({...row,hostedUrl:delivery.paymentUrl});
- const body=`${studioName}: Your invoice for $${(delivery.amountRemaining/100).toFixed(2)} is ready.${invoiceDeadlineText(delivery.dueAt)} Pay: ${shareUrl} Reply STOP to opt out.`;
+ const body=`${studioName}: Your invoice for $${(delivery.amountRemaining/100).toFixed(2)} is ready.${invoiceDeadlineText(delivery.dueAt)}\n\n${shareUrl}\n\nReply STOP to opt out.`;
  const [claimed]=await db.update(studioInvoices).set({smsStatus:'SENDING',updatedAt:new Date()}).where(and(eq(studioInvoices.id,row.id),eq(studioInvoices.organizationId,row.organizationId),eq(studioInvoices.smsStatus,row.smsStatus))).returning(invoiceFields);
  if(!claimed)throw Error('SMS send already started. Check delivery before sending again.');
  let sid:string|undefined;

@@ -10,9 +10,11 @@ test('invoice share tokens authenticate purpose, tenant, invoice and payment ref
  process.env.COMPLIANCE_ENCRYPTION_KEY=Buffer.alloc(32,7).toString('base64');process.env.NEXT_PUBLIC_APP_URL='https://app.example.test';
  const invoice={id:randomUUID(),organizationId:randomUUID(),hostedUrl:'https://invoice.stripe.com/i/example'};
  const url=new URL(createInvoiceShareUrl(invoice)),token=url.pathname.split('/').at(-1)!;
- assert.equal(url.origin,'https://app.example.test');assert.ok(!url.href.includes(invoice.id));assert.ok(!url.href.includes('stripe.com'));
+ assert.ok(token.length<130);assert.equal(url.origin,'https://app.example.test');assert.ok(!url.href.includes(invoice.id));assert.ok(!url.href.includes('stripe.com'));
  const access=readInvoiceShareToken(token)!;assert.equal(access.organizationId,invoice.organizationId);assert.equal(access.invoiceId,invoice.id);assert.equal(access.reference,invoiceReference(invoice.hostedUrl));
  assert.equal(readInvoiceShareToken('x'+token),null);assert.equal(readInvoiceShareToken(token+'.extra'),null);assert.equal(readInvoiceShareToken('x'.repeat(1025)),null);
+ const legacy=encryptComplianceSecret(JSON.stringify(access)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+ assert.deepEqual(readInvoiceShareToken(legacy),access);
  const wrongPurpose=encryptComplianceSecret(JSON.stringify({...access,purpose:'other-token'})).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
  assert.equal(readInvoiceShareToken(wrongPurpose),null);
  process.env.COMPLIANCE_ENCRYPTION_KEY=Buffer.alloc(32,8).toString('base64');assert.equal(readInvoiceShareToken(token),null);

@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
-import {encryptComplianceSecret,decryptComplianceSecret} from '@/packages/compliance/secrets';
+import {encryptComplianceBytes,decryptComplianceBytes,decryptComplianceSecret} from '@/packages/compliance/secrets';
 
 const access=z.object({purpose:z.literal('invoice-share-v1'),organizationId:z.string().uuid(),invoiceId:z.string().uuid(),reference:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
 export function invoiceReference(url:string){return createHash('sha256').update(url).digest('hex');}
@@ -12,10 +12,26 @@ export function createInvoiceShareUrl(invoice:{id:string;organizationId:string;h
  if(!paymentUrl)throw Error('Create the invoice payment link first.');
  const origin=new URL(process.env.NEXT_PUBLIC_APP_URL||'');
  if(origin.protocol!=='https:'&&!(origin.protocol==='http:'&&['localhost','127.0.0.1'].includes(origin.hostname)))throw Error('Invoice sharing requires a secure app URL.');
- const token=encryptComplianceSecret(JSON.stringify(access.parse({purpose:'invoice-share-v1',organizationId:invoice.organizationId,invoiceId:invoice.id,reference:invoiceReference(paymentUrl)}))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+ const parsed=access.parse({purpose:'invoice-share-v1',organizationId:invoice.organizationId,invoiceId:invoice.id,reference:invoiceReference(paymentUrl)});
+ // Fixed-width binary payload avoids putting verbose JSON in every SMS. AES-GCM
+ // still authenticates the tenant, invoice and current payment URL reference.
+ const payload=Buffer.concat([Buffer.from(parsed.organizationId.replaceAll('-',''),'hex'),Buffer.from(parsed.invoiceId.replaceAll('-',''),'hex'),Buffer.from(parsed.reference,'hex')]);
+ const token='v2.'+encryptComplianceBytes(payload).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
  return new URL(`/pay/invoice/${token}`,origin.origin).href;
 }
 export function readInvoiceShareToken(token:string){
- if(token.length>1024||! /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))return null;
- try{return access.parse(JSON.parse(decryptComplianceSecret(token)));}catch{return null;}
+ if(token.length>1024)return null;
+ try{
+  if(token.startsWith('v2.')){
+   const encoded=token.slice(3);
+   if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(encoded))return null;
+   const payload=decryptComplianceBytes(encoded);
+   if(payload.length!==64)return null;
+   const uuid=(bytes:Buffer)=>{const hex=bytes.toString('hex');return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;};
+   return access.parse({purpose:'invoice-share-v1',organizationId:uuid(payload.subarray(0,16)),invoiceId:uuid(payload.subarray(16,32)),reference:payload.subarray(32).toString('hex')});
+  }
+  // Existing links remain valid after the compact format is deployed.
+  if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))return null;
+  return access.parse(JSON.parse(decryptComplianceSecret(token)));
+ }catch{return null;}
 }
