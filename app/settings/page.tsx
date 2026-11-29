@@ -1,10 +1,13 @@
 'use client';
+import {useEffect,useState} from 'react';
 import UiIcon, { type IconName } from '@/components/ui-icon';
 import { useSession } from '@/components/session-gate';
 
 const card = { display: 'block', padding: 22, border: '1px solid #e4dfda', borderRadius: 12, background: '#fff', color: '#181716', textDecoration: 'none' };
 export default function SettingsPage() {
   const user = useSession();
+  const [platform,setPlatform]=useState(false);
+  useEffect(()=>{const abort=new AbortController();fetch('/api/platform/access',{cache:'no-store',signal:abort.signal}).then(async response=>{if(response.ok)setPlatform((await response.json()).allowed===true);}).catch(()=>{});return()=>abort.abort();},[]);
 
   if (!user) return null;
   const owner = user.role === 'OWNER';
@@ -13,6 +16,7 @@ export default function SettingsPage() {
     <a href="/">← Dashboard</a><h1>Settings</h1>
     <p style={{ color: '#77736e' }}>Manage studio operations and the information Maia can share with clients.</p>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 16, marginTop: 24 }}>
+      {platform&&<a href="/platform" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="chart" />Platform dashboard</strong><p>Private artist list, AI/SMS usage, and studio subscriptions.</p></a>}
       <a href="/settings/account" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="settings" />Account &amp; passkeys</strong><p>Manage your personal sign-in methods.</p></a>
       <a href="/invoices" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="document" />Invoices</strong><p>Create invoices, text or email payment links, and track payments.</p></a>
       {owner&&<a href="/settings/billing" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="card" />Maia subscription</strong><p>Start your subscription, redeem an offer code, or manage billing.</p></a>}
