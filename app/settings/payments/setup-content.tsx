@@ -13,7 +13,8 @@ export default function StudioPayments({embedded=false}:{embedded?:boolean}={}){
  const [data,setData]=useState<PaymentsData|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [welcome,setWelcome]=useState(false);
  const [fromTrial,setFromTrial]=useState(false);
- const [trialEnabled,setTrialEnabled]=useState(false),[trialBusy,setTrialBusy]=useState(false);
+ const [trialEnabled,setTrialEnabled]=useState(false);
+ const trialBusy=false;
  useEffect(()=>{
   setWelcome(['welcome','returned','refresh'].some(key=>new URLSearchParams(window.location.search).has(key)));
   setFromTrial(new URLSearchParams(window.location.search).get("trial")==="1");
@@ -24,21 +25,8 @@ export default function StudioPayments({embedded=false}:{embedded?:boolean}={}){
   return ()=>controller.abort();
  },[]);
 
- async function openBilling(){
-  setTrialBusy(true);
-  setError('');
-  try{
-   const response=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-   const result=await response.json();
-   if(!response.ok)throw new Error(result.error||'Billing could not be opened.');
-   const destination=new URL(result.url);
-   if(destination.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(destination.hostname))throw new Error('Invalid billing destination.');
-   window.location.assign(destination.href);
-  }catch(error){
-   setError(error instanceof Error?error.message:'Billing could not be opened.');
-   setTrialBusy(false);
-  }
- }
+ async function openBilling(){window.location.assign('/settings/billing');}
+
  const load=useCallback(async()=>{const r=await fetch('/api/payments/connect',{cache:'no-store'});const body=await r.json();if(!r.ok)throw new Error(body.error||'Unable to load payment settings.');setData(body);},[]);
  useEffect(()=>{void (async()=>{if(new URLSearchParams(window.location.search).has('returned'))await fetch('/api/payments/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'REFRESH'})});await load();})().catch(e=>setError(e.message));},[load]);
 
@@ -69,8 +57,8 @@ export default function StudioPayments({embedded=false}:{embedded?:boolean}={}){
   <section aria-label="Planned Maia pricing">
    <h2>Planned Maia pricing</h2>
    <p>Maia Studio starts with a 30-day free trial, then costs $69 USD per month. Stripe processing fees are separate. Maia’s planned 1.5% platform fee is payable to Gavakata Software LLC; it is not currently enabled for live transactions. When enabled in test mode, it is a simulation only.</p>
-   {fromTrial&&trialEnabled&&<p>Your studio is created. Open Stripe to start the test trial, or <a href="/onboarding">continue studio setup</a>.</p>}
-   {trialEnabled&&<button type="button" className="payments-button" disabled={trialBusy} onClick={()=>void openBilling()}>{trialBusy?'Opening Stripe…':'Open test trial or manage billing'}</button>}
+   {fromTrial&&trialEnabled&&<p>Your studio is created. Open subscription billing to choose your offer, or <a href="/onboarding">continue studio setup</a>.</p>}
+   {trialEnabled&&<button type="button" className="payments-button" disabled={trialBusy} onClick={()=>void openBilling()}>{trialBusy?'Opening Stripe…':'Open subscription or manage billing'}</button>}
   </section>
   {error&&<p className="payments-notice payments-error" role="alert">{error}</p>}
   {!data&&!error&&<p role="status" className="payments-muted">Loading payment status…</p>}

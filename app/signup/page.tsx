@@ -47,13 +47,8 @@ export default function SignupPage() {
         return;
       }
 
-      const wantsTrial = new URLSearchParams(window.location.search).get("plan") === "studio";
-      const billing = wantsTrial
-        ? await fetch("/api/billing", { cache: "no-store" })
-            .then(async (result) => result.ok && (await result.json()).enabled === true)
-            .catch(() => false)
-        : false;
-      router.push(billing ? "/settings/payments?trial=1" : "/onboarding");
+      // Subscription checkout is offered to every new studio owner.
+      router.push('/settings/billing');
       router.refresh();
     } catch {
       setError("Unable to create your studio.");

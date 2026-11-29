@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {NextRequest} from 'next/server';
+import {pool} from '@/packages/db/src';
+import {GET,POST} from '@/app/api/billing/route';
+const org='11111111-1111-4111-8111-111111111111';
+test('subscription routes require the studio owner and reject foreign tenant requests and invalid codes',async t=>{
+ let role='OWNER';
+ t.mock.method(pool,'query',async()=>({rows:[{id:'owner',organization_id:org,role,email:'owner@example.test',name:'Owner'}],rowCount:1}) as never);
+ const prior={...process.env};
+ Object.assign(process.env,{STRIPE_SECRET_KEY:'sk_test_synthetic',MAIA_STRIPE_PRICE_ID:'price_synthetic',NEXT_PUBLIC_APP_URL:'http://localhost',MAIA_THREE_MONTH_PROMO_ENABLED:'true'});
+ t.after(()=>{for(const key of ['STRIPE_SECRET_KEY','MAIA_STRIPE_PRICE_ID','NEXT_PUBLIC_APP_URL','MAIA_THREE_MONTH_PROMO_ENABLED']){if(prior[key]===undefined)delete process.env[key];else process.env[key]=prior[key];}});
+ const request=(body?:unknown,authenticated=true)=>new NextRequest('http://localhost/api/billing',{method:body?'POST':'GET',headers:{origin:'http://localhost',...(authenticated?{cookie:'inkflow_session='+('a'.repeat(64))}:{}),'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
+ assert.equal((await GET(request(undefined,false),undefined)).status,401);
+ role='ARTIST';assert.equal((await GET(request(),undefined)).status,403);assert.equal((await POST(request({}),undefined)).status,403);
+ role='OWNER';assert.equal((await GET(request(),undefined)).status,200);
+ assert.equal((await POST(request({organizationId:'22222222-2222-4222-8222-222222222222'}),undefined)).status,403);
+ assert.equal((await POST(request({promoCode:'invalid'}),undefined)).status,400);
+ assert.equal((await POST(request({promoCode:3}),undefined)).status,400);
+});
