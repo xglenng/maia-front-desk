@@ -1,0 +1,6 @@
+'use client';
+import {BILLING_PLANS,type PlanId} from '@/packages/billing/plans';
+import './billing-plan-selector.css';
+export default function BillingPlanSelector({value,onChange,disabled=false}:{value:PlanId;onChange:(plan:PlanId)=>void;disabled?:boolean}){
+ return <fieldset className="billing-plan-selector" disabled={disabled}><legend>Choose your plan</legend><div className="billing-plan-grid">{BILLING_PLANS.map(plan=><label key={plan.id} className={`billing-plan-card${value===plan.id?' billing-plan-selected':''}`}><span className="billing-plan-name"><input type="radio" name="maia-plan" value={plan.id} checked={value===plan.id} onChange={()=>onChange(plan.id)}/><strong>{plan.name}</strong></span><span>{plan.description}</span><span className="billing-plan-price">${plan.monthlyCents/100}<small> USD / month</small></span><span>{plan.smsSegments.toLocaleString('en-US')} SMS segments / month</span><span>{plan.aiReplies.toLocaleString('en-US')} AI replies / month</span></label>)}</div><p>Every plan includes the AI-assisted inbox, scheduling and reminders, consent forms, checkout, and invoices. Long SMS messages can use multiple segments. An AI reply sent by SMS uses both allowances.</p></fieldset>;
+}

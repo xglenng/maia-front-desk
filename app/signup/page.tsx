@@ -1,10 +1,17 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+
+import BillingPlanSelector from '@/components/billing-plan-selector';
+import {billingSelection,type PlanId} from '@/packages/billing/plans';
 
 export default function SignupPage() {
   const router = useRouter();
+
+  const [plan,setPlan]=useState<PlanId>('starter');
+  const [promoCode,setPromoCode]=useState('');
+  useEffect(()=>{const selection=billingSelection(window.location.search);setPlan(selection.plan);setPromoCode(selection.promoCode);},[]);
 
   const [studioName, setStudioName] = useState("");
   const [ownerName, setOwnerName] = useState("");
@@ -48,7 +55,7 @@ export default function SignupPage() {
       }
 
       // Subscription checkout is offered to every new studio owner.
-      router.push('/settings/billing');
+      router.push(`/settings/billing?${new URLSearchParams({plan,...(promoCode.trim()?{offer:promoCode.trim()}:{})}).toString()}`);
       router.refresh();
     } catch {
       setError("Unable to create your studio.");
@@ -67,7 +74,7 @@ export default function SignupPage() {
         fontFamily: "Arial, sans-serif"
       }}
     >
-      <div style={{ maxWidth: 560, margin: "0 auto" }}>
+      <div style={{ maxWidth: 1040, margin: "0 auto" }}>
         <div style={{ marginBottom: 28 }}>
           <p
             style={{
@@ -107,6 +114,10 @@ export default function SignupPage() {
             padding: 28
           }}
         >
+          <BillingPlanSelector value={plan} onChange={setPlan} disabled={busy}/>
+          <Field label="Offer code (optional)"><input value={promoCode} maxLength={80} autoCapitalize="characters" autoComplete="off" onChange={event=>setPromoCode(event.target.value)} style={input}/></Field>
+          <p>Start with 30 days free, or use an eligible three-month offer. Review your selected plan and trial in Stripe before confirming your subscription.</p>
+          <h2>Your studio</h2>
           <Field label="Studio name">
             <input
               required

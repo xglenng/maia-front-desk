@@ -15,6 +15,8 @@ test('subscription routes require the studio owner and reject foreign tenant req
  role='ARTIST';assert.equal((await GET(request(),undefined)).status,403);assert.equal((await POST(request({}),undefined)).status,403);
  role='OWNER';assert.equal((await GET(request(),undefined)).status,200);
  assert.equal((await POST(request({organizationId:'22222222-2222-4222-8222-222222222222'}),undefined)).status,403);
+ assert.equal((await POST(request({plan:'forged'}),undefined)).status,400);
+ assert.equal((await POST(request({plan:'premium',promoCode:'invalid'}),undefined)).status,400);
  assert.equal((await POST(request({promoCode:'invalid'}),undefined)).status,400);
  assert.equal((await POST(request({promoCode:3}),undefined)).status,400);
 });
