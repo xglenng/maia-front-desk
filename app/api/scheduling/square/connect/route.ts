@@ -1,3 +1,4 @@
+import {assertSquarePaymentSandbox,squarePaymentScopes} from '@/packages/payments/square-policy';
 import { protectedSettingsRoute as protectedRoute, identity } from '@/packages/auth/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
@@ -29,16 +30,21 @@ async function handleGET(request: NextRequest) {
 
   const user = await identity(request);
   if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
+  const paymentUpgrade=request.nextUrl.searchParams.get('payments')==='1';
+  if(paymentUpgrade){
+    if(user.role!=='OWNER')return NextResponse.json({error:'Only the studio owner may authorize Square payments.'},{status:403});
+    try{assertSquarePaymentSandbox();}catch{return NextResponse.json({error:'Square payment authorization is sandbox-only.'},{status:503});}
+  }
   const state = token();
   await pool.query(
     "INSERT INTO auth_oauth_states (token_hash, user_id, organization_id, artist_id, expires_at) VALUES ($1, $2, $3, $4, now() + interval '10 minutes')",
-    [digest(state), user.id, user.organization_id, artist.id],
+    [digest(paymentUpgrade?'square-payments:'+state:state), user.id, user.organization_id, artist.id],
   );
 
   const authorization = new URL(`${squareBaseUrl()}/oauth2/authorize`);
   authorization.searchParams.set('client_id', applicationId);
   authorization.searchParams.set('response_type', 'code');
-  authorization.searchParams.set('scope', squareReadScopes.join(' '));
+  authorization.searchParams.set('scope', Array.from(new Set([...squareReadScopes,...(paymentUpgrade?squarePaymentScopes:[])])).join(' '));
   const session = squareOAuthSession();
   if (session) authorization.searchParams.set('session', session);
   authorization.searchParams.set('state', state);

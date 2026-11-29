@@ -1,7 +1,8 @@
+import {assertSquarePaymentSandbox,requireSquarePaymentScopes,squarePaymentMatches,type SquareVerifiedPayment} from '@/packages/payments/square-policy';
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { and, desc, eq, gte, lt, ne, sql } from 'drizzle-orm';
-import { db } from '@db/index';
+import { db,pool } from '@db/index';
 import {
   appointments,
   clients,
@@ -44,6 +45,7 @@ type SquareWebhookEvent = {
 };
 
 function webhookUrl() {
+  if(process.env.SQUARE_WEBHOOK_NOTIFICATION_URL)return process.env.SQUARE_WEBHOOK_NOTIFICATION_URL;
   const base =
     process.env.NEXT_PUBLIC_APP_URL ||
     process.env.TWILIO_WEBHOOK_BASE_URL;
@@ -76,7 +78,7 @@ function verifySquareSignature(
   );
 }
 
-export async function POST(request: NextRequest) {
+async function handleWebhook(request: NextRequest) {
   const signatureKey = process.env.SQUARE_WEBHOOK_SIGNATURE_KEY;
 
   if (!signatureKey) {
@@ -97,7 +99,8 @@ export async function POST(request: NextRequest) {
 
   const body = await request.text();
 
-  if (!verifySquareSignature(body, signature, signatureKey)) {
+  let valid=false;try{valid=verifySquareSignature(body,signature,signatureKey);}catch{return NextResponse.json({error:'Square webhook configuration is unavailable.'},{status:503});}
+  if (!valid) {
     return NextResponse.json(
       { error: 'Invalid Square webhook signature' },
       { status: 400 },
@@ -115,17 +118,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if(!event||typeof event!=='object')return NextResponse.json({error:'Invalid event.'},{status:400});
   if (event.type !== 'payment.updated') {
     return NextResponse.json({ received: true });
   }
 
+  if(!event||typeof event!=='object')return NextResponse.json({error:'Invalid event.'},{status:400});
   const payment = event.data?.object?.payment;
 
-  if (!payment?.order_id) {
+  if (typeof payment?.order_id!=='string'||!payment.order_id||typeof payment.id!=='string'||!payment.id||typeof event.merchant_id!=='string'||!event.merchant_id) {
     return NextResponse.json({ received: true });
   }
 
-  const [localPayment] = await db
+  let [localPayment] = await db
     .select()
     .from(payments)
     .where(
@@ -149,6 +154,39 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true });
   }
 
+  try{assertSquarePaymentSandbox();}catch{return NextResponse.json({error:'Square payment reconciliation is sandbox-only.'},{status:503});}
+  const lockKey='square-payment:'+localPayment.id;
+  const lock=await pool.connect();let locked=false;
+  try{
+    const claim=await lock.query('SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',[lockKey]);
+    locked=claim.rows[0]?.locked===true;
+    if(!locked)return NextResponse.json({error:'Square payment reconciliation is busy.'},{status:503});
+    [localPayment]=await db.select().from(payments).where(and(eq(payments.id,localPayment.id),eq(payments.organizationId,localPayment.organizationId))).limit(1);
+    if(!localPayment)return NextResponse.json({error:'Payment not found.'},{status:409});
+    if(!localPayment.squareMerchantId||!localPayment.squareLocationId||localPayment.squareEnvironment!=='sandbox'||event.merchant_id!==localPayment.squareMerchantId)return NextResponse.json({error:'Square merchant or environment mismatch.'},{status:409});
+    const [appointment]=await db.select().from(appointments).where(and(eq(appointments.id,localPayment.appointmentId),eq(appointments.organizationId,localPayment.organizationId))).limit(1);
+    if(!appointment||appointment.paymentProvider!=='SQUARE'||localPayment.purpose!=='DEPOSIT'||appointment.depositCents!==localPayment.amountCents)return NextResponse.json({error:'Square deposit reference mismatch.'},{status:409});
+    const [connection]=await db.select().from(schedulingConnections).where(and(eq(schedulingConnections.organizationId,localPayment.organizationId),eq(schedulingConnections.artistId,appointment.artistId),eq(schedulingConnections.provider,'SQUARE'),eq(schedulingConnections.status,'CONNECTED'),eq(schedulingConnections.externalAccountId,localPayment.squareMerchantId),eq(schedulingConnections.locationId,localPayment.squareLocationId))).limit(1);
+    if(!connection||!connection.squarePaymentsAuthorized||connection.squareEnvironment!=='sandbox')return NextResponse.json({error:'Square merchant connection needs review.'},{status:409});
+    let remote:SquareVerifiedPayment;
+    try{
+      const client=new SquareApiClient(await squareAccessToken(connection));
+      requireSquarePaymentScopes(await client.retrieveTokenStatus(),localPayment.squareMerchantId);
+      remote=await client.retrievePayment(payment.id);
+    }catch{return NextResponse.json({error:'Square payment verification is temporarily unavailable.'},{status:503});}
+    if(!squarePaymentMatches({orderId:localPayment.providerCheckoutSessionId!,locationId:localPayment.squareLocationId,amountCents:localPayment.amountCents,currency:localPayment.currency},remote,payment.id)||
+      (localPayment.providerPaymentIntentId&&localPayment.providerPaymentIntentId!==remote.id))return NextResponse.json({error:'Square payment reference or amount mismatch.'},{status:409});
+    // Never downgrade a settled/refunded ledger for duplicate or delayed events.
+    if(localPayment.status==='PAID'||localPayment.status.startsWith('REFUND'))return NextResponse.json({received:true});
+    if(localPayment.status!=='PENDING')return NextResponse.json({received:true});
+    return await applyVerifiedPayment(remote,localPayment,event);
+  }finally{
+    if(locked){try{await lock.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[lockKey]);lock.release();}catch{lock.release(true);}}
+    else lock.release();
+  }
+}
+
+async function applyVerifiedPayment(payment:SquareVerifiedPayment,localPayment:typeof payments.$inferSelect,event:SquareWebhookEvent){
   if (payment.status === 'COMPLETED') {
     const [pendingAppointment] = await db.select().from(appointments).where(and(
       eq(appointments.id, localPayment.appointmentId),
@@ -160,6 +198,7 @@ export async function POST(request: NextRequest) {
     }
     if (pendingAppointment.paymentProvider && pendingAppointment.paymentProvider !== 'SQUARE') return NextResponse.json({ received: true });
     if (pendingAppointment.status === 'CONFIRMED' && pendingAppointment.depositStatus === 'PAID' && pendingAppointment.notes?.startsWith(MANUAL_CALENDAR_NOTE_PREFIX)) {
+      await db.update(payments).set({status:'PAID',providerPaymentIntentId:payment.id,confirmationMethod:'SQUARE_WEBHOOK',confirmedAt:new Date(),updatedAt:new Date()}).where(and(eq(payments.id,localPayment.id),eq(payments.organizationId,localPayment.organizationId),eq(payments.status,'PENDING')));
       await schedulePaymentConfirmation(pendingAppointment.id);
       return NextResponse.json({ received: true });
     }
@@ -216,8 +255,9 @@ export async function POST(request: NextRequest) {
         if (conflict) return [];
       }
 
-      await tx.update(payments).set({ status: 'PAID', confirmationMethod: 'SQUARE_WEBHOOK', confirmedAt: new Date(), updatedAt: new Date() }).where(and(
+      await tx.update(payments).set({ status: 'PAID', providerPaymentIntentId:payment.id, confirmationMethod: 'SQUARE_WEBHOOK', confirmedAt: new Date(), updatedAt: new Date() }).where(and(
         eq(payments.id, localPayment.id),
+        eq(payments.status,'PENDING'),
         eq(payments.organizationId, localPayment.organizationId),
       ));
 
@@ -247,12 +287,15 @@ export async function POST(request: NextRequest) {
       // Payment succeeded after another client secured the slot (or the
       // provider rejected it). Keep an explicit state so support can refund or
       // reschedule; never falsely confirm the appointment.
-      await db.update(payments).set({ status: 'PAID', confirmationMethod: 'SQUARE_WEBHOOK', confirmedAt: new Date(), updatedAt: new Date() }).where(eq(payments.id, localPayment.id));
+      await db.update(payments).set({ status: 'PAID', providerPaymentIntentId:payment.id, confirmationMethod: 'SQUARE_WEBHOOK', confirmedAt: new Date(), updatedAt: new Date() }).where(and(eq(payments.id,localPayment.id),eq(payments.organizationId,localPayment.organizationId),eq(payments.status,'PENDING')));
       await db.update(appointments).set({ status: 'PAYMENT_RECEIVED_SLOT_UNAVAILABLE', depositStatus: 'PAID', updatedAt: new Date() }).where(and(
         eq(appointments.id, localPayment.appointmentId),
+        eq(appointments.organizationId,localPayment.organizationId),
         eq(appointments.status, 'PAYMENT_PENDING'),
       ));
     }
+
+    if(pendingAppointment.status==='CANCELLED')await db.update(appointments).set({depositStatus:'PAID',updatedAt:new Date()}).where(and(eq(appointments.id,localPayment.appointmentId),eq(appointments.organizationId,localPayment.organizationId),eq(appointments.status,'CANCELLED')));
 
     console.log(
       JSON.stringify({
@@ -613,9 +656,10 @@ export async function POST(request: NextRequest) {
       .update(payments)
       .set({
         status: 'FAILED',
+        providerPaymentIntentId:payment.id,
         updatedAt: new Date(),
       })
-      .where(eq(payments.id, localPayment.id));
+      .where(and(eq(payments.id,localPayment.id),eq(payments.organizationId,localPayment.organizationId),eq(payments.status,'PENDING')));
   }
 
   if (payment.status === 'CANCELED') {
@@ -623,10 +667,18 @@ export async function POST(request: NextRequest) {
       .update(payments)
       .set({
         status: 'CANCELED',
+        providerPaymentIntentId:payment.id,
         updatedAt: new Date(),
       })
-      .where(eq(payments.id, localPayment.id));
+      .where(and(eq(payments.id,localPayment.id),eq(payments.organizationId,localPayment.organizationId),eq(payments.status,'PENDING')));
   }
 
   return NextResponse.json({ received: true });
+}
+
+export async function POST(request:NextRequest){
+ try{return await handleWebhook(request);}catch{
+  console.error('Square payment webhook reconciliation failed.');
+  return NextResponse.json({error:'Square payment reconciliation pending.'},{status:503});
+ }
 }

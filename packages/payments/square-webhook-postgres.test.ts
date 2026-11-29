@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes,createHmac} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {Pool} from 'pg';
+import {NextRequest} from 'next/server';
+import {pool} from '@/packages/db/src';
+import {encryptComplianceSecret} from '@/packages/compliance/secrets';
+import {POST} from '@/app/api/payments/square/webhook/route';
+const container=process.env.MAIA_SQUARE_AUDIT_TEST_CONTAINER;
+test('Square webhook binds authoritative payments and preserves tenant and settlement state',{skip:!container},async t=>{
+ assert.match(container!,/^[a-f0-9]{64}$/);assert.equal(execFileSync('docker',['inspect','--format','{{index .Config.Labels "maia-purpose"}}',container!],{encoding:'utf8'}).trim(),'square-audit-integration');
+ const mapping=execFileSync('docker',['port',container!,'5432/tcp'],{encoding:'utf8'}).trim();assert.match(mapping,/^127\.0\.0\.1:\d+$/);
+ const config={host:'127.0.0.1',port:Number(mapping.split(':')[1]),user:'postgres',password:'synthetic-local-only'};
+ const database='square_webhook_'+randomUUID().replaceAll('-','');const admin=new Pool({...config,database:'postgres'});await admin.query(`CREATE DATABASE ${database}`);const local=new Pool({...config,database});
+ const vars=['SQUARE_ENVIRONMENT','SQUARE_APPLICATION_ID','MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED','COMPLIANCE_ENCRYPTION_KEY','SQUARE_WEBHOOK_NOTIFICATION_URL','SQUARE_WEBHOOK_SIGNATURE_KEY'];const previous=vars.map(k=>process.env[k]);
+ Object.assign(process.env,{SQUARE_ENVIRONMENT:'sandbox',SQUARE_APPLICATION_ID:'sandbox-synthetic',MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:'true',COMPLIANCE_ENCRYPTION_KEY:randomBytes(32).toString('base64'),SQUARE_WEBHOOK_NOTIFICATION_URL:'https://sandbox.example/api/payments/square/webhook',SQUARE_WEBHOOK_SIGNATURE_KEY:'synthetic'});
+ try{
+ const migrationClient=await local.connect();
+ try{
+  await migrationClient.query("CREATE SCHEMA migration_check; SET search_path TO migration_check; CREATE TABLE payments(id integer,provider text,provider_checkout_session_id text); CREATE TABLE scheduling_connections(id integer); INSERT INTO payments(id,provider) VALUES(1,'square'); INSERT INTO scheduling_connections VALUES(1)");
+  await migrationClient.query(readFileSync('packages/db/drizzle/0041_square_payment_binding.sql','utf8'));
+  assert.equal((await migrationClient.query('SELECT square_merchant_id FROM payments')).rows[0].square_merchant_id,null);
+  assert.equal((await migrationClient.query('SELECT square_payments_authorized FROM scheduling_connections')).rows[0].square_payments_authorized,false);
+  await assert.rejects(migrationClient.query("INSERT INTO payments(provider,square_merchant_id,square_location_id) VALUES('square','merchant','location')"),e=>(e as any).code==='23514');
+ }finally{await migrationClient.query('SET search_path TO public; DROP SCHEMA migration_check CASCADE');migrationClient.release();}
+ await local.query(readFileSync('packages/db/staging/schema.sql','utf8'));
+ t.mock.method(pool,'query',local.query.bind(local));t.mock.method(pool,'connect',local.connect.bind(local));
+ const org=randomUUID(),foreign=randomUUID(),artist=randomUUID(),client=randomUUID(),appointment=randomUUID(),ledger=randomUUID();
+ await local.query("INSERT INTO organizations(id,name,slug) VALUES($1,'Synthetic','synthetic'),($2,'Other','other')",[org,foreign]);
+ await local.query("INSERT INTO artists(id,organization_id,display_name) VALUES($1,$2,'Synthetic')",[artist,org]);
+ await local.query("INSERT INTO clients(id,organization_id,first_name) VALUES($1,$2,'Synthetic')",[client,org]);
+ await local.query("INSERT INTO appointments(id,organization_id,artist_id,client_id,starts_at,ends_at,status,deposit_cents,payment_provider,scheduling_provider) VALUES($1,$2,$3,$4,'2030-01-01','2030-01-02','CANCELLED',3000,'SQUARE','INTERNAL')",[appointment,org,artist,client]);
+ await local.query("INSERT INTO scheduling_connections(organization_id,artist_id,provider,external_account_id,access_token_encrypted,status,location_id,square_payments_authorized,square_environment) VALUES($1,$2,'SQUARE','merchant',$3,'CONNECTED','location',true,'sandbox')",[org,artist,encryptComplianceSecret('synthetic-token')]);
+ await local.query("INSERT INTO payments(id,organization_id,appointment_id,provider,provider_checkout_session_id,amount_cents,status,square_merchant_id,square_location_id,square_environment) VALUES($1,$2,$3,'square','order',3000,'PENDING','merchant','location','sandbox')",[ledger,org,appointment]);
+ await assert.rejects(local.query("INSERT INTO payments(organization_id,appointment_id,provider,provider_checkout_session_id,amount_cents,square_merchant_id,square_location_id,square_environment) VALUES($1,$2,'square','order',3000,'merchant','location','sandbox')",[org,appointment]),e=>(e as any).code==='23505');
+ let remote:any={id:'payment',order_id:'order',location_id:'location',status:'COMPLETED',amount_money:{amount:3000,currency:'USD'}},fail=false,reads=0,links=0;
+ t.mock.method(globalThis,'fetch',async(input:any)=>{assert.equal(new URL(String(input)).origin,'https://connect.squareupsandbox.com');if(fail)throw Error('Synthetic outage');if(String(input).endsWith('/v2/online-checkout/payment-links')){links++;return new Response(JSON.stringify({payment_link:{id:'new-link',order_id:'new-order',url:'https://sandbox.square.link/u/synthetic'}}));}if(String(input).endsWith('/oauth2/token/status'))return new Response(JSON.stringify({merchant_id:'merchant',scopes:['ORDERS_READ','ORDERS_WRITE','PAYMENTS_READ','PAYMENTS_WRITE']}));assert.ok(String(input).endsWith('/v2/payments/payment'));reads++;return new Response(JSON.stringify({payment:remote}));});
+ const deliver=async(merchant='merchant',claimedStatus='COMPLETED')=>{const body=JSON.stringify({type:'payment.updated',merchant_id:merchant,event_id:'synthetic-event',data:{object:{payment:{id:'payment',order_id:'order',status:claimedStatus}}}});const signature=createHmac('sha256','synthetic').update(process.env.SQUARE_WEBHOOK_NOTIFICATION_URL!+body).digest('base64');return POST(new NextRequest('http://localhost/api/payments/square/webhook',{method:'POST',headers:{'x-square-hmacsha256-signature':signature},body}));};
+ const status=async()=>(await local.query('SELECT status,provider_payment_intent_id FROM payments WHERE id=$1',[ledger])).rows[0];
+ assert.equal((await deliver('foreign-merchant')).status,409);assert.equal(reads,0);
+ for(const changes of [{location_id:'foreign-location'},{order_id:'foreign-order'},{amount_money:{amount:100,currency:'USD'}},{amount_money:{amount:3000,currency:'CAD'}},{refunded_money:{amount:100}}]){const original=remote;remote={...remote,...changes};assert.equal((await deliver()).status,409);assert.equal((await status()).status,'PENDING');remote=original;}
+ fail=true;assert.equal((await deliver()).status,503);assert.equal((await status()).status,'PENDING');fail=false;
+ // The notification claims completion, but authoritative Square status controls changes.
+ remote.status='PENDING';assert.equal((await deliver()).status,200);assert.equal((await status()).status,'PENDING');remote.status='COMPLETED';
+ const [one,two]=await Promise.all([deliver(),deliver()]);assert.ok([200,503].includes(one.status)&&[200,503].includes(two.status));assert.ok(one.status===200||two.status===200);
+ assert.equal((await status()).status,'PAID');assert.equal((await status()).provider_payment_intent_id,'payment');
+ assert.deepEqual((await local.query('SELECT status,deposit_status FROM appointments WHERE id=$1',[appointment])).rows[0],{status:'CANCELLED',deposit_status:'PAID'});
+ const before=(await local.query('SELECT updated_at FROM payments WHERE id=$1',[ledger])).rows[0].updated_at;
+ assert.equal((await deliver()).status,200);assert.deepEqual((await local.query('SELECT updated_at FROM payments WHERE id=$1',[ledger])).rows[0].updated_at,before);
+ remote.status='FAILED';assert.equal((await deliver('merchant','FAILED')).status,200);assert.equal((await status()).status,'PAID');
+ await local.query("UPDATE payments SET status='REFUNDED' WHERE id=$1",[ledger]);remote.status='COMPLETED';assert.equal((await deliver()).status,200);assert.equal((await status()).status,'REFUNDED');
+ await local.query('UPDATE scheduling_connections SET organization_id=$1 WHERE artist_id=$2',[foreign,artist]).then(()=>assert.fail('Foreign tenant connection accepted'),e=>assert.equal(e.code,'23503'));
+ // A valid completed payment still confirms an active reserved appointment once.
+ await local.query("UPDATE payments SET status='PENDING' WHERE id=$1",[ledger]);
+ await local.query("UPDATE appointments SET status='PAYMENT_PENDING',provider_booking_id='synthetic-booking' WHERE id=$1",[appointment]);
+ assert.equal((await deliver()).status,200);assert.equal((await status()).status,'PAID');
+ assert.equal((await local.query('SELECT status FROM appointments WHERE id=$1',[appointment])).rows[0].status,'CONFIRMED');
+ assert.equal((await deliver()).status,200);
+ const {createDepositRequest}=await import('@/packages/ai/src/tools');
+ const nextAppointment=randomUUID();
+ await local.query("INSERT INTO appointments(id,organization_id,artist_id,client_id,starts_at,ends_at,status,deposit_cents,payment_provider,scheduling_provider) VALUES($1,$2,$3,$4,'2030-02-01','2030-02-02','PAYMENT_PENDING',3000,'SQUARE','INTERNAL')",[nextAppointment,org,artist,client]);
+ const context={organizationId:org,artistId:artist,clientId:client,conversationId:randomUUID()} as any;
+ const link=await createDepositRequest(context,nextAppointment);assert.equal(link.provider,'SQUARE');assert.equal(links,1);
+ const saved=(await local.query('SELECT square_merchant_id,square_location_id,square_environment,checkout_url,provider_payment_intent_id FROM payments WHERE appointment_id=$1',[nextAppointment])).rows[0];
+ assert.deepEqual(saved,{square_merchant_id:'merchant',square_location_id:'location',square_environment:'sandbox',checkout_url:'https://sandbox.square.link/u/synthetic',provider_payment_intent_id:null});
+ await createDepositRequest(context,nextAppointment);assert.equal(links,1);
+ await assert.rejects(createDepositRequest({...context,organizationId:foreign},nextAppointment),/not found/);
+ await local.query('UPDATE scheduling_connections SET square_payments_authorized=false WHERE artist_id=$1',[artist]);
+ await assert.rejects(createDepositRequest(context,nextAppointment),/owner must authorize/);
+ await local.query('UPDATE scheduling_connections SET square_payments_authorized=true WHERE artist_id=$1',[artist]);
+ process.env.SQUARE_ENVIRONMENT='production';assert.equal((await deliver()).status,503);process.env.SQUARE_ENVIRONMENT='sandbox';
+ await local.query("UPDATE scheduling_connections SET external_account_id='changed' WHERE artist_id=$1",[artist]);assert.equal((await deliver()).status,409);
+ }finally{vars.forEach((k,i)=>{if(previous[i]===undefined)delete process.env[k];else process.env[k]=previous[i];});await local.end();await admin.query(`DROP DATABASE ${database} WITH (FORCE)`);await admin.end();}
+});

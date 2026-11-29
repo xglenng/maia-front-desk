@@ -20,7 +20,7 @@ function stagingConfig(contents) {
 }
 module.exports = {stagingConfig, HOST, PORT};
 function squareSandboxConfig(contents) {
-  const allowed = new Set(['SQUARE_APPLICATION_ID','SQUARE_APPLICATION_SECRET','COMPLIANCE_ENCRYPTION_KEY']);
+  const allowed = new Set(['SQUARE_APPLICATION_ID','SQUARE_APPLICATION_SECRET','COMPLIANCE_ENCRYPTION_KEY','SQUARE_REDIRECT_URI','SQUARE_WEBHOOK_NOTIFICATION_URL','SQUARE_WEBHOOK_SIGNATURE_KEY']);
   const values = {};
   for (const line of contents.split(/\r?\n/)) {
     if (!line.trim() || line.trim().startsWith('#')) continue;
@@ -29,7 +29,16 @@ function squareSandboxConfig(contents) {
     values[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
   }
   if (!values.SQUARE_APPLICATION_ID?.startsWith('sandbox-') || !values.SQUARE_APPLICATION_SECRET || Buffer.from(values.COMPLIANCE_ENCRYPTION_KEY || '', 'base64').length !== 32) throw new Error('Sandbox credentials and a dedicated encryption key are required.');
-  return {...values, SQUARE_ENVIRONMENT:'sandbox', MAIA_STAGING_SQUARE_SANDBOX:'1'};
+  const callback=values.SQUARE_REDIRECT_URI,notification=values.SQUARE_WEBHOOK_NOTIFICATION_URL;
+  let origin;
+  for(const [raw,expected] of [[callback,'/api/integrations/square/callback'],[notification,'/api/payments/square/webhook']]){
+    if(!raw)continue;
+    const url=new URL(raw);
+    if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.pathname!==expected)throw Error('A dedicated HTTPS sandbox callback is required.');
+    if(origin&&origin!==url.origin)throw Error('Sandbox callback and webhook must use the same origin.');
+    origin=url.origin;
+  }
+  return {...values,...(origin?{NEXT_PUBLIC_APP_URL:origin}:{}),SQUARE_ENVIRONMENT:'sandbox',MAIA_STAGING_SQUARE_SANDBOX:'1',MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:'true'};
 }
 module.exports.squareSandboxConfig = squareSandboxConfig;
 function stripeSandboxConfig(contents) {

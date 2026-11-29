@@ -1,3 +1,4 @@
+import type {SquareVerifiedPayment} from '@/packages/payments/square-policy';
 import { isLosslessNumber, parse, parseLosslessNumber } from 'lossless-json';
 import { squareApiVersion, squareBaseUrl } from './config';
 
@@ -55,6 +56,8 @@ export class SquareApiClient {
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await this.fetcher(`${this.baseUrl}${path}`, {
       ...init,
+      redirect:'error',
+      signal:init.signal??AbortSignal.timeout(15000),
       headers: {
         Authorization: `Bearer ${this.accessToken}`,
         'Square-Version': squareApiVersion(),
@@ -101,6 +104,22 @@ export class SquareApiClient {
     }>('/oauth2/token/status', {
       method: 'POST',
     });
+  }
+
+  async retrievePayment(id:string){
+    const body=await this.request<{payment?:SquareVerifiedPayment}>(`/v2/payments/${encodeURIComponent(id)}`);
+    if(!body.payment)throw new SquareApiError(502,['PAYMENT_RESPONSE_INVALID']);
+    if(body.payment.amount_money){
+      const amount=squareSafeNumber(body.payment.amount_money.amount);
+      if(amount===null)throw new SquareApiError(502,['PAYMENT_AMOUNT_INVALID']);
+      body.payment.amount_money.amount=amount;
+    }
+    if(body.payment.refunded_money){
+      const amount=squareSafeNumber(body.payment.refunded_money.amount);
+      if(amount===null)throw new SquareApiError(502,['PAYMENT_REFUND_INVALID']);
+      body.payment.refunded_money.amount=amount;
+    }
+    return body.payment;
   }
 
   async retrieveBooking(id: string) {

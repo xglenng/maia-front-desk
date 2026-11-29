@@ -19,7 +19,7 @@ test('service-only Square OAuth and import isolate tenants and never change sche
   assert.match(socket!,/^\/private\/tmp\/maia-forms-[A-Za-z0-9]+$/);
   local=new Pool({host:socket,port:55449,database:'maia_forms_test',user:process.env.USER,max:8});
  }
- const previous={environment:process.env.SQUARE_ENVIRONMENT,key:process.env.COMPLIANCE_ENCRYPTION_KEY,id:process.env.SQUARE_APPLICATION_ID,secret:process.env.SQUARE_APPLICATION_SECRET,isolated:process.env.MAIA_STAGING_ISOLATED};
+ const previous={paymentSandbox:process.env.MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED,environment:process.env.SQUARE_ENVIRONMENT,key:process.env.COMPLIANCE_ENCRYPTION_KEY,id:process.env.SQUARE_APPLICATION_ID,secret:process.env.SQUARE_APPLICATION_SECRET,isolated:process.env.MAIA_STAGING_ISOLATED};
  process.env.COMPLIANCE_ENCRYPTION_KEY=randomBytes(32).toString('base64');process.env.SQUARE_ENVIRONMENT='sandbox';process.env.SQUARE_APPLICATION_ID='sandbox-synthetic-app';process.env.SQUARE_APPLICATION_SECRET='synthetic-secret';process.env.MAIA_STAGING_ISOLATED='0';
  try{
   if(!container)assert.equal((await local.query('SHOW data_directory')).rows[0].data_directory,`${socket}/data`);await local.query(readFileSync('packages/db/staging/schema.sql','utf8'));
@@ -35,7 +35,7 @@ test('service-only Square OAuth and import isolate tenants and never change sche
   await local.query("INSERT INTO scheduling_connections(organization_id,artist_id,provider,external_account_id,access_token_encrypted,status) VALUES($1,$2,'SQUARE','existing-scheduling-account','untouched-scheduling-token','CONNECTED')",[org,artist]);
   const schedulingBefore=(await local.query('SELECT * FROM scheduling_connections')).rows;
   let exchangeCalls=0,catalogCalls=0,failToken=false;
-  t.mock.method(globalThis,'fetch',async(input:any,init:any)=>{const url=String(input);assert.equal(new URL(url).origin,'https://connect.squareupsandbox.com');if(url.endsWith('/oauth2/token')){exchangeCalls++;if(failToken)return new Response('{}',{status:401});assert.ok(['authorization_code','refresh_token'].includes(JSON.parse(init.body).grant_type));return new Response(JSON.stringify({access_token:'synthetic-access',refresh_token:'synthetic-refresh',token_type:'bearer',merchant_id:'catalog-merchant',expires_at:'2035-01-01T00:00:00Z'}),{status:200});}if(url.endsWith('/v2/catalog/search')){catalogCalls++;assert.equal(init.headers.Authorization,'Bearer synthetic-access');return new Response(JSON.stringify({objects:[{id:'item',type:'ITEM',item_data:{name:'Tattoo',product_type:'APPOINTMENTS_SERVICE',variations:[{id:'variation'}]}},{id:'variation',type:'ITEM_VARIATION',version:1,item_variation_data:{item_id:'item',name:'Small',service_duration:1800000,pricing_type:'FIXED_PRICING',price_money:{amount:12000,currency:'USD'}}}]}),{status:200});}throw Error('Unexpected provider operation');});
+  t.mock.method(globalThis,'fetch',async(input:any,init:any)=>{const url=String(input);assert.equal(new URL(url).origin,'https://connect.squareupsandbox.com');if(url.endsWith('/oauth2/token/status'))return new Response(JSON.stringify({merchant_id:'catalog-merchant',scopes:['ORDERS_READ','ORDERS_WRITE','PAYMENTS_READ','PAYMENTS_WRITE']}));if(url.endsWith('/oauth2/token')){exchangeCalls++;if(failToken)return new Response('{}',{status:401});assert.ok(['authorization_code','refresh_token'].includes(JSON.parse(init.body).grant_type));return new Response(JSON.stringify({access_token:'synthetic-access',refresh_token:'synthetic-refresh',token_type:'bearer',merchant_id:'catalog-merchant',expires_at:'2035-01-01T00:00:00Z'}),{status:200});}if(url.endsWith('/v2/catalog/search')){catalogCalls++;assert.equal(init.headers.Authorization,'Bearer synthetic-access');return new Response(JSON.stringify({objects:[{id:'item',type:'ITEM',item_data:{name:'Tattoo',product_type:'APPOINTMENTS_SERVICE',variations:[{id:'variation'}]}},{id:'variation',type:'ITEM_VARIATION',version:1,item_variation_data:{item_id:'item',name:'Small',service_duration:1800000,pricing_type:'FIXED_PRICING',price_money:{amount:12000,currency:'USD'}}}]}),{status:200});}throw Error('Unexpected provider operation');});
   const request=(path:string,who?:string,body?:unknown)=>new NextRequest(`http://localhost${path}`,{method:body?'POST':'GET',headers:{...(who?{cookie:`inkflow_session=${who.repeat(64)}`} :{}),...(body?{origin:'http://localhost','content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
   const start=(who='b',id=artist)=>connect(request(`/api/services/square/connect?artistId=${id}`,who),undefined);
   assert.equal((await connect(request(`/api/services/square/connect?artistId=${artist}`),undefined)).status,401);
@@ -63,5 +63,21 @@ test('service-only Square OAuth and import isolate tenants and never change sche
   const legacy='f'.repeat(64);await local.query("INSERT INTO auth_oauth_states(token_hash,user_id,organization_id,artist_id,expires_at) VALUES($1,$2,$3,$4,now()+interval '10 minutes')",[hash(legacy),owner,org,artist]);
   const legacyResult=await callback(request(`/api/integrations/square/callback?state=${legacy}&code=fake`,'a'),undefined);assert.match(legacyResult.headers.get('location')!,/settings\/scheduling\?square=connected/);
 
- }finally{await local.end();for(const [key,value] of Object.entries({SQUARE_ENVIRONMENT:previous.environment,COMPLIANCE_ENCRYPTION_KEY:previous.key,SQUARE_APPLICATION_ID:previous.id,SQUARE_APPLICATION_SECRET:previous.secret,MAIA_STAGING_ISOLATED:previous.isolated})){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
+  // Financial scopes are an explicit owner-only upgrade, with purpose-bound state.
+  const {GET:paymentConnect}=await import('@/app/api/scheduling/square/connect/route');
+  process.env.MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED='true';
+  const paymentPath=`/api/scheduling/square/connect?organizationId=${org}&artistId=${artist}&payments=1`;
+  assert.equal((await paymentConnect(request(paymentPath,'b'),undefined)).status,403);
+  const upgrade=await paymentConnect(request(paymentPath,'a'),undefined);assert.equal(upgrade.status,307);
+  const upgradeUrl=new URL(upgrade.headers.get('location')!);assert.ok(upgradeUrl.searchParams.get('scope')!.includes('PAYMENTS_WRITE'));
+  const financialState=upgradeUrl.searchParams.get('state')!;
+  assert.equal((await local.query('SELECT token_hash FROM auth_oauth_states WHERE token_hash=$1',[hash('square-payments:'+financialState)])).rowCount,1);
+  const upgraded=await callback(request(`/api/integrations/square/callback?state=${financialState}&code=fake`,'a'),undefined);assert.match(upgraded.headers.get('location')!,/square=connected/);
+  assert.equal((await local.query('SELECT square_payments_authorized FROM scheduling_connections WHERE artist_id=$1',[artist])).rows[0].square_payments_authorized,true);
+  const replayCalls=exchangeCalls;await callback(request(`/api/integrations/square/callback?state=${financialState}&code=fake`,'a'),undefined);assert.equal(exchangeCalls,replayCalls);
+  // A normal scheduling reconnect cannot implicitly retain financial approval.
+  const downgrade=await paymentConnect(request(paymentPath.replace('&payments=1',''),'a'),undefined);const downgradeState=new URL(downgrade.headers.get('location')!).searchParams.get('state')!;
+  await callback(request(`/api/integrations/square/callback?state=${downgradeState}&code=fake`,'a'),undefined);
+  assert.equal((await local.query('SELECT square_payments_authorized FROM scheduling_connections WHERE artist_id=$1',[artist])).rows[0].square_payments_authorized,false);
+ }finally{await local.end();for(const [key,value] of Object.entries({MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:previous.paymentSandbox,SQUARE_ENVIRONMENT:previous.environment,COMPLIANCE_ENCRYPTION_KEY:previous.key,SQUARE_APPLICATION_ID:previous.id,SQUARE_APPLICATION_SECRET:previous.secret,MAIA_STAGING_ISOLATED:previous.isolated})){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 });

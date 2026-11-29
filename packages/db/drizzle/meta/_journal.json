@@ -288,6 +288,13 @@
       "when": 1795910400000,
       "tag": "0040_platform_admin_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795996800000,
+      "tag": "0041_square_payment_binding",
+      "breakpoints": true
     }
   ]
 }

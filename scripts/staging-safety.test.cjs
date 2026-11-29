@@ -54,3 +54,14 @@ test('Stripe sandbox permits only Stripe TLS and requires a test key',()=>{
  const result=spawnSync(process.execPath,['-e',script],{env:{PATH:process.env.PATH,MAIA_STAGING_STRIPE_SANDBOX:'1',STRIPE_SECRET_KEY:'sk_test_fake'},encoding:'utf8'});
  assert.equal(result.status,0,result.stderr);assert.match(result.stdout,/blocked/);
 });
+
+test('Square sandbox accepts explicit HTTPS staging callbacks and forbids origin mismatch',()=>{
+ const {squareSandboxConfig}=require('./staging-config.cjs');
+ const base=`SQUARE_APPLICATION_ID=sandbox-test\nSQUARE_APPLICATION_SECRET=synthetic\nCOMPLIANCE_ENCRYPTION_KEY=${Buffer.alloc(32).toString('base64')}`;
+ const callback='https://maia-sandbox.example/api/integrations/square/callback';
+ const webhook='https://maia-sandbox.example/api/payments/square/webhook';
+ const config=squareSandboxConfig(base+'\nSQUARE_REDIRECT_URI='+callback+'\nSQUARE_WEBHOOK_NOTIFICATION_URL='+webhook+'\nSQUARE_WEBHOOK_SIGNATURE_KEY=synthetic');
+ assert.equal(config.NEXT_PUBLIC_APP_URL,'https://maia-sandbox.example');assert.equal(config.MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED,'true');
+ for(const value of [callback.replace('https:','http:'),callback+'?x=1',callback.replace('callback','other')])assert.throws(()=>squareSandboxConfig(base+'\nSQUARE_REDIRECT_URI='+value));
+ assert.throws(()=>squareSandboxConfig(base+'\nSQUARE_REDIRECT_URI='+callback+'\nSQUARE_WEBHOOK_NOTIFICATION_URL='+webhook.replace('maia-sandbox','other')));
+});

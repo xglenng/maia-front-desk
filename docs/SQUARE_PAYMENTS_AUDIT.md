@@ -87,3 +87,7 @@ Next implementation step: a minimal sandbox-only payments connection plus harden
 - Invoice API: https://developer.squareup.com/reference/square/invoices-api
 - Sandbox testing: https://developer.squareup.com/docs/devtools/sandbox/testing
 - Recurring plans and free trial phases: https://developer.squareup.com/docs/subscriptions-api/overview
+
+## Branch remediation follow-up
+
+The payment-permission and webhook items now have a sandbox-only implementation on this branch. See `docs/staging-square.md` for operator setup, migration and verification details. The earlier table/findings describe the baseline audited before those changes; they are retained as the migration history. Standalone Square invoices, refunds, counter payments and subscriptions remain separate work. No production behavior/configuration was changed or deployed.

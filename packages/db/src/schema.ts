@@ -607,6 +607,8 @@ export const schedulingConnections = pgTable("scheduling_connections", {
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: uuid("organization_id").references(() => organizations.id).notNull(),
   artistId: uuid("artist_id").references(() => artists.id).notNull(),
+  squarePaymentsAuthorized:boolean('square_payments_authorized').notNull().default(false),
+  squareEnvironment:text('square_environment'),
   provider: text("provider").notNull(),
   externalAccountId: text("external_account_id").notNull(),
   accountName: text("account_name"),
@@ -678,6 +680,9 @@ export const payments = pgTable("payments", {
   organizationId: uuid("organization_id").references(() => organizations.id).notNull(),
   appointmentId: uuid("appointment_id").references(() => appointments.id).notNull(),
   provider: text("provider").notNull().default("stripe"),
+  squareMerchantId:text('square_merchant_id'),
+  squareLocationId:text('square_location_id'),
+  squareEnvironment:text('square_environment'),
   stripeAccountId: text("stripe_account_id"),
   checkoutUrl: text("checkout_url"),
   purpose: text("purpose").notNull().default("DEPOSIT"),
@@ -698,6 +703,8 @@ export const payments = pgTable("payments", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
 }, table => ({
+  squareOrderUnique:uniqueIndex('payments_square_order_uidx').on(table.squareMerchantId,table.squareEnvironment,table.providerCheckoutSessionId).where(sql`${table.provider}='square' AND ${table.squareMerchantId} IS NOT NULL AND ${table.providerCheckoutSessionId} IS NOT NULL`),
+  squareBindingCheck:check('payments_square_binding_check',sql`(${table.squareMerchantId} IS NULL AND ${table.squareLocationId} IS NULL AND ${table.squareEnvironment} IS NULL) OR (${table.provider}='square' AND ${table.squareMerchantId} IS NOT NULL AND ${table.squareLocationId} IS NOT NULL AND ${table.squareEnvironment} IS NOT NULL AND ${table.squareEnvironment} IN ('sandbox','production'))`),
   refundAmountCheck: check("payments_refund_amount_check", sql`${table.refundedCents} >= 0 AND ${table.refundedCents} <= ${table.amountCents}`),
   tipAmountCheck: check("payments_tip_amount_check", sql`${table.tipCents} >= 0 AND ${table.tipCents} <= ${table.amountCents}`),
   tenantRefundUserReference: foreignKey({ name: "payments_refund_user_tenant_fk", columns: [table.refundRequestedByUserId, table.organizationId], foreignColumns: [users.id, users.organizationId] }),

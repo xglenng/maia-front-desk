@@ -26,3 +26,51 @@ testing needs a separately reviewed isolated harness or staging runtime.
 
 Validation: staging safety 5 passed, 1 skipped; TypeScript passed. OAuth connection
 and booking have not yet been executed. No production configuration was changed.
+
+## Payment-permission and webhook work on codex/square-payments
+
+Production is unchanged. New financial authorization and reconciliation are intentionally sandbox-only. Catalog-only OAuth still requests ITEMS_READ; ordinary scheduling does not gain financial permissions.
+
+### Information needed from the operator
+
+In https://developer.squareup.com/apps, choose the intended application and select **Sandbox**. Create/select a Sandbox test seller and record its location ID. Use the Sandbox OAuth application ID (sandbox- prefix) and Sandbox application secret. Do not use a real seller's access token or production credentials, and do not paste secrets into chat.
+
+Choose a dedicated HTTPS sandbox origin, either an isolated staging app or a temporary tunnel to the isolated local runtime. Never register production Maia URLs for these tests. Register:
+
+- OAuth callback: `https://YOUR-SANDBOX-HOST/api/integrations/square/callback`
+- Sandbox webhook: `https://YOUR-SANDBOX-HOST/api/payments/square/webhook`, subscribed to `payment.updated`
+
+Keep the webhook signature key from that Sandbox subscription. The signature calculation uses the exact notification URL, so hostname/path changes require updating the configuration. Both URLs must use the same HTTPS origin for this launcher.
+
+Save secrets only in the ignored `.env.staging-square.local` file of the sandbox checkout, with restrictive local file permissions. Allowed entries:
+
+```
+SQUARE_APPLICATION_ID=sandbox-REPLACE_WITH_SANDBOX_ID
+SQUARE_APPLICATION_SECRET=REPLACE_LOCALLY
+COMPLIANCE_ENCRYPTION_KEY=REPLACE_WITH_NEW_DEDICATED_32_BYTE_BASE64_KEY
+SQUARE_REDIRECT_URI=https://YOUR-SANDBOX-HOST/api/integrations/square/callback
+SQUARE_WEBHOOK_NOTIFICATION_URL=https://YOUR-SANDBOX-HOST/api/payments/square/webhook
+SQUARE_WEBHOOK_SIGNATURE_KEY=REPLACE_LOCALLY
+```
+
+The launcher sets SQUARE_ENVIRONMENT=sandbox and MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED=true itself, and keeps Stripe, Twilio and other provider credentials out of the child environment. The developer can generate the dedicated encryption key and initialize the disposable test database; neither requires reusing production values. `staging:square:dev` still requires the separately verified staging database configuration: do not point it at production or substitute an arbitrary endpoint for the existing database allowlist. A dedicated hosted/tunneled staging runtime has not yet been provisioned.
+
+### Branch behavior and migration
+
+Migration `0041_square_payment_binding.sql` adds immutable-at-creation merchant/location/environment references to payment rows and an explicit payment-authorization flag to scheduling connections. Existing records are left unbound and unapproved, never guessed/backfilled. A unique merchant/environment/order index prevents duplicate bound payment ledgers. The migration and regenerated full staging bootstrap were tested only in disposable local PostgreSQL.
+
+After the sandbox schema is initialized and the studio/location mapped, an authenticated **studio owner** can explicitly upgrade using `/api/scheduling/square/connect?organizationId=STUDIO_UUID&artistId=ARTIST_UUID&payments=1`. This adds ORDERS_READ, ORDERS_WRITE, PAYMENTS_READ and PAYMENTS_WRITE to the scheduling scopes. Financial OAuth state uses a separate hash purpose, and the callback verifies owner, sandbox mode, merchant and granted scopes before recording approval. A normal scheduling reauthorization removes financial approval. There is no automatic permission escalation for existing connections.
+
+Deposit links require that approval and bind the exact seller/location/environment. Legacy unbound pending links fail closed for support review. New hosted URLs use checkout_url, leaving provider_payment_intent_id available for the actual Square payment ID.
+
+The webhook verifies HMAC, serializes each ledger's reconciliation, verifies its bound merchant and current connection, re-fetches payment/token status with the expected seller credentials and checks payment ID, order, location, amount, currency and refund state. Missing/mismatched bindings are not settled. Provider failures return retryable errors; duplicate/late events cannot overwrite paid/refunded status. Canceled appointments remain canceled even when a verified payment arrives, with the payment visible for review. Invoice/refund/subscription migration remains outside this change.
+
+Rollback: do not drop binding columns while newer code is using them. On an isolated test environment, revert code first; optional schema rollback drops the new check/index and added columns, losing sandbox binding metadata. No production migration or rollout is authorized by this branch.
+
+### Verified so far
+
+Provider requests were mocked; actual Square authorization, hosted checkout and webhook delivery have not been exercised against Square yet. Local tests cover owner consent/state replay, authoritative payment checks, merchant/location/amount/currency mismatch, provider errors, concurrency/duplicates, canceled appointments, paid/refunded status protection, migration defaults/constraints and clean schema bootstrap. Production Square, Stripe, Twilio and unrelated outbound hosts are blocked by the test network guard.
+
+References: https://developer.squareup.com/reference/square/checkout-api/create-payment-link ; https://developer.squareup.com/reference/square/payments-api/get-payment ; https://developer.squareup.com/docs/webhooks/step3validate ; https://developer.squareup.com/docs/devtools/sandbox/overview
+
+Final branch verification: 62 focused tests passed, 1 optional Unix-socket bootstrap test skipped, no failures; TypeScript and the Next production build (including lint/type validation) passed. The runnable Docker bootstrap test covered the same refreshed schema on disposable PostgreSQL. No actual Square sandbox requests or financial operations were performed.

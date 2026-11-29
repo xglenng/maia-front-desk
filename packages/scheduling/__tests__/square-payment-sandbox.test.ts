@@ -30,3 +30,16 @@ test('Square webhook rejects unsigned and incorrectly signed requests before dat
  const response=await paymentWebhook(new NextRequest('http://localhost/api/payments/square/webhook',{method:'POST',headers:{'x-square-hmacsha256-signature':'incorrect'},body:'{}'}));
  assert.equal(response.status,400);
 });
+
+test('payment permissions and sandbox gating fail closed',async()=>{
+ const {assertSquarePaymentSandbox,requireSquarePaymentScopes,squarePaymentMatches}=await import('@/packages/payments/square-policy');
+ const env={MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:'true',SQUARE_ENVIRONMENT:'sandbox',SQUARE_APPLICATION_ID:'sandbox-synthetic'};
+ assert.doesNotThrow(()=>assertSquarePaymentSandbox(env));
+ for(const changes of [{SQUARE_ENVIRONMENT:'production'},{SQUARE_APPLICATION_ID:'production-app'},{MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:'false'}])assert.throws(()=>assertSquarePaymentSandbox({...env,...changes}));
+ assert.throws(()=>requireSquarePaymentScopes({merchant_id:'other',scopes:[]},'merchant'));
+ assert.throws(()=>requireSquarePaymentScopes({merchant_id:'merchant',scopes:['ORDERS_WRITE']},'merchant'));
+ const expected={orderId:'order',locationId:'location',amountCents:3000,currency:'usd'};
+ const payment={id:'payment',order_id:'order',location_id:'location',status:'COMPLETED',amount_money:{amount:3000,currency:'USD'}};
+ assert.equal(squarePaymentMatches(expected,payment,'payment'),true);
+ for(const changes of [{id:'other'},{order_id:'other'},{location_id:'other'},{amount_money:{amount:100,currency:'USD'}},{amount_money:{amount:3000,currency:'CAD'}},{refunded_money:{amount:1}},{status:'INVALID'}])assert.equal(squarePaymentMatches(expected,{...payment,...changes},'payment'),false);
+});

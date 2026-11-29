@@ -7,7 +7,7 @@ const {bootstrapSql,initialize}=require('./staging-bootstrap.cjs');
 test('staging bootstrap snapshot matches source and contains no data inserts',()=>{
   const {sql,hash}=bootstrapSql();
   assert.equal(hash.length,64);
-  assert.equal((sql.match(/CREATE TABLE /g)||[]).length,72);
+  assert.equal((sql.match(/CREATE TABLE /g)||[]).length,75);
   assert.match(sql,/users_normalized_email_uidx/);
   assert.equal(/^\s*(?:INSERT|DELETE|TRUNCATE|DROP)\b/im.test(sql),false);
 });
@@ -22,7 +22,7 @@ test('full-schema initialization is atomic and refuses an existing database',{sk
     const snapshot=bootstrapSql();
     await assert.rejects(initialize(pool,{...snapshot,sql:snapshot.sql+'; SELECT missing_function_for_rollback_test()'}),{code:'42883'});
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public'")).rows[0].n,0);
-    assert.equal(await initialize(pool,snapshot),72);
+    assert.equal(await initialize(pool,snapshot),75);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM maia_staging_meta.bootstrap')).rows[0].n,1);
     await assert.rejects(initialize(pool,snapshot),/existing relations/);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM maia_staging_meta.bootstrap')).rows[0].n,1);
@@ -40,10 +40,10 @@ test('full-schema initialization is atomic and refuses an existing database',{sk
   } finally {await pool.end();}
 });
 
-const container=process.env.MAIA_REQUEST_TEST_CONTAINER;
+const container=process.env.MAIA_REQUEST_TEST_CONTAINER||process.env.MAIA_SQUARE_AUDIT_TEST_CONTAINER;
 test('regenerated bootstrap initializes an isolated PostgreSQL database',{skip:!container},async()=>{
   assert.match(container,/^[a-f0-9]{64}$/);
-  assert.equal(execFileSync('docker',['inspect','--format','{{index .Config.Labels "maia-purpose"}}',container],{encoding:'utf8'}).trim(),'request-integration');
+  assert.equal(execFileSync('docker',['inspect','--format','{{index .Config.Labels "maia-purpose"}}',container],{encoding:'utf8'}).trim(),process.env.MAIA_REQUEST_TEST_CONTAINER?'request-integration':'square-audit-integration');
   const mapping=execFileSync('docker',['port',container,'5432/tcp'],{encoding:'utf8'}).trim();
   assert.match(mapping,/^127\.0\.0\.1:\d+$/);
   const config={host:'127.0.0.1',port:Number(mapping.split(':')[1]),user:'postgres',password:'synthetic-local-only'};
@@ -57,7 +57,7 @@ test('regenerated bootstrap initializes an isolated PostgreSQL database',{skip:!
     const snapshot=bootstrapSql();
     await assert.rejects(initialize(local,{...snapshot,sql:snapshot.sql+'; SELECT missing_function_for_rollback_test()'}),{code:'42883'});
     assert.equal((await local.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public'")).rows[0].n,0);
-    assert.equal(await initialize(local,snapshot),72);
+    assert.equal(await initialize(local,snapshot),75);
     await assert.rejects(initialize(local,snapshot),/existing relations/);
   } finally {
     if(local){await local.end();await admin.query(`DROP DATABASE ${database}`);}

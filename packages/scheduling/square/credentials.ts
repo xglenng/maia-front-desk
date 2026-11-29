@@ -22,6 +22,7 @@ export async function squareAccessToken(connection: typeof schedulingConnections
   const refreshToken = decryptComplianceSecret(connection.refreshTokenEncrypted);
   const response = await fetch(`${squareBaseUrl()}/oauth2/token`, {
     method: 'POST',
+    redirect:'error',signal:AbortSignal.timeout(15000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       client_id: clientId,
@@ -39,7 +40,8 @@ export async function squareAccessToken(connection: typeof schedulingConnections
     throw new SquareApiError(502, ['TOKEN_RESPONSE_INVALID']);
   }
 
-  await db.update(schedulingConnections).set({
+  if(tokenData.merchantId&&tokenData.merchantId!==connection.externalAccountId)throw new SquareApiError(409,['MERCHANT_MISMATCH']);
+  const saved=await db.update(schedulingConnections).set({
     accessTokenEncrypted: encryptComplianceSecret(tokenData.accessToken),
     refreshTokenEncrypted: encryptComplianceSecret(tokenData.refreshToken),
     expiresAt: tokenData.expiresAt,
@@ -48,6 +50,9 @@ export async function squareAccessToken(connection: typeof schedulingConnections
     eq(schedulingConnections.id, connection.id),
     eq(schedulingConnections.organizationId, connection.organizationId),
     eq(schedulingConnections.artistId, connection.artistId),
-  ));
+    eq(schedulingConnections.status,'CONNECTED'),
+    eq(schedulingConnections.updatedAt,connection.updatedAt),
+  )).returning({id:schedulingConnections.id});
+  if(!saved.length)throw new SquareApiError(409,['CONNECTION_CHANGED']);
   return tokenData.accessToken;
 }

@@ -1,3 +1,4 @@
+import {assertSquarePaymentSandbox,requireSquarePaymentScopes} from '@/packages/payments/square-policy';
 import {createConsentAssignment} from '@/packages/waivers/versions.server';
 import {studioCheckout} from '@/packages/booking/src/studio-checkout.server';
 import { lockArtistCalendar,nativeSlotAvailable } from '@/packages/booking/src/native-calendar.server';
@@ -407,6 +408,10 @@ export async function createDepositRequest(ctx: AgentContext, appointmentId: str
   // Reuse an existing pending Square checkout when one has already been
   // created for this appointment. This avoids generating duplicate links
   // when the AI retries the tool.
+  assertSquarePaymentSandbox();
+  if(!connection.squarePaymentsAuthorized||connection.squareEnvironment!=='sandbox')throw Error('The studio owner must authorize Square sandbox payments.');
+  const client = new SquareApiClient(await squareAccessToken(connection));
+  requireSquarePaymentScopes(await client.retrieveTokenStatus(),connection.externalAccountId);
   const [existingPayment] = await db.select()
     .from(payments)
     .where(and(
@@ -418,17 +423,16 @@ export async function createDepositRequest(ctx: AgentContext, appointmentId: str
     .orderBy(desc(payments.createdAt))
     .limit(1);
 
-  if (existingPayment?.providerPaymentIntentId) {
+  if (existingPayment) {
+    if(existingPayment.squareMerchantId!==connection.externalAccountId||existingPayment.squareLocationId!==connection.locationId||existingPayment.squareEnvironment!=='sandbox'||!existingPayment.checkoutUrl)throw Error('The existing Square payment needs support review.');
     return {
       provider: 'SQUARE',
-      url: existingPayment.providerPaymentIntentId,
+      url: existingPayment.checkoutUrl,
       amountCents: appointment.depositCents,
       appointmentId: appointment.id,
       paymentStatus: 'PENDING' as const,
     };
   }
-
-  const client = new SquareApiClient(await squareAccessToken(connection));
 
   const link = await client.createPaymentLink({
     idempotencyKey: `maia-deposit-${appointment.id}`,
@@ -442,16 +446,16 @@ export async function createDepositRequest(ctx: AgentContext, appointmentId: str
     organizationId: ctx.organizationId,
     appointmentId: appointment.id,
     provider: 'square',
+    squareMerchantId:connection.externalAccountId,
+    squareLocationId:connection.locationId,
+    squareEnvironment:'sandbox',
     providerCheckoutSessionId: link.orderId,
     providerCheckoutLinkId: link.id,
-    // Temporary reuse of this nullable text field for the hosted checkout
-    // URL. We'll replace this with explicit Square columns when we add the
-    // webhook/payment-provider abstraction.
-    providerPaymentIntentId: link.url,
+    checkoutUrl: link.url,
     amountCents: appointment.depositCents,
     status: 'PENDING',
     currency: 'usd',
-  });
+  }).onConflictDoNothing();
 
   return {
     provider: 'SQUARE',

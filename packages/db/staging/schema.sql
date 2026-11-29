@@ -1,5 +1,5 @@
 -- Synthetic staging bootstrap only; not a production migration.
--- schema-source-sha256: d270dd2efb620f1e6f52acf8c0ff3b93e06bc4431f7ac9989a1a1292a217643a
+-- schema-source-sha256: b08af661013680e40f525eec51d04ec4071886ecfbf5017ca4102ffaeb266727
 CREATE TABLE "a2p_campaigns" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -689,6 +689,9 @@ CREATE TABLE "payments" (
 	"organization_id" uuid NOT NULL,
 	"appointment_id" uuid NOT NULL,
 	"provider" text DEFAULT 'stripe' NOT NULL,
+	"square_merchant_id" text,
+	"square_location_id" text,
+	"square_environment" text,
 	"stripe_account_id" text,
 	"checkout_url" text,
 	"purpose" text DEFAULT 'DEPOSIT' NOT NULL,
@@ -708,6 +711,7 @@ CREATE TABLE "payments" (
 	"confirmed_at" timestamp with time zone,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
+	CONSTRAINT "payments_square_binding_check" CHECK (("payments"."square_merchant_id" IS NULL AND "payments"."square_location_id" IS NULL AND "payments"."square_environment" IS NULL) OR ("payments"."provider"='square' AND "payments"."square_merchant_id" IS NOT NULL AND "payments"."square_location_id" IS NOT NULL AND "payments"."square_environment" IS NOT NULL AND "payments"."square_environment" IN ('sandbox','production'))),
 	CONSTRAINT "payments_refund_amount_check" CHECK ("payments"."refunded_cents" >= 0 AND "payments"."refunded_cents" <= "payments"."amount_cents"),
 	CONSTRAINT "payments_tip_amount_check" CHECK ("payments"."tip_cents" >= 0 AND "payments"."tip_cents" <= "payments"."amount_cents"),
 	CONSTRAINT "payments_confirmation_method_check" CHECK ("payments"."confirmation_method" IS NULL OR "payments"."confirmation_method" IN ('SQUARE_WEBHOOK', 'STRIPE_WEBHOOK', 'MANUAL')),
@@ -854,6 +858,8 @@ CREATE TABLE "scheduling_connections" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
 	"artist_id" uuid NOT NULL,
+	"square_payments_authorized" boolean DEFAULT false NOT NULL,
+	"square_environment" text,
 	"provider" text NOT NULL,
 	"external_account_id" text NOT NULL,
 	"account_name" text,
@@ -1167,11 +1173,12 @@ CREATE TABLE "twilio_provision_operations" (
 --> statement-breakpoint
 CREATE TABLE "users" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"organization_id" uuid NOT NULL,
+	"organization_id" uuid,
 	"email" text NOT NULL,
 	"name" text NOT NULL,
 	"role" text DEFAULT 'OWNER' NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	CONSTRAINT "users_platform_account_scope" CHECK (("users"."role" = 'PLATFORM_ADMIN' AND "users"."organization_id" IS NULL) OR ("users"."role" <> 'PLATFORM_ADMIN' AND "users"."organization_id" IS NOT NULL))
 );
 --> statement-breakpoint
 CREATE TABLE "waiver_identity_documents" (
@@ -1288,6 +1295,8 @@ CREATE INDEX "invoice_notifications_user_created_idx" ON "invoice_notifications"
 CREATE UNIQUE INDEX "legal_customers_id_organization_uidx" ON "legal_customers" USING btree ("id","organization_id");
 --> statement-breakpoint
 CREATE INDEX "owner_welcome_emails_due_idx" ON "owner_welcome_emails" USING btree ("status","run_at");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "payments_square_order_uidx" ON "payments" USING btree ("square_merchant_id","square_environment","provider_checkout_session_id") WHERE "payments"."provider"='square' AND "payments"."square_merchant_id" IS NOT NULL AND "payments"."provider_checkout_session_id" IS NOT NULL;
 --> statement-breakpoint
 CREATE UNIQUE INDEX "phone_numbers_id_organization_uidx" ON "phone_numbers" USING btree ("id","organization_id");
 --> statement-breakpoint
