@@ -1,10 +1,11 @@
+import {hasInvoiceSmsPermission} from './sms-permission.server';
 import {artistClientsReady} from '@/packages/studio/artist-clients.server';
 import {invoiceFields} from './fields';
 import {invoiceDeadlineText} from './input';
 import {and,eq,sql} from 'drizzle-orm';
 import {db,pool} from '@/packages/db/src';
 import {clients,conversations,messages,studioInvoices,organizations} from '@/packages/db/src/schema';
-import {hasScopedSmsConsent} from '@/packages/consent/server';
+import {hasScopedSmsConsent,hasStudioSmsOptOutHistory} from '@/packages/consent/server';
 import {assertStudioSmsReady,sendStudioSms,StudioSmsUnavailableError} from '@/packages/integrations/studio-sms';
 import {createInvoiceShareUrl} from './share-token.server';
 import {type InvoiceDelivery} from './delivery';
@@ -15,19 +16,20 @@ export async function invoiceClient(organizationId:string,artistId:string,client
  return Boolean(found.rowCount);
 }
 export async function invoiceSmsEligibility(row:typeof studioInvoices.$inferSelect,allowPreviouslySent=false){
- const result={phone:null as string|null,consent:false,eligible:false,reason:''};
+ const result={phone:null as string|null,consent:false,eligible:false,canRecordTransactionPermission:false,reason:''};
  if(!row.clientId||!await invoiceClient(row.organizationId,row.artistId,row.clientId,true))return {...result,reason:'Select an existing client before sending by SMS.'};
  const [client]=await db.select().from(clients).where(and(eq(clients.id,row.clientId),eq(clients.organizationId,row.organizationId)));
  if(!client?.phone)return {...result,reason:'Add the client’s phone number before sending.'};
  result.phone=client.phone;
  if(client.smsConsentStatus==='OPTED_OUT')return {...result,reason:'The client opted out of SMS. They can text START to the artist’s number to opt back in.'};
- result.consent=await hasScopedSmsConsent({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,phone:client.phone});
- if(!result.consent)return {...result,reason:'The client has not opted in to texts from this artist. Ask the client to complete SMS opt-in, then check consent and text the invoice.'};
+ result.canRecordTransactionPermission=!await hasStudioSmsOptOutHistory({organizationId:row.organizationId,clientId:client.id});
+ result.consent=await hasScopedSmsConsent({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,phone:client.phone})||await hasInvoiceSmsPermission({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,phone:client.phone,invoiceId:row.id});
+ if(!result.consent)return {...result,reason:'Record the client’s permission to receive this invoice by text, or use an existing SMS opt-in.'};
  if(row.status!=='OPEN'||!row.hostedUrl||!/^https:\/\/(?:invoice|pay)\.stripe\.com\//.test(row.hostedUrl))return {...result,reason:'Create an open invoice payment link before sending.'};
  if(row.smsStatus==='SENT'&&!allowPreviouslySent)return {...result,reason:'This invoice was already submitted by SMS. Check delivery in Inbox.'};
  if(row.smsStatus!=='NOT_SENT'&&!(allowPreviouslySent&&row.smsStatus==='SENT'))return {...result,reason:'SMS delivery needs review in Inbox or with the provider before sending again.'};
  try{
-  await assertStudioSmsReady({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,phone:client.phone});
+  await assertStudioSmsReady({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,phone:client.phone,invoiceId:row.id});
  }catch(error){
   if(!(error instanceof StudioSmsUnavailableError))throw error;
   return {...result,reason:error.code==='SMS_CONSENT_MISSING'?'SMS consent changed. Refresh the invoice and obtain current consent before sending.':`${error.message} Check the artist’s SMS setup.`};
@@ -53,7 +55,7 @@ export async function sendInvoiceSms(row:typeof studioInvoices.$inferSelect,send
  if(!claimed)throw Error('SMS send already started. Check delivery before sending again.');
  let sid:string|undefined;
  try{
-  const result=await sender({organizationId:row.organizationId,artistId:row.artistId,to:client.phone,body,useAssignedNumber:true});sid=result.sid;if(typeof sid!=='string'||!sid)throw Error('SMS provider did not confirm acceptance.');
+  const result=await sender({organizationId:row.organizationId,artistId:row.artistId,to:client.phone,body,useAssignedNumber:true,invoiceId:row.id});sid=result.sid;if(typeof sid!=='string'||!sid)throw Error('SMS provider did not confirm acceptance.');
   const invoice=await db.transaction(async tx=>{
    const [existing]=await tx.select().from(conversations).where(and(eq(conversations.organizationId,row.organizationId),eq(conversations.artistId,row.artistId),eq(conversations.clientId,client.id),eq(conversations.channel,'SMS'),eq(conversations.status,'OPEN'))).limit(1);
    const conversation=existing||(await tx.insert(conversations).values({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,channel:'SMS',status:'OPEN',aiEnabled:false,lastMessageAt:new Date()}).returning())[0];

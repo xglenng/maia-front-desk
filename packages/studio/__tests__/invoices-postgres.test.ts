@@ -407,7 +407,7 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   await local.query('UPDATE studio_invoices SET client_id=$1 WHERE id=$2',[clientId,own.id]);
   let [smsInvoice]=await db.select().from(studioInvoices).where(eq(studioInvoices.id,own.id));let sends=0;
   const sender:any=async(value:any)=>{sends++;assert.equal(value.artistId,artist);assert.equal(value.useAssignedNumber,true);assert.equal(value.to,'+15555550101');assert.match(value.body,/\$15\.00/);assert.match(value.body,/^Invoice studio: Your invoice/);assert.match(value.body,/http:\/\/localhost\/pay\/invoice\//);assert.ok(!value.body.includes('stripe.com'));assert.equal((value.body.match(/https?:\/\//g)||[]).length,1);assert.match(value.body,/2026-11-03T16:00:00\.000Z/);assert.match(value.body,/Reply STOP/);return {sid:'SM_synthetic',status:'queued',studioPhone:'+15555550100'};};
-  await assert.rejects(sendInvoiceSms(smsInvoice,sender,delivery),/consent/);assert.equal(sends,0);
+  await assert.rejects(sendInvoiceSms(smsInvoice,sender,delivery),/permission|consent/);assert.equal(sends,0);
   for(const channel of ['FACEBOOK','INSTAGRAM','SMS']){
    const conversationId=randomUUID();
    await local.query("INSERT INTO conversations(id,organization_id,artist_id,client_id,channel,status,last_inbound_at) VALUES($1,$2,$3,$4,$5,'OPEN',now())",[conversationId,org,artist,clientId,channel]);
@@ -419,8 +419,8 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   await local.query("INSERT INTO messages(conversation_id,sender_type,role,content,external_message_id,metadata) VALUES($1,'CLIENT','user','Question about a service','SM_inbound_synthetic','{\"provider\":\"twilio\",\"studioPhone\":\"+15555550100\"}')",[smsConversation]);
   await local.query("UPDATE clients SET sms_consent_status='INBOUND_ONLY' WHERE id=$1",[clientId]);
   let eligibility=await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json();
-  assert.equal(eligibility.eligible,false);assert.match(eligibility.reason,/not opted in/);
-  await assert.rejects(sendInvoiceSms(smsInvoice,sender,delivery),/not opted in/);
+  assert.equal(eligibility.eligible,false);assert.match(eligibility.reason,/permission/);
+  await assert.rejects(sendInvoiceSms(smsInvoice,sender,delivery),/permission/);
   await local.query("UPDATE clients SET sms_opt_in=true,sms_consent_status='OPTED_IN' WHERE id=$1",[clientId]);
   const peerForm=randomUUID();
   await local.query("INSERT INTO artist_consent_forms(id,organization_id,artist_id,slug,disclosure_text) VALUES($1,$2,$3,'synthetic-peer','Synthetic disclosure')",[peerForm,org,peer]);
@@ -435,6 +435,38 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   assert.equal((await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json()).eligible,false);
   await local.query("INSERT INTO phone_numbers(organization_id,artist_id,phone_number,provider,compliance_status) VALUES($1,$2,'+15555550100','twilio','APPROVED')",[org,artist]);
   eligibility=await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json();assert.equal(eligibility.eligible,true);assert.equal(eligibility.optIn.number,'+15555550100');assert.equal(eligibility.optIn.disclosure,'Synthetic disclosure');
+  const {recordInvoiceSmsPermission,hasInvoiceSmsPermission}=await import('../../invoices/sms-permission.server');
+  const {hasScopedSmsConsent}=await import('../../consent/server');
+  const invoiceScope={organizationId:org,artistId:artist,clientId,phone:'+15555550101',invoiceId:own.id};
+  await local.query("UPDATE clients SET sms_opt_in=false,sms_consent_status='NOT_REQUESTED' WHERE id=$1",[clientId]);
+  await assert.rejects(recordInvoiceSmsPermission(smsInvoice,owner,{phone:'+15555550999',method:'IN_PERSON',confirmed:true}),/phone changed/);
+  await Promise.all([recordInvoiceSmsPermission(smsInvoice,owner,{phone:invoiceScope.phone,method:'IN_PERSON',confirmed:true}),recordInvoiceSmsPermission(smsInvoice,owner,{phone:invoiceScope.phone,method:'IN_PERSON',confirmed:true})]);
+  assert.equal(await hasInvoiceSmsPermission(invoiceScope),true);
+  assert.equal(await hasScopedSmsConsent(invoiceScope),false,'Invoice permission must not grant recurring or marketing SMS consent');
+  assert.equal((await local.query('SELECT sms_opt_in FROM clients WHERE id=$1',[clientId])).rows[0].sms_opt_in,false);
+  assert.equal((await local.query("SELECT count(*)::int n FROM conversation_events WHERE action='INVOICE_SMS_PERMISSION_RECORDED'")).rows[0].n,1);
+  assert.equal(await hasInvoiceSmsPermission({...invoiceScope,artistId:peer}),false);
+  assert.equal(await hasInvoiceSmsPermission({...invoiceScope,organizationId:other}),false);
+  assert.equal(await hasInvoiceSmsPermission({...invoiceScope,invoiceId:randomUUID()}),false);
+  assert.equal(await hasInvoiceSmsPermission({...invoiceScope,phone:'+15555550999'}),false);
+  assert.equal((await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json()).eligible,true);
+  const {assertStudioSmsReady}=await import('../../integrations/studio-sms');
+  await assertStudioSmsReady(invoiceScope);
+  const {sendStudioSms}=await import('../../integrations/studio-sms');
+  const oldFetch=globalThis.fetch;let transportCalls=0;
+  t.mock.method(globalThis,'fetch',async(url:any,init:any)=>{assert.equal(String(url),'https://api.twilio.com/2010-04-01/Accounts/AC_synthetic/Messages.json');assert.equal(new URLSearchParams(init.body).get('To'),invoiceScope.phone);transportCalls++;return Response.json({sid:'SM_permission_transport',status:'queued',from:'+15555550100',to:invoiceScope.phone});});
+  await sendStudioSms({organizationId:org,artistId:artist,to:invoiceScope.phone,body:'Synthetic invoice',invoiceId:own.id,useAssignedNumber:true});assert.equal(transportCalls,1);
+  await assert.rejects(sendStudioSms({organizationId:org,artistId:artist,to:invoiceScope.phone,body:'Unrelated message'}),/permission/);assert.equal(transportCalls,1);
+  globalThis.fetch=oldFetch;
+
+  await assert.rejects(assertStudioSmsReady({...invoiceScope,invoiceId:undefined}),/consent/);
+  await local.query("UPDATE studio_invoices SET status='VOID' WHERE id=$1",[own.id]);assert.equal(await hasInvoiceSmsPermission(invoiceScope),false);await local.query("UPDATE studio_invoices SET status='OPEN' WHERE id=$1",[own.id]);
+  await local.query("INSERT INTO messages(conversation_id,sender_type,role,content) VALUES($1,'CLIENT','user','STOP')",[smsConversation]);
+  assert.equal(await hasInvoiceSmsPermission(invoiceScope),false);
+  await assert.rejects(recordInvoiceSmsPermission(smsInvoice,owner,{phone:invoiceScope.phone,method:'PHONE',confirmed:true}),/opted out/);
+  await local.query("DELETE FROM messages WHERE conversation_id=$1 AND content='STOP'",[smsConversation]);
+  await local.query("DELETE FROM conversation_events WHERE action='INVOICE_SMS_PERMISSION_RECORDED'");
+  await local.query("UPDATE clients SET sms_opt_in=true,sms_consent_status='OPTED_IN' WHERE id=$1",[clientId]);
   await local.query("UPDATE phone_numbers SET compliance_status='NOT_REGISTERED' WHERE organization_id=$1 AND artist_id=$2",[org,artist]);
   eligibility=await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json();assert.equal(eligibility.eligible,false);assert.match(eligibility.reason,/approved for messaging/);
   await local.query("UPDATE phone_numbers SET compliance_status='APPROVED' WHERE organization_id=$1 AND artist_id=$2",[org,artist]);
@@ -450,7 +482,7 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   await local.query("UPDATE clients SET sms_opt_in=true,sms_consent_status='OPTED_IN' WHERE id=$1",[clientId]);
   await local.query("INSERT INTO messages(conversation_id,sender_type,role,content,created_at) VALUES($1,'CLIENT','user','STOP',now()+interval '1 second')",[smsConversation]);
   assert.equal((await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json()).eligible,false);
-  await assert.rejects(sendInvoiceSms(smsInvoice,sender,delivery),/consent/);
+  await assert.rejects(sendInvoiceSms(smsInvoice,sender,delivery),/permission|consent/);
   await local.query("DELETE FROM messages WHERE conversation_id=$1 AND content='STOP'",[smsConversation]);
   const sent=await sendInvoiceSms(smsInvoice,sender,delivery);assert.equal(sent.invoice.smsStatus,'SENT');assert.equal(sends,1);
   const submitted=await (await details(request('/api/invoices/details?invoiceId='+own.id),undefined)).json();assert.equal(submitted.delivery,'queued');assert.equal(submitted.consent,true);
@@ -474,7 +506,7 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   assert.equal((await local.query('SELECT sms_status FROM studio_invoices WHERE id=$1',[own.id])).rows[0].sms_status,'UNKNOWN');
   await local.query("UPDATE studio_invoices SET sms_status='NOT_SENT' WHERE id=$1",[own.id]);
   await local.query('UPDATE clients SET sms_opt_in=false WHERE id=$1',[clientId]);
-  await assert.rejects(sendInvoiceSms({...sent.invoice,smsStatus:'NOT_SENT'},sender,delivery),/consent/);assert.equal(sends,1);
+  await assert.rejects(sendInvoiceSms({...sent.invoice,smsStatus:'NOT_SENT'},sender,delivery),/permission|consent/);assert.equal(sends,1);
   for(const id of [artist,peer,foreign])await local.query("INSERT INTO checkout_sales(organization_id,artist_id,created_by_user_id,request_id,lines,subtotal_cents,tax_cents,tip_cents,total_cents,tender,note) VALUES($1,$2,$3,$4,'[]',1000,0,0,1000,'CASH','')",[id===foreign?other:org,id,id===foreign?foreignUser:id===peer?peerUser:user,randomUUID()]);
   const ownHistory=await (await transactions(request('/api/transactions'),undefined)).json();assert.equal(ownHistory.rows.length,1);assert.equal(ownHistory.rows[0].artist_id,artist);
   assert.equal((await (await transactions(request('/api/transactions','a'),undefined)).json()).rows.length,2);

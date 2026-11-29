@@ -1,4 +1,6 @@
 "use client";
+
+import {INVOICE_SMS_PERMISSION_TEXT,INVOICE_SMS_PERMISSION_METHODS} from '@/packages/invoices/sms-permission';
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session-gate";
 import { invoiceEmail } from "@/packages/invoices/action-input";
@@ -105,6 +107,7 @@ export default function Invoices() {
   const [smsDetails, setSmsDetails] = useState<{
       phone: string | null;
       consent: boolean;
+      canRecordTransactionPermission?:boolean;
       eligible: boolean;
       reason: string;
       delivery: string | null;
@@ -133,6 +136,9 @@ export default function Invoices() {
     [emailForm, setEmailForm] = useState({ open: false, address: "", confirmed: false });
   const [deliveryResults,setDeliveryResults]=useState<{email:{status:string;message:string};sms:{status:string;message:string}}|null>(null);
   const [optInCopied,setOptInCopied]=useState(false);
+  const [transactionConfirmed,setTransactionConfirmed]=useState(false);
+  const [permissionMethod,setPermissionMethod]=useState<typeof INVOICE_SMS_PERMISSION_METHODS[number]>('IN_PERSON');
+  useEffect(()=>setTransactionConfirmed(false),[selected?.id,smsDetails?.phone]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuActionResult, setMenuActionResult] = useState<{
     type: "error" | "success";
@@ -154,8 +160,7 @@ export default function Invoices() {
     setPhoneInput("");
     if (
       !selected?.id ||
-      !selected.clientId ||
-      (selected.status !== "OPEN" && selected.smsStatus === "NOT_SENT")
+      !selected.clientId
     )
       return;
     const controller = new AbortController();
@@ -358,6 +363,7 @@ export default function Invoices() {
         body: JSON.stringify({
           action,
           invoiceId: selected.id,
+          ...(["SEND_SMS","RESEND_SMS","SEND_INVOICE","RESEND_INVOICE"].includes(action)&&transactionConfirmed&&smsDetails?.phone&&!smsDetails.consent?{smsPermission:{phone:smsDetails.phone,method:permissionMethod,confirmed:true}}:{}),
           ...(["ISSUE", "SEND_INVOICE"].includes(action) &&
           !selected.clientEmail &&
           !selected.stripeInvoiceId && issueEmail.trim()
@@ -989,17 +995,18 @@ export default function Invoices() {
           {selected.status !== "VOID" && shareUrl && <div className="invoice-link-row"><label>Invoice link<input readOnly value={shareUrl} onFocus={event => event.currentTarget.select()} /></label><button className="invoice-copy-button" onClick={() => void copyPaymentLink(selected.id, shareUrl)} aria-label="Copy invoice link"><UiIcon name="copy" /></button><a href={shareUrl} target="_blank" rel="noreferrer">Open invoice</a></div>}
           {shareError && <p role="alert">{shareError}</p>}
           {copyFeedback?.invoiceId === selected.id && <p role="status">{copyFeedback.message}</p>}
-          {selected.status==='OPEN'&&<section className="invoice-text-panel" aria-label="Text invoice"><h3>Text invoice</h3>
+          {['DRAFT','OPEN'].includes(selected.status)&&<section className="invoice-text-panel" aria-label="Text invoice"><h3>Text invoice</h3>
             {!selected.clientId?<p>Choose a saved client with a phone number to text this invoice.</p>:<>
               {smsLoading&&<p role="status">Checking SMS permission…</p>}{smsError&&<p role="alert">{smsError}</p>}
               {smsDetails?.phone&&<p>Client phone: {smsDetails.phone}</p>}
-              {smsDetails&&!smsDetails.consent&&<><p>The client needs to opt in before Maia can text this invoice. No email address is needed.</p>
-                {smsDetails.optIn?<><p>From the client’s phone ({smsDetails.phone||'their mobile number'}), text <strong>START</strong> to <strong>{smsDetails.optIn.number}</strong>.</p><p>{smsDetails.optIn.disclosure}</p>{smsDetails.optIn.publicUrl&&<a href={smsDetails.optIn.publicUrl} target="_blank" rel="noreferrer">View SMS opt-in information</a>}<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(`${smsDetails.optIn!.disclosure} To opt in, text START to ${smsDetails.optIn!.number}.${smsDetails.optIn!.publicUrl?' '+smsDetails.optIn!.publicUrl:''}`);setOptInCopied(true);}catch{setError('Unable to copy. Share the opt-in instructions shown above.');}}}>{optInCopied?'Instructions copied':'Copy opt-in instructions'}</button></>:<p>Finish this artist’s <a href="/settings/sms?tab=consent">SMS consent setup</a> and number approval first.</p>}
+              {smsDetails&&!smsDetails.consent&&smsDetails.phone&&<>
+                {smsDetails.canRecordTransactionPermission?<><p>No email address or preliminary opt-in text is required for a client-requested transaction invoice.</p><label><input type="checkbox" checked={transactionConfirmed} onChange={event=>setTransactionConfirmed(event.target.checked)}/> {INVOICE_SMS_PERMISSION_TEXT}</label><label>How the number was provided<select value={permissionMethod} onChange={event=>setPermissionMethod(event.target.value as typeof permissionMethod)}><option value="IN_PERSON">In person</option><option value="PHONE">Phone booking</option><option value="INTAKE">Client intake</option><option value="CLIENT_MESSAGE">Client message</option></select></label><p>This permission is recorded when you send and applies only to this invoice. It does not subscribe the client to marketing or recurring texts.</p></>:<p>{smsDetails.reason}</p>}
+                {smsDetails.optIn&&<details><summary>Other opt-in or resubscription options</summary><p>The client can text <strong>START</strong> to <strong>{smsDetails.optIn.number}</strong> from {smsDetails.phone}.</p><p>{smsDetails.optIn.disclosure}</p>{smsDetails.optIn.publicUrl&&<a href={smsDetails.optIn.publicUrl} target="_blank" rel="noreferrer">View SMS opt-in information</a>}<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(`${smsDetails.optIn!.disclosure} To opt in, text START to ${smsDetails.optIn!.number}.`);setOptInCopied(true);}catch{setError('Unable to copy the opt-in instructions.');}}}>{optInCopied?'Instructions copied':'Copy opt-in instructions'}</button></details>}
               </>}
               {smsDetails&&!smsDetails.phone&&<form onSubmit={event=>void savePhone(event)}><label>Client mobile number<input type="tel" required value={phoneInput} onChange={event=>setPhoneInput(event.target.value)}/></label><button disabled={busy}>Save phone number</button></form>}
-              {smsDetails?.consent&&<p>SMS opt-in is recorded.</p>}
+              {smsDetails?.consent&&<p>Permission to text this invoice is recorded.</p>}
               {smsDetails?.reason&&smsDetails.consent&&<p>{smsDetails.reason}</p>}
-              <div className="invoice-text-actions"><button type="button" disabled={smsLoading||busy} onClick={()=>setSmsVersion(current=>current+1)}>Check SMS consent</button><button type="button" className="checkout-primary" disabled={busy||smsLoading||!smsDetails?.consent||!smsDetails.eligible} onClick={()=>void action(selected.smsStatus==='SENT'?'RESEND_SMS':'SEND_SMS')}>{busy?'Sending…':selected.smsStatus==='SENT'?'Resend invoice by text':'Text invoice'}</button></div>
+              <div className="invoice-text-actions"><button type="button" disabled={smsLoading||busy} onClick={()=>setSmsVersion(current=>current+1)}>Check SMS consent</button><button type="button" className="checkout-primary" disabled={busy||smsLoading||!smsDetails?.phone||!(smsDetails.consent||(transactionConfirmed&&smsDetails.canRecordTransactionPermission))||(smsDetails.consent&&!smsDetails.eligible&&selected.status!=='DRAFT')} onClick={()=>void action(selected.status==='DRAFT'?'SEND_INVOICE':selected.smsStatus==='SENT'?'RESEND_SMS':'SEND_SMS')}>{busy?'Sending…':selected.smsStatus==='SENT'?'Resend invoice by text':'Text invoice'}</button></div>
               {smsSendFeedback?.invoiceId===selected.id&&<p role={smsSendFeedback.type==='error'?'alert':'status'}>{smsSendFeedback.message}</p>}
             </>}
           </section>}

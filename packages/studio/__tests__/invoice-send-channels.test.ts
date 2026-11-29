@@ -19,3 +19,16 @@ test('send and resend require valid retry identifiers',()=>{
   assert.equal(invoiceActionInput.safeParse({invoiceId,action,requestId:invoiceId}).success,true);
  }
 });
+test('invoice permission requires an explicit attestation and a supported collection context',()=>{
+ const invoiceId='11111111-1111-4111-8111-111111111111';
+ for(const action of ['SEND_SMS','SEND_INVOICE','RESEND_SMS']){
+  const base={invoiceId,action,requestId:invoiceId};
+  assert.equal(invoiceActionInput.safeParse({...base,smsPermission:{phone:'+15555550101',method:'IN_PERSON',confirmed:true}}).success,true);
+  assert.equal(invoiceActionInput.safeParse({...base,smsPermission:{phone:'+15555550101',method:'IN_PERSON',confirmed:false}}).success,false);
+  assert.equal(invoiceActionInput.safeParse({...base,smsPermission:{phone:'+15555550101',method:'IMPORTED_LIST',confirmed:true}}).success,false);
+ }
+});
+
+test('missing email is skipped without hiding or blocking SMS delivery',async()=>{
+ const result=await sendInvoiceChannels(null,async()=>({message:'SMS submitted.'}));assert.equal(result.email.status,'SKIPPED');assert.equal(result.sms.status,'SUBMITTED');
+});

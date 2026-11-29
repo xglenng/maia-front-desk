@@ -1,3 +1,4 @@
+import {hasInvoiceSmsPermission} from '@/packages/invoices/sms-permission.server';
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@db/index";
 import { clients, phoneNumbers, twilioAccounts } from "@db/schema";
@@ -41,18 +42,20 @@ async function studioSmsSender(input: { organizationId: string; artistId: string
   return { number, accountSid, authToken };
 }
 
-export async function assertStudioSmsReady(input: { organizationId: string; artistId: string; clientId: string; phone: string }) {
-  if (!await hasScopedSmsConsent(input)) throw new StudioSmsUnavailableError("The client has no current SMS consent for this artist.", 'SMS_CONSENT_MISSING');
+export async function assertStudioSmsReady(input: { organizationId: string; artistId: string; clientId: string; phone: string; invoiceId?: string }) {
+  if (!await hasScopedSmsConsent(input) && !(input.invoiceId&&await hasInvoiceSmsPermission({...input,invoiceId:input.invoiceId}))) throw new StudioSmsUnavailableError("The client has no current SMS consent for this artist.", 'SMS_CONSENT_MISSING');
   await studioSmsSender({ ...input, useAssignedNumber: true });
 }
 
-export async function sendStudioSms(input: { organizationId: string; artistId: string; to: string; body: string; allowCustomerCareReply?: boolean; useAssignedNumber?: boolean }) {
+export async function sendStudioSms(input: { organizationId: string; artistId: string; to: string; body: string; allowCustomerCareReply?: boolean; useAssignedNumber?: boolean; invoiceId?:string }) {
   const [client] = await db.select({ id: clients.id, smsOptIn: clients.smsOptIn, smsConsentStatus: clients.smsConsentStatus }).from(clients).where(and(
     eq(clients.organizationId, input.organizationId),
     eq(clients.phone, input.to),
   )).limit(1);
-  if (!client?.smsOptIn || client.smsConsentStatus === "OPTED_OUT" || !await hasScopedSmsConsent({ organizationId: input.organizationId, artistId: input.artistId, clientId: client.id, phone: input.to })) throw new Error("Client is not opted in to SMS for this artist.");
-  const { number, accountSid, authToken } = await studioSmsSender(input);
+  const scope=client?{organizationId:input.organizationId,artistId:input.artistId,clientId:client.id,phone:input.to}:null;
+  const permitted=scope&&client?.smsConsentStatus!=='OPTED_OUT'&&(await hasScopedSmsConsent(scope)||(input.invoiceId&&await hasInvoiceSmsPermission({...scope,invoiceId:input.invoiceId})));
+  if(!permitted)throw new StudioSmsUnavailableError('The client has no current SMS permission for this message.','SMS_CONSENT_MISSING');
+  const { number, accountSid, authToken } = await studioSmsSender(input.invoiceId?{...input,useAssignedNumber:true,allowCustomerCareReply:false}:input);
   const result = await sendSms({
     to: input.to, body: input.body, accountSid, authToken,
     ...(number.twilioMessagingServiceSid ? { messagingServiceSid: number.twilioMessagingServiceSid, ...(input.useAssignedNumber ? { from: number.phoneNumber } : {}) } : { from: number.phoneNumber }),
