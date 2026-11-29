@@ -20,7 +20,7 @@ function stagingConfig(contents) {
 }
 module.exports = {stagingConfig, HOST, PORT};
 function squareSandboxConfig(contents) {
-  const allowed = new Set(['SQUARE_APPLICATION_ID','SQUARE_APPLICATION_SECRET','COMPLIANCE_ENCRYPTION_KEY','SQUARE_REDIRECT_URI','SQUARE_WEBHOOK_NOTIFICATION_URL','SQUARE_WEBHOOK_SIGNATURE_KEY']);
+  const allowed = new Set(['SQUARE_APPLICATION_ID','SQUARE_APPLICATION_SECRET','SQUARE_LOCATION_ID','COMPLIANCE_ENCRYPTION_KEY','SQUARE_REDIRECT_URI','SQUARE_WEBHOOK_NOTIFICATION_URL','SQUARE_WEBHOOK_SIGNATURE_KEY']);
   const values = {};
   for (const line of contents.split(/\r?\n/)) {
     if (!line.trim() || line.trim().startsWith('#')) continue;

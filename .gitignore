@@ -17,3 +17,6 @@ node_modules
 **/xcuserdata/
 native/ios/DerivedData/
 native/ios/build/
+
+# Private disposable Square local database
+.env.square-local.json

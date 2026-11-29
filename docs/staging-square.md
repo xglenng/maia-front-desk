@@ -74,3 +74,38 @@ Provider requests were mocked; actual Square authorization, hosted checkout and 
 References: https://developer.squareup.com/reference/square/checkout-api/create-payment-link ; https://developer.squareup.com/reference/square/payments-api/get-payment ; https://developer.squareup.com/docs/webhooks/step3validate ; https://developer.squareup.com/docs/devtools/sandbox/overview
 
 Final branch verification: 62 focused tests passed, 1 optional Unix-socket bootstrap test skipped, no failures; TypeScript and the Next production build (including lint/type validation) passed. The runnable Docker bootstrap test covered the same refreshed schema on disposable PostgreSQL. No actual Square sandbox requests or financial operations were performed.
+
+## Render Square sandbox (November 29, 2026)
+
+The isolated service is https://maia-render-staging.onrender.com on
+`codex/square-payments`, with automatic deploys disabled. Its dedicated free
+Postgres database is `maia-square-staging-db` / `maia_square_staging`; it contains
+schema only, no production copy. No cron is attached. AI and Twilio are mocked,
+Stripe billing is disabled, and unrelated messaging secrets were removed.
+Startup preloads `scripts/square-staging-guard.cjs`, which rejects production
+credentials/database configuration and restricts outbound connections to the
+pinned database, loopback, and Square sandbox. This is defense in depth, not OS
+network isolation (Render's network isolation feature was unavailable on this plan).
+Free resources have Render's availability/expiration limits; no paid upgrade was made.
+
+Local disposable sandbox: `node scripts/square-local.cjs`. It uses only private
+`.env.staging-square.local` and `.env.square-local.json`, never the production
+configuration. Both are ignored; keep permissions 0600. Stop with Ctrl-C; remove
+the disposable `maia-square-local` Docker container when finished. Tunnel command:
+`/private/tmp/maia-square-tools/cloudflared tunnel --url http://127.0.0.1:3100 --no-autoupdate --protocol http2`.
+A new quick tunnel changes its URL; update both callback URLs and the Square console.
+
+In https://developer.squareup.com/apps select the application, choose **Sandbox**,
+then **Locations** for the Sandbox Location ID. Credentials are on the Sandbox
+Credentials/OAuth pages. Edit the private file with `open -e .env.staging-square.local`.
+`SQUARE_LOCATION_ID` is an optional reference; payment locations are selected from
+the authorized sandbox seller, not trusted from a global environment variable.
+Never paste access tokens or application secrets into chat.
+
+Register the exact `/api/integrations/square/callback` URL in sandbox OAuth.
+Register `/api/payments/square/webhook` for sandbox `payment.updated` notifications.
+The signature key must belong to that exact subscription/URL; save it as
+`SQUARE_WEBHOOK_SIGNATURE_KEY`. Hosted staging and the temporary tunnel are separate
+subscriptions and may have different signature keys. OAuth/payment/webhook testing
+remains incomplete until the console setup and an actual sandbox seller flow pass.
+Production must not be redeployed or migrated as part of these instructions.
