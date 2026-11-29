@@ -1,3 +1,4 @@
+import {sendInvoiceSmsFromAction} from '@/packages/invoices/send-action.server';
 import {recordInvoiceSmsPermission} from '@/packages/invoices/sms-permission.server';
 import {sendInvoiceChannels} from '@/packages/invoices/send-channels';
 import type Stripe from 'stripe';
@@ -99,13 +100,13 @@ async function post(request:NextRequest){
   const stripe=getStripe();
   let remote:Stripe.Invoice=await stripe.invoices.retrieve(row.stripeInvoiceId,{stripeAccount:row.stripeAccountId});
   if(remote.livemode!==counterCardConfiguration().livemode||remote.currency!=='usd'||remote.metadata?.artistId!==row.artistId||remote.metadata?.maiaInvoiceId!==row.id||remote.metadata?.organizationId!==user.organization_id||remote.total!==row.totalCents)throw Error('Invoice reference mismatch.');
-  if((combined||action.data.action==='SEND_SMS'||action.data.action==='RESEND_SMS')&&action.data.smsPermission){
+  if((action.data.action==='SEND_SMS'||action.data.action==='RESEND_SMS')&&action.data.smsPermission){
    try{await recordInvoiceSmsPermission(row,user.id,action.data.smsPermission);}catch(error){return NextResponse.json({error:error instanceof Error?error.message:'Unable to record invoice SMS permission.',invoice:row},{status:409,headers});}
   }
   if(combined){
    if(remote.status!=='open')return NextResponse.json({error:'Only open invoices can be sent.',invoice:row},{status:409,headers});
    const delivery=invoiceDelivery(remote),resend=action.data.action==='RESEND_INVOICE'?action.data.requestId:undefined;
-   const deliveryResults=await sendInvoiceChannels(row.clientEmail.trim()?()=>sendInvoiceEmail(row,undefined,delivery,resend):null,()=>sendInvoiceSms(row,undefined,delivery,resend));
+   const deliveryResults=await sendInvoiceChannels(row.clientEmail.trim()?()=>sendInvoiceEmail(row,undefined,delivery,resend):null,()=>sendInvoiceSmsFromAction(row,user.id,delivery,resend,{expectedPhone:action.data.smsRecipientPhone,permission:action.data.smsPermission}));
    const [invoice]=await db.select(invoiceFields).from(studioInvoices).where(and(eq(studioInvoices.id,row.id),eq(studioInvoices.organizationId,user.organization_id)));
    return NextResponse.json({invoice,deliveryResults,message:'Invoice delivery attempted. Review the email and SMS results.'},{headers});
   }

@@ -9,5 +9,6 @@ export const invoiceActionInput = z.object({
  requestId:z.string().uuid().optional(),
  customerEmail:optionalActionEmail,
  recipientEmail:optionalActionEmail,
+ smsRecipientPhone:z.string().min(1).max(40).optional(),
  smsPermission:z.object({phone:z.string().min(1).max(40),method:z.enum(INVOICE_SMS_PERMISSION_METHODS),confirmed:z.literal(true)}).optional(),
 }).refine(value=>!['RESEND_EMAIL','SEND_INVOICE','RESEND_INVOICE','RESEND_SMS'].includes(value.action)||Boolean(value.requestId),'A resend request is required.');

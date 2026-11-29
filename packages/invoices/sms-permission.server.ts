@@ -3,7 +3,7 @@ import {db} from '@/packages/db/src';
 import {clients,conversationEvents,conversations,messages,studioInvoices} from '@/packages/db/src/schema';
 import {hasStudioSmsOptOutHistory} from '@/packages/consent/server';
 import {normalizePhone} from '@/packages/consent';
-import {INVOICE_SMS_PERMISSION_TEXT,INVOICE_SMS_PERMISSION_METHODS} from './sms-permission';
+import {INVOICE_SMS_PERMISSION_TEXT,INVOICE_SMS_PERMISSION_METHODS,INVOICE_SEND_PERMISSION_TEXT} from './sms-permission';
 type Scope={organizationId:string;artistId:string;clientId:string;phone:string;invoiceId:string};
 export async function hasInvoiceSmsPermission(scope:Scope){
  const [event]=await db.select({id:conversationEvents.id}).from(conversationEvents)
@@ -26,6 +26,6 @@ export async function recordInvoiceSmsPermission(row:typeof studioInvoices.$infe
   if(await hasInvoiceSmsPermission({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,phone,invoiceId:row.id}))return;
   const [existing]=await tx.select().from(conversations).where(and(eq(conversations.organizationId,row.organizationId),eq(conversations.artistId,row.artistId),eq(conversations.clientId,client.id),eq(conversations.channel,'SMS'),eq(conversations.status,'OPEN'))).limit(1);
   const conversation=existing||(await tx.insert(conversations).values({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,channel:'SMS',status:'OPEN',aiEnabled:false}).returning())[0];
-  await tx.insert(conversationEvents).values({organizationId:row.organizationId,conversationId:conversation.id,userId,action:'INVOICE_SMS_PERMISSION_RECORDED',details:{invoiceId:row.id,phone,method:input.method,confirmed:true,version:1,purpose:'INVOICE_ONLY',attestation:INVOICE_SMS_PERMISSION_TEXT}});
+  await tx.insert(conversationEvents).values({organizationId:row.organizationId,conversationId:conversation.id,userId,action:'INVOICE_SMS_PERMISSION_RECORDED',details:{invoiceId:row.id,phone,method:input.method,confirmed:true,version:1,purpose:'INVOICE_ONLY',confirmation:input.method==='SEND_ACTION'?'SEND_ACTION':'EXPLICIT_ATTESTATION',attestation:input.method==='SEND_ACTION'?INVOICE_SEND_PERMISSION_TEXT:INVOICE_SMS_PERMISSION_TEXT}});
  });
 }

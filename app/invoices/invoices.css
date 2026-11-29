@@ -72,3 +72,5 @@
 .invoice-text-panel{margin:24px 0;padding:20px;border:1px solid var(--line,#aaa);border-radius:16px;overflow-wrap:anywhere}.invoice-text-panel h3{margin-top:0}.invoice-text-panel button{min-height:44px;margin:8px 8px 8px 0;padding:10px 16px}.invoice-text-actions{display:flex;flex-wrap:wrap;gap:8px}.invoice-channel-results p{margin:12px 0}.invoice-text-panel input{display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:8px}@media(max-width:600px){.invoice-text-actions>button{flex:1 1 100%;margin-right:0}}
 
 .invoice-text-panel input[type="checkbox"]{display:inline-block;width:20px;height:20px;margin:0 8px 0 0;vertical-align:middle}.invoice-text-panel select{display:block;margin:8px 0 16px;padding:12px;max-width:100%;font:inherit}.invoice-text-panel label{display:block;margin:12px 0;line-height:1.5}
+
+.invoice-send-actions{margin:24px 0}.invoice-send-actions label{display:block;margin:16px 0}.invoice-send-actions input{display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:12px}.invoice-send-actions>.checkout-primary{width:100%;min-height:48px}

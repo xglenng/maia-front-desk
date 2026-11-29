@@ -32,3 +32,7 @@ test('invoice permission requires an explicit attestation and a supported collec
 test('missing email is skipped without hiding or blocking SMS delivery',async()=>{
  const result=await sendInvoiceChannels(null,async()=>({message:'SMS submitted.'}));assert.equal(result.email.status,'SKIPPED');assert.equal(result.sms.status,'SUBMITTED');
 });
+
+test('single-action delivery accepts an expected client phone without a permission checkbox',()=>{
+ const result=invoiceActionInput.safeParse({action:'SEND_INVOICE',invoiceId:'11111111-1111-4111-8111-111111111111',requestId:'11111111-1111-4111-8111-111111111111',smsRecipientPhone:'+15555550101'});assert.equal(result.success,true);if(result.success)assert.equal(result.data.smsPermission,undefined);
+});

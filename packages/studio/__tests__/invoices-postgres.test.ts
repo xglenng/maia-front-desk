@@ -458,11 +458,28 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   await sendStudioSms({organizationId:org,artistId:artist,to:invoiceScope.phone,body:'Synthetic invoice',invoiceId:own.id,useAssignedNumber:true});assert.equal(transportCalls,1);
   await assert.rejects(sendStudioSms({organizationId:org,artistId:artist,to:invoiceScope.phone,body:'Unrelated message'}),/permission/);assert.equal(transportCalls,1);
   globalThis.fetch=oldFetch;
+  const simpleId=randomUUID();
+  await local.query("INSERT INTO studio_invoices(id,organization_id,artist_id,created_by_user_id,request_id,client_id,client_name,client_email,lines,total_cents,status,hosted_url) SELECT $1,organization_id,artist_id,created_by_user_id,$2,client_id,client_name,'',lines,total_cents,'OPEN',hosted_url FROM studio_invoices WHERE id=$3",[simpleId,randomUUID(),own.id]);
+  let [simpleRow]=await db.select().from(studioInvoices).where(eq(studioInvoices.id,simpleId));
+  const {sendInvoiceSmsFromAction}=await import('../../invoices/send-action.server');
+  const {sendInvoiceChannels}=await import('../../invoices/send-channels');
+  let simpleSends=0;
+  t.mock.method(globalThis,'fetch',async(url:any,init:any)=>{assert.equal(String(url),'https://api.twilio.com/2010-04-01/Accounts/AC_synthetic/Messages.json');assert.equal(new URLSearchParams(init.body).get('To'),invoiceScope.phone);simpleSends++;return Response.json({sid:'SM_simple_action',status:'queued',from:'+15555550100',to:invoiceScope.phone});});
+  const simpleResult=await sendInvoiceChannels(null,()=>sendInvoiceSmsFromAction(simpleRow,owner,delivery,undefined,{expectedPhone:invoiceScope.phone}));
+  assert.equal(simpleResult.sms.status,'SUBMITTED');assert.equal(simpleResult.email.status,'SKIPPED');assert.equal(simpleSends,1);
+  assert.equal((await local.query("SELECT details->>'method' AS method,details->>'confirmation' AS confirmation FROM conversation_events WHERE action='INVOICE_SMS_PERMISSION_RECORDED' AND details->>'invoiceId'=$1",[simpleId])).rows[0].confirmation,'SEND_ACTION');
+  assert.equal((await local.query('SELECT sms_opt_in FROM clients WHERE id=$1',[clientId])).rows[0].sms_opt_in,false);
+  [simpleRow]=await db.select().from(studioInvoices).where(eq(studioInvoices.id,simpleId));
+  await sendInvoiceSmsFromAction(simpleRow,owner,delivery,undefined,{expectedPhone:invoiceScope.phone});assert.equal(simpleSends,1);
+  await assert.rejects(sendInvoiceSmsFromAction(simpleRow,owner,delivery,undefined,{expectedPhone:'+15555550999'}),/phone changed/);assert.equal(simpleSends,1);
+  globalThis.fetch=oldFetch;
 
   await assert.rejects(assertStudioSmsReady({...invoiceScope,invoiceId:undefined}),/consent/);
   await local.query("UPDATE studio_invoices SET status='VOID' WHERE id=$1",[own.id]);assert.equal(await hasInvoiceSmsPermission(invoiceScope),false);await local.query("UPDATE studio_invoices SET status='OPEN' WHERE id=$1",[own.id]);
   await local.query("INSERT INTO messages(conversation_id,sender_type,role,content) VALUES($1,'CLIENT','user','STOP')",[smsConversation]);
   assert.equal(await hasInvoiceSmsPermission(invoiceScope),false);
+  const stoppedResult=await sendInvoiceChannels(async()=>({message:'Synthetic email submitted'}),()=>sendInvoiceSmsFromAction(simpleRow,owner,delivery,'synthetic-stopped-resend'));
+  assert.equal(stoppedResult.email.status,'SUBMITTED');assert.equal(stoppedResult.sms.status,'FAILED');assert.match(stoppedResult.sms.message,/opted out/);
   await assert.rejects(recordInvoiceSmsPermission(smsInvoice,owner,{phone:invoiceScope.phone,method:'PHONE',confirmed:true}),/opted out/);
   await local.query("DELETE FROM messages WHERE conversation_id=$1 AND content='STOP'",[smsConversation]);
   await local.query("DELETE FROM conversation_events WHERE action='INVOICE_SMS_PERMISSION_RECORDED'");

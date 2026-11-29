@@ -1,6 +1,5 @@
 "use client";
 
-import {INVOICE_SMS_PERMISSION_TEXT,INVOICE_SMS_PERMISSION_METHODS} from '@/packages/invoices/sms-permission';
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session-gate";
 import { invoiceEmail } from "@/packages/invoices/action-input";
@@ -115,7 +114,6 @@ export default function Invoices() {
     } | null>(null),
     [smsLoading, setSmsLoading] = useState(false),
     [smsError, setSmsError] = useState(""),
-    [phoneOpen, setPhoneOpen] = useState(false),
     [phoneInput, setPhoneInput] = useState(""),
     [smsVersion, setSmsVersion] = useState(0),
     [smsSendFeedback, setSmsSendFeedback] = useState<{
@@ -135,10 +133,6 @@ export default function Invoices() {
     [emailSending, setEmailSending] = useState(false),
     [emailForm, setEmailForm] = useState({ open: false, address: "", confirmed: false });
   const [deliveryResults,setDeliveryResults]=useState<{email:{status:string;message:string};sms:{status:string;message:string}}|null>(null);
-  const [optInCopied,setOptInCopied]=useState(false);
-  const [transactionConfirmed,setTransactionConfirmed]=useState(false);
-  const [permissionMethod,setPermissionMethod]=useState<typeof INVOICE_SMS_PERMISSION_METHODS[number]>('IN_PERSON');
-  useEffect(()=>setTransactionConfirmed(false),[selected?.id,smsDetails?.phone]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuActionResult, setMenuActionResult] = useState<{
     type: "error" | "success";
@@ -151,12 +145,11 @@ export default function Invoices() {
   useEffect(() => {
     setMenuOpen(false);
     setMenuActionResult(null);
-    setDeliveryResults(null);setOptInCopied(false);
+    setDeliveryResults(null);
   }, [selected?.id]);
   useEffect(() => {
     setSmsDetails(null);
     setSmsError("");
-    setPhoneOpen(false);
     setPhoneInput("");
     if (
       !selected?.id ||
@@ -210,8 +203,7 @@ export default function Invoices() {
         delivery: current?.delivery || null,
         optIn: current?.optIn,
       }));
-      setPhoneOpen(false);
-      setMessage("Phone number saved. No message was sent.");
+        setMessage("Phone number saved. No message was sent.");
       setSmsVersion(current=>current+1);
     } catch (error) {
       setError(
@@ -363,7 +355,7 @@ export default function Invoices() {
         body: JSON.stringify({
           action,
           invoiceId: selected.id,
-          ...(["SEND_SMS","RESEND_SMS","SEND_INVOICE","RESEND_INVOICE"].includes(action)&&transactionConfirmed&&smsDetails?.phone&&!smsDetails.consent?{smsPermission:{phone:smsDetails.phone,method:permissionMethod,confirmed:true}}:{}),
+          ...(["SEND_INVOICE","RESEND_INVOICE"].includes(action)&&smsDetails?.phone?{smsRecipientPhone:smsDetails.phone}:{}),
           ...(["ISSUE", "SEND_INVOICE"].includes(action) &&
           !selected.clientEmail &&
           !selected.stripeInvoiceId && issueEmail.trim()
@@ -958,59 +950,20 @@ export default function Invoices() {
               Preview PDF
             </a>
           </p>
-          {(["DRAFT", "ISSUING"].includes(selected.status) ||
-            (selected.status === "OPEN" && !selected.hostedUrl)) && (
-            <>
-              <p>
-                Send this invoice by email and eligible SMS. SMS requires the client’s consent and an approved sending number. Sending an invoice does not charge the client.
-              </p>
-              {!selected.clientEmail && !selected.stripeInvoiceId && (
-                <label>
-                  Customer email (optional)
-                  <input
-                    type="email"
-                    autoComplete="email"
-                    maxLength={254}
-                    value={issueEmail}
-                    onChange={(event) => setIssueEmail(event.target.value)}
-                    placeholder="name@example.com"
-                  />
-                  <small>
-                    Email is sent when an address is available. SMS is attempted separately.
-                  </small>
-                </label>
-              )}
-              <button
-                className="checkout-primary"
-                disabled={busy}
-                onClick={() => void action("SEND_INVOICE")}
-              >
-                {busy
-                  ? "Working…"
-                  : "Send Invoice"}
-              </button>
-            </>
-          )}
           </details>
+          {['DRAFT','ISSUING','OPEN'].includes(selected.status)&&<div className="invoice-send-actions">
+            {smsLoading?<p role="status">Loading delivery details…</p>:smsDetails?.phone?<p>SMS: {smsDetails.phone}</p>:<p>No client mobile number is recorded. Add a number to send by SMS.</p>}
+            {smsError&&<p role="alert">{smsError}</p>}
+            {selected.clientId&&smsDetails&&!smsDetails.phone&&<form onSubmit={event=>void savePhone(event)}><label>Client mobile number<input type="tel" required value={phoneInput} onChange={event=>setPhoneInput(event.target.value)}/></label><button disabled={busy}>Save phone number</button></form>}
+            {!selected.clientEmail&&!selected.stripeInvoiceId&&<label>Customer email (optional)<input type="email" autoComplete="email" maxLength={254} value={issueEmail} onChange={event=>setIssueEmail(event.target.value)} placeholder="name@example.com"/></label>}
+            <p>Sends by SMS and by email when an address is available. Sending does not charge the client.</p>
+            <button ref={sendButtonRef} className="checkout-primary" disabled={busy||smsLoading} onClick={()=>void action(selected.status==='OPEN'&&(selected.smsStatus==='SENT'||selected.emailStatus==='SENT')?'RESEND_INVOICE':'SEND_INVOICE')}>{busy?'Sending…':selected.status==='OPEN'&&(selected.smsStatus==='SENT'||selected.emailStatus==='SENT')?'Resend invoice':'Send Invoice'}</button>
+            {smsSendFeedback?.invoiceId===selected.id&&<p role={smsSendFeedback.type==='error'?'alert':'status'}>{smsSendFeedback.message}</p>}
+          </div>}
           {selected.status !== "VOID" && shareUrl && <div className="invoice-link-row"><label>Invoice link<input readOnly value={shareUrl} onFocus={event => event.currentTarget.select()} /></label><button className="invoice-copy-button" onClick={() => void copyPaymentLink(selected.id, shareUrl)} aria-label="Copy invoice link"><UiIcon name="copy" /></button><a href={shareUrl} target="_blank" rel="noreferrer">Open invoice</a></div>}
           {shareError && <p role="alert">{shareError}</p>}
           {copyFeedback?.invoiceId === selected.id && <p role="status">{copyFeedback.message}</p>}
-          {['DRAFT','OPEN'].includes(selected.status)&&<section className="invoice-text-panel" aria-label="Text invoice"><h3>Text invoice</h3>
-            {!selected.clientId?<p>Choose a saved client with a phone number to text this invoice.</p>:<>
-              {smsLoading&&<p role="status">Checking SMS permission…</p>}{smsError&&<p role="alert">{smsError}</p>}
-              {smsDetails?.phone&&<p>Client phone: {smsDetails.phone}</p>}
-              {smsDetails&&!smsDetails.consent&&smsDetails.phone&&<>
-                {smsDetails.canRecordTransactionPermission?<><p>No email address or preliminary opt-in text is required for a client-requested transaction invoice.</p><label><input type="checkbox" checked={transactionConfirmed} onChange={event=>setTransactionConfirmed(event.target.checked)}/> {INVOICE_SMS_PERMISSION_TEXT}</label><label>How the number was provided<select value={permissionMethod} onChange={event=>setPermissionMethod(event.target.value as typeof permissionMethod)}><option value="IN_PERSON">In person</option><option value="PHONE">Phone booking</option><option value="INTAKE">Client intake</option><option value="CLIENT_MESSAGE">Client message</option></select></label><p>This permission is recorded when you send and applies only to this invoice. It does not subscribe the client to marketing or recurring texts.</p></>:<p>{smsDetails.reason}</p>}
-                {smsDetails.optIn&&<details><summary>Other opt-in or resubscription options</summary><p>The client can text <strong>START</strong> to <strong>{smsDetails.optIn.number}</strong> from {smsDetails.phone}.</p><p>{smsDetails.optIn.disclosure}</p>{smsDetails.optIn.publicUrl&&<a href={smsDetails.optIn.publicUrl} target="_blank" rel="noreferrer">View SMS opt-in information</a>}<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(`${smsDetails.optIn!.disclosure} To opt in, text START to ${smsDetails.optIn!.number}.`);setOptInCopied(true);}catch{setError('Unable to copy the opt-in instructions.');}}}>{optInCopied?'Instructions copied':'Copy opt-in instructions'}</button></details>}
-              </>}
-              {smsDetails&&!smsDetails.phone&&<form onSubmit={event=>void savePhone(event)}><label>Client mobile number<input type="tel" required value={phoneInput} onChange={event=>setPhoneInput(event.target.value)}/></label><button disabled={busy}>Save phone number</button></form>}
-              {smsDetails?.consent&&<p>Permission to text this invoice is recorded.</p>}
-              {smsDetails?.reason&&smsDetails.consent&&<p>{smsDetails.reason}</p>}
-              <div className="invoice-text-actions"><button type="button" disabled={smsLoading||busy} onClick={()=>setSmsVersion(current=>current+1)}>Check SMS consent</button><button type="button" className="checkout-primary" disabled={busy||smsLoading||!smsDetails?.phone||!(smsDetails.consent||(transactionConfirmed&&smsDetails.canRecordTransactionPermission))||(smsDetails.consent&&!smsDetails.eligible&&selected.status!=='DRAFT')} onClick={()=>void action(selected.status==='DRAFT'?'SEND_INVOICE':selected.smsStatus==='SENT'?'RESEND_SMS':'SEND_SMS')}>{busy?'Sending…':selected.smsStatus==='SENT'?'Resend invoice by text':'Text invoice'}</button></div>
-              {smsSendFeedback?.invoiceId===selected.id&&<p role={smsSendFeedback.type==='error'?'alert':'status'}>{smsSendFeedback.message}</p>}
-            </>}
-          </section>}
-          {selected.status === "OPEN" && <div className="invoice-simple-actions"><button disabled={busy} onClick={()=>void action('RESEND_INVOICE')}>{busy ? 'Sending…' : 'Resend invoice'}</button></div>}
+
         </section>
       )}
       {!creating && !selected && (
