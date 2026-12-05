@@ -225,6 +225,13 @@ export default function SignupPage() {
             </a>
           </p>
         </form>
+        <nav
+          aria-label="Legal"
+          style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "8px 16px", fontSize: 13, marginTop: 16 }}
+        >
+          <a href="/legal/terms" style={{ color: "#8f2f22" }}>Terms and Conditions</a>
+          <a href="/legal/privacy" style={{ color: "#8f2f22" }}>Privacy Policy</a>
+        </nav>
       </div>
     </main>
   );
