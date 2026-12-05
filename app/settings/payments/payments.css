@@ -38,3 +38,24 @@
 .payments-review-list span{color:#77736e;font-size:14px}
 .payments-page a:focus-visible,.payments-page button:focus-visible{outline:3px solid #006aff;outline-offset:3px}
 @media(max-width:600px){.payments-page{padding:24px 16px 100px}.payments-page h1{font-size:30px}.payments-card{padding:18px}.payments-button{width:100%}.payments-actions{flex-direction:column}}
+
+/* The custom listbox inherits Maia's theme, including the app's inverted dark mode. */
+.artist-processors .payments-lede{max-width:70ch;margin-bottom:28px}
+.payment-choice{position:relative;max-width:380px;margin:20px 0 24px;min-width:0}
+.payment-choice-label{display:block;font-size:13px;font-weight:600;letter-spacing:.02em;color:#77736e;margin-bottom:9px}
+.payment-choice-trigger{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:52px;padding:13px 16px;border:1px solid #d7d1cb;border-radius:12px;background:#fff;color:#181716;font:500 16px/1.4 Arial,sans-serif;text-align:left;cursor:pointer;box-shadow:0 1px 2px #18171608}
+.payment-choice-trigger>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.payment-choice-trigger>svg{flex-shrink:0;transition:transform .15s ease}
+.payment-choice-trigger[aria-expanded=true]{border-color:#8b839a;box-shadow:0 0 0 3px #8b839a1a}
+.payment-choice-trigger[aria-expanded=true]>svg{transform:rotate(180deg)}
+.payment-choice-trigger:disabled{opacity:.5;cursor:default}
+.payment-choice-list{position:absolute;inset:calc(100% + 6px) 0 auto;z-index:30;max-height:260px;overflow:auto;list-style:none;margin:0;padding:6px;border:1px solid #d7d1cb;border-radius:12px;background:#fff;color:#181716;box-shadow:0 12px 28px #1817161c}
+.payment-choice-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:10px 12px;border-radius:8px;font-size:15px;line-height:1.4;cursor:pointer}
+.payment-choice-list li[data-active=true]{background:#f2efec}
+.payment-choice-list li[aria-selected=true]{font-weight:700}
+.payment-provider-heading{display:flex;align-items:center;min-height:64px;margin-bottom:12px!important}
+.payment-provider-brand{display:inline-flex;align-items:center;justify-content:center;background:#fff;border-radius:10px;padding:12px 16px;min-height:64px;box-sizing:border-box}
+.payment-provider-brand img{display:block;object-fit:contain;max-width:100%;height:auto}
+html[data-theme=dark] .payment-provider-brand img{filter:none}
+.artist-processors .payments-card .payment-choice{margin-top:22px}
+@media(max-width:600px){.payment-choice{max-width:none}.artist-processors .payments-card .payments-button{margin:5px 0}.payment-provider-heading{min-height:58px}.payment-provider-brand{min-height:58px;padding:10px 14px}}
