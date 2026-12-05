@@ -109,3 +109,12 @@ The signature key must belong to that exact subscription/URL; save it as
 subscriptions and may have different signature keys. OAuth/payment/webhook testing
 remains incomplete until the console setup and an actual sandbox seller flow pass.
 Production must not be redeployed or migrated as part of these instructions.
+
+## Actual provider verification — December 5, 2026
+
+The sandbox OAuth callback, hosted checkout simulation and automatic deposit
+settlement have now passed against Square and the isolated Render service. See
+[SQUARE_SANDBOX_E2E_2026-12-05.md](./SQUARE_SANDBOX_E2E_2026-12-05.md) for the exact
+scope, results and remaining standalone invoice / independent payment-connection
+work. Earlier sections saying no actual sandbox requests had run describe the
+state before this verification. Production remains unchanged.
