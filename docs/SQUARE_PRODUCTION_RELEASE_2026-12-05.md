@@ -13,3 +13,9 @@ Production's journal stopped at 0038, while operator tooling had already applied
 Validation: production-mode mocked provider/PostgreSQL integration, sandbox regression, owner/tenant isolation, OAuth canonical origin, environment/URL restrictions, pending/failed/completed refunds, original-account routing, and a disposable-database test of the exact production migration. TypeScript and Next build pass. Broad suite: 525 pass, 3 pre-existing failures (browser API source guard and two compliance source assertions), 37 opt-in integrations skipped. No lint script exists.
 
 Rollback: disable `MAIA_ARTIST_PAYMENT_PROCESSORS_ENABLED` and `MAIA_SQUARE_PAYMENTS_ENABLED` if necessary, then restore the previous application commit. Keep additive tables, binding columns, and original credentials to preserve payment history; do not drop financial records. Existing Stripe billing and credentials are not changed.
+
+## Deployment outcome
+
+Runtime commit `9dd841ef20b1efba54f1daa5ccb50237a44aa730` deployed successfully to production (Render deployment `dep-dca8l02vcj2c73dq8je0`). The production migration completed through 0042 with financial record counts preserved. Square production subscription `wbhk_8f2ecc8c3ace47548e1f9bf2c323f7a5` is enabled for 11 invoice/payment/refund events; its private signing key is stored in Render.
+
+Post-deploy verification: unauthenticated artist payment settings and invoice API requests returned 401; an invalid Square signature returned 400; a correctly signed synthetic unknown-order event returned 200 without changing a payment. Square Developer Console independently delivered its own `payment.updated` example to the production URL and displayed Response 200 OK. No real payment, refund, or customer message was initiated by verification. Visual owner settings requires the owner's normal login; no studio session was impersonated. The canonical production payment settings page is `/settings/payments`.
