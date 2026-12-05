@@ -108,6 +108,10 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
   await t.test('authoritative totals and merchant are checked before invoice settlement',async()=>{
    assert.equal((await deliver('foreign-merchant')).status,409);foreignTotal=true;assert.equal((await deliver()).status,503);foreignTotal=false;
    const r=remotes.get(issued.squareInvoiceId);r.status='PAID';r.payment_requests[0].total_completed_amount_money={amount:100,currency:'USD'};orders.get(issued.squareOrderId).tenders=[{id:'payment'}];payment={id:'payment',order_id:issued.squareOrderId,location_id:'loc',status:'COMPLETED',amount_money:{amount:100,currency:'USD'}};
+   const verifiedPayment=structuredClone(payment);
+   for(const invalid of [{...verifiedPayment,order_id:'foreign-order'},{...verifiedPayment,location_id:'foreign-location'},{...verifiedPayment,amount_money:{amount:101,currency:'USD'}},{...verifiedPayment,amount_money:{amount:100,currency:'CAD'}}]){
+    payment=invalid;assert.equal((await deliver()).status,503);assert.equal((await local.query('SELECT status FROM studio_invoices WHERE id=$1',[issued.id])).rows[0].status,'OPEN');
+   }payment=verifiedPayment;
    assert.equal((await deliver()).status,200);assert.equal((await deliver()).status,200);
    const row=(await local.query('SELECT status,square_payment_id FROM studio_invoices WHERE id=$1',[issued.id])).rows[0];assert.equal(row.status,'PAID');assert.equal(row.square_payment_id,'payment');assert.equal((await local.query('SELECT count(*)::int AS n FROM invoice_notifications WHERE invoice_id=$1',[issued.id])).rows[0].n,1);
   });
