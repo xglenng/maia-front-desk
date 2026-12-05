@@ -13,8 +13,11 @@ async function get(req:NextRequest){
  const id=z.string().uuid().safeParse(req.nextUrl.searchParams.get('artistId'));if(!id.success)return NextResponse.json({error:'Choose an artist.'},{status:400});
  const user=(await identity(req))!;const [a]=await db.select({id:artists.id}).from(artists).where(and(eq(artists.id,id.data),eq(artists.organizationId,user.organization_id)));
  if(!a)return NextResponse.json({error:'Artist not found.'},{status:404});
- const callbackOrigin=new URL(squareRedirectUri(req.nextUrl.origin)).origin;
- if(callbackOrigin!==req.nextUrl.origin){const canonical=new URL('/settings/payments',callbackOrigin);canonical.searchParams.set('artistId',a.id);return NextResponse.redirect(canonical);}
+ const callback=new URL(squareRedirectUri(req.nextUrl.origin));
+ const callbackOrigin=callback.origin;
+ // Render terminates TLS before Next receives the request; compare the public Host, not the internal protocol.
+ const requestHost=(req.headers.get('host')||req.nextUrl.host).toLowerCase();
+ if(callback.host.toLowerCase()!==requestHost){const canonical=new URL('/settings/payments',callbackOrigin);canonical.searchParams.set('artistId',a.id);return NextResponse.redirect(canonical);}
  const state=token();await pool.query("INSERT INTO auth_oauth_states(token_hash,user_id,organization_id,artist_id,expires_at) VALUES($1,$2,$3,$4,now()+interval '10 minutes')",[digest('artist-square-payments:'+state),user.id,user.organization_id,a.id]);
  const u=new URL(squareBaseUrl()+'/oauth2/authorize');const session=squareOAuthSession();if(session)u.searchParams.set('session',session);u.searchParams.set('client_id',process.env.SQUARE_APPLICATION_ID!);u.searchParams.set('response_type','code');u.searchParams.set('state',state);u.searchParams.set('scope',squareInvoiceScopes.join(' '));u.searchParams.set('redirect_uri',squareRedirectUri(req.nextUrl.origin));return NextResponse.redirect(u);
 }
