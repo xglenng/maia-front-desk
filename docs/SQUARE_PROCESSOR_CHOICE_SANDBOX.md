@@ -21,3 +21,5 @@ Optional combined staging Stripe tests require `MAIA_STAGING_STRIPE_SANDBOX=1`, 
 - Broad suite with disposable PostgreSQL: 522 passed, 3 failed, 37 opt-in integration tests skipped. The same three failures reproduce at pre-change commit `a746126`: browser API source guard (`appointment-client`), compliance campaign-preview source assertion, and HELP/hosted-checkbox source assertion. They are not claimed fixed or green by this work.
 
 No main merge, production deploy, production migration, live credential change, real payment, or live customer messaging was performed. Dedicated test credentials remain private and uncommitted.
+
+Final deployed runtime commit: `c68c8c1` on isolated staging. Subsequent branch commits add tests only. Browser verification confirmed Refunded/Amount refunded in Maia and an active branded landing page showing “Secure payment through Square” with its allowed sandbox payment link. The active preview invoice was cancelled after inspection.
