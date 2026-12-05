@@ -680,6 +680,7 @@ export const payments = pgTable("payments", {
   organizationId: uuid("organization_id").references(() => organizations.id).notNull(),
   appointmentId: uuid("appointment_id").references(() => appointments.id).notNull(),
   provider: text("provider").notNull().default("stripe"),
+  squareConnectionId:uuid('square_connection_id'),
   squareMerchantId:text('square_merchant_id'),
   squareLocationId:text('square_location_id'),
   squareEnvironment:text('square_environment'),
@@ -703,6 +704,7 @@ export const payments = pgTable("payments", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
 }, table => ({
+  squareConnectionTenant:foreignKey({columns:[table.squareConnectionId,table.organizationId],foreignColumns:[squarePaymentConnections.id,squarePaymentConnections.organizationId]}),
   squareOrderUnique:uniqueIndex('payments_square_order_uidx').on(table.squareMerchantId,table.squareEnvironment,table.providerCheckoutSessionId).where(sql`${table.provider}='square' AND ${table.squareMerchantId} IS NOT NULL AND ${table.providerCheckoutSessionId} IS NOT NULL`),
   squareBindingCheck:check('payments_square_binding_check',sql`(${table.squareMerchantId} IS NULL AND ${table.squareLocationId} IS NULL AND ${table.squareEnvironment} IS NULL) OR (${table.provider}='square' AND ${table.squareMerchantId} IS NOT NULL AND ${table.squareLocationId} IS NOT NULL AND ${table.squareEnvironment} IS NOT NULL AND ${table.squareEnvironment} IN ('sandbox','production'))`),
   refundAmountCheck: check("payments_refund_amount_check", sql`${table.refundedCents} >= 0 AND ${table.refundedCents} <= ${table.amountCents}`),
@@ -1342,6 +1344,31 @@ export const calendarTimeOff = pgTable('calendar_time_off', {
  lookup:index('calendar_time_off_artist_range_idx').on(table.organizationId,table.artistId,table.startsAt),
 }));
 
+// Payment authorization is independent of calendar/catalog authorization. Historical
+// invoices keep their connection reference when an artist changes processors.
+export const squarePaymentConnections=pgTable('square_payment_connections',{
+ id:uuid('id').defaultRandom().primaryKey(),organizationId:uuid('organization_id').notNull(),artistId:uuid('artist_id').notNull(),
+ merchantId:text('merchant_id').notNull(),environment:text('environment').notNull(),locationId:text('location_id'),
+ accessTokenEncrypted:text('access_token_encrypted').notNull(),refreshTokenEncrypted:text('refresh_token_encrypted').notNull(),
+ expiresAt:timestamp('expires_at',{withTimezone:true}).notNull(),status:text('status').notNull().default('CONNECTED'),
+ createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[
+ uniqueIndex('square_payment_connection_identity_uidx').on(t.id,t.organizationId,t.artistId),
+ uniqueIndex('square_payment_connection_org_uidx').on(t.id,t.organizationId),
+ uniqueIndex('square_payment_connection_merchant_uidx').on(t.organizationId,t.artistId,t.merchantId,t.environment),
+ foreignKey({columns:[t.artistId,t.organizationId],foreignColumns:[artists.id,artists.organizationId]}),
+ check('square_payment_connection_env_check',sql`${t.environment} IN ('sandbox','production')`),
+ check('square_payment_connection_status_check',sql`${t.status} IN ('CONNECTED','DISCONNECTED')`),
+]);
+export const artistPaymentSettings=pgTable('artist_payment_settings',{
+ artistId:uuid('artist_id').primaryKey(),organizationId:uuid('organization_id').notNull(),processor:text('processor').notNull(),
+ squareConnectionId:uuid('square_connection_id'),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[
+ foreignKey({columns:[t.artistId,t.organizationId],foreignColumns:[artists.id,artists.organizationId]}),
+ foreignKey({columns:[t.squareConnectionId,t.organizationId,t.artistId],foreignColumns:[squarePaymentConnections.id,squarePaymentConnections.organizationId,squarePaymentConnections.artistId]}),
+ check('artist_payment_processor_check',sql`${t.processor} IN ('STRIPE','SQUARE') AND (${t.processor} <> 'SQUARE' OR ${t.squareConnectionId} IS NOT NULL)`),
+]);
+
 export const studioPaymentAccounts=pgTable('studio_payment_accounts',{
  livemode:boolean('livemode').notNull().default(false),
  organizationId:uuid('organization_id').references(()=>organizations.id).primaryKey(),
@@ -1388,9 +1415,15 @@ export const checkoutCardAttempts = pgTable('checkout_card_attempts', {
 ]);
 
 export const studioInvoices = pgTable('studio_invoices', {
+ paymentProcessor:text('payment_processor').notNull().default('STRIPE'),squareConnectionId:uuid('square_connection_id'),
+ squareMerchantId:text('square_merchant_id'),squareLocationId:text('square_location_id'),squareEnvironment:text('square_environment'),
+ squareInvoiceId:text('square_invoice_id'),squareOrderId:text('square_order_id'),squareCustomerId:text('square_customer_id'),squarePaymentId:text('square_payment_id'),
+ providerRefundId:text('provider_refund_id'),refundedCents:integer('refunded_cents').notNull().default(0),
+ refundRequestedByUserId:uuid('refund_requested_by_user_id'),refundRequestedAt:timestamp('refund_requested_at',{withTimezone:true}),
+
  id:uuid('id').defaultRandom().primaryKey(),organizationId:uuid('organization_id').notNull().references(()=>organizations.id),artistId:uuid('artist_id').notNull().references(()=>artists.id),createdByUserId:uuid('created_by_user_id').notNull().references(()=>users.id),
  requestId:uuid('request_id').notNull(),clientId:uuid('client_id').references(()=>clients.id),smsStatus:text('sms_status').notNull().default('NOT_SENT'),smsProviderId:text('sms_provider_id'),emailStatus:text('email_status').notNull().default('NOT_SENT'),emailProviderId:text('email_provider_id'),clientName:text('client_name').notNull(),clientEmail:text('client_email').notNull(),lines:jsonb('lines').notNull(),totalCents:integer('total_cents').notNull(),dueDays:integer('due_days').notNull().default(30),note:text('note').notNull().default(''),status:text('status').notNull().default('DRAFT'),stripeAccountId:text('stripe_account_id'),stripeInvoiceId:text('stripe_invoice_id'),issuingAt:timestamp('issuing_at',{withTimezone:true}),hostedUrl:text('hosted_url'),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
-},table=>[foreignKey({columns:[table.artistId,table.organizationId],foreignColumns:[artists.id,artists.organizationId]}),foreignKey({columns:[table.clientId,table.organizationId],foreignColumns:[clients.id,clients.organizationId]}),check('studio_invoice_sms_status_check',sql`${table.smsStatus} IN ('NOT_SENT','SENDING','SENT','UNKNOWN')`),check('studio_invoice_email_status_check',sql`${table.emailStatus} IN ('NOT_SENT','SENDING','SENT','UNKNOWN')`),uniqueIndex('studio_invoices_id_organization_uidx').on(table.id,table.organizationId),uniqueIndex('studio_invoices_request_idx').on(table.organizationId,table.requestId),index('studio_invoices_artist_idx').on(table.organizationId,table.artistId,table.createdAt),check('studio_invoice_due_days_check',sql`${table.dueDays} BETWEEN 1 AND 90`),check('studio_invoice_total_check',sql`${table.totalCents} BETWEEN 1 AND 100000000`),check('studio_invoice_status_check',sql`${table.status} IN ('DRAFT','ISSUING','OPEN','PAID','VOID','UNCOLLECTIBLE')`)]);
+},table=>[foreignKey({columns:[table.artistId,table.organizationId],foreignColumns:[artists.id,artists.organizationId]}),foreignKey({columns:[table.clientId,table.organizationId],foreignColumns:[clients.id,clients.organizationId]}),check('studio_invoice_sms_status_check',sql`${table.smsStatus} IN ('NOT_SENT','SENDING','SENT','UNKNOWN')`),check('studio_invoice_email_status_check',sql`${table.emailStatus} IN ('NOT_SENT','SENDING','SENT','UNKNOWN')`),uniqueIndex('studio_invoices_id_organization_uidx').on(table.id,table.organizationId),uniqueIndex('studio_invoices_request_idx').on(table.organizationId,table.requestId),index('studio_invoices_artist_idx').on(table.organizationId,table.artistId,table.createdAt),check('studio_invoice_due_days_check',sql`${table.dueDays} BETWEEN 1 AND 90`),check('studio_invoice_total_check',sql`${table.totalCents} BETWEEN 1 AND 100000000`),check('studio_invoice_status_check',sql`${table.status} IN ('DRAFT','ISSUING','OPEN','PAID','VOID','UNCOLLECTIBLE','REFUND_PENDING','REFUNDED','REFUND_REVIEW')`),foreignKey({columns:[table.squareConnectionId,table.organizationId,table.artistId],foreignColumns:[squarePaymentConnections.id,squarePaymentConnections.organizationId,squarePaymentConnections.artistId]}),foreignKey({columns:[table.refundRequestedByUserId,table.organizationId],foreignColumns:[users.id,users.organizationId]}),uniqueIndex('studio_invoice_square_reference_uidx').on(table.squareEnvironment,table.squareMerchantId,table.squareInvoiceId),uniqueIndex('studio_invoice_square_order_uidx').on(table.squareEnvironment,table.squareMerchantId,table.squareOrderId),check('studio_invoice_provider_check',sql`(${table.paymentProcessor}='STRIPE' AND ${table.squareConnectionId} IS NULL) OR (${table.paymentProcessor}='SQUARE' AND ${table.squareConnectionId} IS NOT NULL AND ${table.squareMerchantId} IS NOT NULL AND ${table.squareLocationId} IS NOT NULL AND ${table.squareEnvironment} IN ('sandbox','production') AND ${table.stripeAccountId} IS NULL AND ${table.stripeInvoiceId} IS NULL)`),check('studio_invoice_refund_amount_check',sql`${table.refundedCents} BETWEEN 0 AND ${table.totalCents}`)]);
 
 export const invoiceNotifications = pgTable('invoice_notifications', {
  id:uuid('id').defaultRandom().primaryKey(),

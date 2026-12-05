@@ -1,4 +1,7 @@
 export function invoiceStatusLabel(status:string,smsStatus:string){
+ if(status==='REFUNDED')return 'Refunded';
+ if(status==='REFUND_PENDING')return 'Refund pending';
+ if(status==='REFUND_REVIEW')return 'Refund needs review';
  if(status==='PAID')return 'Paid';
  if(status==='VOID')return 'Cancelled';
  if(status==='UNCOLLECTIBLE')return 'Uncollectible';

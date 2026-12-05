@@ -1,3 +1,4 @@
+import {issueSquareInvoice} from './square.server';
 import {invoiceFields} from './fields';
 import {testPlatformFee} from '@/packages/integrations/stripe-platform-fee';
 import {and,eq,sql} from 'drizzle-orm';
@@ -28,6 +29,7 @@ export function invoiceErrorDetails(error:unknown){
 }
 
 export async function issueInvoice(row:typeof studioInvoices.$inferSelect,stripe?:Stripe,email?:string){
+ if(row.paymentProcessor==='SQUARE'){try{return await issueSquareInvoice(row,email);}catch(e){throw new InvoiceIssueError(e instanceof Error?e.message:'Square invoice needs review.','square',e);}}
  let stage='configuration';
  try{
   const {livemode}=counterCardConfiguration();

@@ -30,6 +30,9 @@ type Invoice = {
   totalCents: number;
   status: string;
   stripeInvoiceId: string | null;
+  paymentProcessor?:string;
+  squareInvoiceId?:string|null;
+  refundedCents?:number;
   hostedUrl: string | null;
   note: string;
   dueDays: number;
@@ -333,9 +336,9 @@ export default function Invoices() {
       setBusy(false);
     }
   }
-  async function action(action: "ISSUE" | "SYNC" | "SEND_SMS" | "SEND_EMAIL" | "VOID" | "MARK_PAID" | "RESEND_EMAIL" | "SEND_INVOICE" | "RESEND_INVOICE" | "RESEND_SMS") {
+  async function action(action: "ISSUE" | "SYNC" | "SEND_SMS" | "SEND_EMAIL" | "VOID" | "MARK_PAID" | "RESEND_EMAIL" | "SEND_INVOICE" | "RESEND_INVOICE" | "RESEND_SMS" | "REFUND") {
     if (!selected || actionRunning.current) return;
-    if (["ISSUE", "SEND_INVOICE"].includes(action) && !selected.clientEmail && !selected.stripeInvoiceId && issueEmail.trim()) {
+    if (["ISSUE", "SEND_INVOICE"].includes(action) && !selected.clientEmail && !(selected.stripeInvoiceId||selected.squareInvoiceId) && issueEmail.trim()) {
       if (!invoiceEmail.safeParse(issueEmail).success) {
         setError('Enter a valid customer email address.');
         return;
@@ -358,7 +361,7 @@ export default function Invoices() {
           ...(["SEND_INVOICE","RESEND_INVOICE"].includes(action)&&smsDetails?.phone?{smsRecipientPhone:smsDetails.phone}:{}),
           ...(["ISSUE", "SEND_INVOICE"].includes(action) &&
           !selected.clientEmail &&
-          !selected.stripeInvoiceId && issueEmail.trim()
+          !(selected.stripeInvoiceId||selected.squareInvoiceId) && issueEmail.trim()
             ? { customerEmail: issueEmail.trim() }
             : {}),
           ...(["RESEND_EMAIL", "SEND_INVOICE", "RESEND_INVOICE", "RESEND_SMS"].includes(action)?{requestId:resendRequest.current}:{}),
@@ -413,7 +416,7 @@ export default function Invoices() {
           data.message ||
             (action === "ISSUE"
               ? "Payment link ready. No SMS has been sent."
-              : action === "VOID" ? "Invoice cancelled. The payment link no longer accepts payments." : action === "MARK_PAID" ? "Invoice marked paid outside Stripe." : "Invoice status refreshed."),
+              : action === "VOID" ? "Invoice cancelled. The payment link no longer accepts payments." : action === "MARK_PAID" ? "Invoice marked paid outside Stripe." : action === "REFUND" ? "Refund requested. Check the invoice status before retrying." : "Invoice status refreshed."),
         );
       }
       await load();
@@ -853,7 +856,8 @@ export default function Invoices() {
               </button>
               {menuOpen && selected && (
                 <div className="invoice-menu">
-                  <button disabled={busy || selected.status !== "OPEN"} onClick={() => {setMenuOpen(false);if(window.confirm('Confirm you received the full amount outside Stripe. This marks the invoice paid without charging the client.')) void action('MARK_PAID');}}>Mark as paid</button>
+                  <button disabled={busy || selected.status !== "OPEN" || selected.paymentProcessor==='SQUARE'} onClick={() => {setMenuOpen(false);if(window.confirm('Confirm you received the full amount outside Stripe. This marks the invoice paid without charging the client.')) void action('MARK_PAID');}}>Mark as paid</button>
+                  {selected.paymentProcessor==='SQUARE'&&user?.role==='OWNER'&&<button disabled={busy||!['PAID','REFUND_PENDING'].includes(selected.status)} onClick={()=>{setMenuOpen(false);if(window.confirm('Refund the full invoice amount through its original Square account?'))void action('REFUND');}}>{selected.status==='REFUND_PENDING'?'Check or retry refund':'Refund full invoice'}</button>}
                   <button disabled={busy || selected.status === "DRAFT"} onClick={() => {setMenuOpen(false);void action('SYNC');}}>Refresh payment status</button>
                   <button
                     onClick={() => {
@@ -869,7 +873,7 @@ export default function Invoices() {
                       setMenuOpen(false);
                       if (window.confirm("Cancel this invoice? Its payment link will stop accepting payments.")) void action("VOID");
                     }}
-                    disabled={busy || selected.status !== "OPEN" || !selected.stripeInvoiceId}
+                    disabled={busy || selected.status !== "OPEN" || !(selected.stripeInvoiceId||selected.squareInvoiceId)}
                   >
                     Cancel invoice
                   </button>
@@ -888,6 +892,7 @@ export default function Invoices() {
               Close
             </button>
           </header>
+          <p>Payment processor: {selected.paymentProcessor==='SQUARE'?'Square':'Stripe'}</p>
           {menuActionResult && (
             <div
               className={`invoice-menu-result ${menuActionResult.type}`}
@@ -955,7 +960,7 @@ export default function Invoices() {
             {smsLoading?<p role="status">Loading delivery details…</p>:smsDetails?.phone?<p>SMS: {smsDetails.phone}</p>:<p>No client mobile number is recorded. Add a number to send by SMS.</p>}
             {smsError&&<p role="alert">{smsError}</p>}
             {selected.clientId&&smsDetails&&!smsDetails.phone&&<form onSubmit={event=>void savePhone(event)}><label>Client mobile number<input type="tel" required value={phoneInput} onChange={event=>setPhoneInput(event.target.value)}/></label><button disabled={busy}>Save phone number</button></form>}
-            {!selected.clientEmail&&!selected.stripeInvoiceId&&<label>Customer email (optional)<input type="email" autoComplete="email" maxLength={254} value={issueEmail} onChange={event=>setIssueEmail(event.target.value)} placeholder="name@example.com"/></label>}
+            {!selected.clientEmail&&!(selected.stripeInvoiceId||selected.squareInvoiceId)&&<label>Customer email (optional)<input type="email" autoComplete="email" maxLength={254} value={issueEmail} onChange={event=>setIssueEmail(event.target.value)} placeholder="name@example.com"/></label>}
             <p>Sends by SMS and by email when an address is available. Sending does not charge the client.</p>
             <button ref={sendButtonRef} className="checkout-primary" disabled={busy||smsLoading} onClick={()=>void action(selected.status==='OPEN'&&(selected.smsStatus==='SENT'||selected.emailStatus==='SENT')?'RESEND_INVOICE':'SEND_INVOICE')}>{busy?'Sending…':selected.status==='OPEN'&&(selected.smsStatus==='SENT'||selected.emailStatus==='SENT')?'Resend invoice':'Send Invoice'}</button>
             {smsSendFeedback?.invoiceId===selected.id&&<p role={smsSendFeedback.type==='error'?'alert':'status'}>{smsSendFeedback.message}</p>}

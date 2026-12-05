@@ -1,3 +1,7 @@
+import {syncSquareInvoice} from '@/packages/invoices/square.server';
+import {db} from '@/packages/db/src';
+import {organizations} from '@/packages/db/src/schema';
+import {eq} from 'drizzle-orm';
 import {NextRequest,NextResponse} from 'next/server';
 import {z} from 'zod';
 import {identity,protectedRoute} from '@/packages/auth/server';
@@ -11,6 +15,9 @@ async function preview(request:NextRequest){
  if(!id.success)return NextResponse.json({error:'Invalid invoice.'},{status:400});
  const user=(await identity(request))!,row=await authorizedInvoice(user,id.data);
  if(!row)return NextResponse.json({error:'Invoice not found.'},{status:404});
+ if(row.paymentProcessor==='SQUARE'){
+  try{const current=row.squareInvoiceId?(await syncSquareInvoice(row)).invoice:row;const [org]=await db.select({name:organizations.name,publicName:organizations.publicName}).from(organizations).where(eq(organizations.id,row.organizationId));const bytes=await draftInvoicePdf(current,!['DRAFT','ISSUING'].includes(current.status),org.publicName||org.name);return new Response(Buffer.from(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':'inline; filename=maia-invoice.pdf','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});}catch{return NextResponse.json({error:'Unable to verify Square invoice for PDF.'},{status:503});}
+ }
  if(row.stripeInvoiceId&&row.stripeAccountId){
   try{
    const invoice=await getStripe().invoices.retrieve(row.stripeInvoiceId,{stripeAccount:row.stripeAccountId});

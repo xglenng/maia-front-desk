@@ -1,7 +1,7 @@
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 import type {studioInvoices} from '@/packages/db/src/schema';
 
-export async function draftInvoicePdf(row:typeof studioInvoices.$inferSelect){
+export async function draftInvoicePdf(row:typeof studioInvoices.$inferSelect,issued=false,studioName=''){
  const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
  let page=pdf.addPage([612,792]),y=748;
  const text=(value:string,size=11,emphasis=false)=>{
@@ -16,8 +16,9 @@ export async function draftInvoicePdf(row:typeof studioInvoices.$inferSelect){
   }
  };
  const money=(cents:number)=>`$${(cents/100).toFixed(2)}`;
- text('DRAFT - NOT AN ISSUED INVOICE',18,true);
- text('Preview only. No payment is due and no payment link has been created.',10);
+ text(issued?'INVOICE':'DRAFT - NOT AN ISSUED INVOICE',18,true);
+ if(studioName)text(studioName,14,true);
+ text(issued?`Status: ${row.status}. Secure payment through Square.`:'Preview only. No payment is due and no payment link has been created.',10);
  y-=12;text(`Customer: ${row.clientName}`,12,true);
  if(row.clientEmail)text(`Email: ${row.clientEmail}`);
  text(`Payment due within ${row.dueDays===1?'24 hours':`${row.dueDays} days`} of issue.`);

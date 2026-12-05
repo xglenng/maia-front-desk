@@ -24,6 +24,7 @@ test('invoice email uses the invoice studio name and verified address safely', a
   process.env.AUTH_EMAIL_FROM = 'Maia <sender@example.test>';
 
   const invoice: typeof studioInvoices.$inferSelect = {
+    paymentProcessor:'STRIPE',squareConnectionId:null,squareMerchantId:null,squareLocationId:null,squareEnvironment:null,squareInvoiceId:null,squareOrderId:null,squareCustomerId:null,squarePaymentId:null,providerRefundId:null,refundedCents:0,refundRequestedByUserId:null,refundRequestedAt:null,
     id: 'invoice-1', organizationId: 'org-1', artistId: 'artist-1',
     createdByUserId: 'user-1', requestId: 'request-1', clientId: null,
     smsStatus: 'NOT_SENT', smsProviderId: null, emailStatus: 'NOT_SENT', emailProviderId: null,

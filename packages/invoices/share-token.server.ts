@@ -1,3 +1,4 @@
+import {safeSquareInvoiceUrl} from '@/packages/payments/square-finance';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {encryptComplianceBytes,decryptComplianceBytes,decryptComplianceSecret} from '@/packages/compliance/secrets';
@@ -5,14 +6,16 @@ import {encryptComplianceBytes,decryptComplianceBytes,decryptComplianceSecret} f
 const access=z.object({purpose:z.literal('invoice-share-v1'),organizationId:z.string().uuid(),invoiceId:z.string().uuid(),reference:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
 export function invoiceReference(url:string){return createHash('sha256').update(url).digest('hex');}
 export function safeInvoicePaymentUrl(raw:string|null){
+ if(safeSquareInvoiceUrl(raw))return safeSquareInvoiceUrl(raw);
  try{const url=new URL(raw||'');return url.protocol==='https:'&&['invoice.stripe.com','pay.stripe.com'].includes(url.hostname)&&!url.port&&!url.username&&!url.password?url.href:null;}catch{return null;}
 }
-export function createInvoiceShareUrl(invoice:{id:string;organizationId:string;hostedUrl:string|null}){
+export function invoiceAccessReference(invoice:{hostedUrl:string|null;paymentProcessor?:string;squareEnvironment?:string|null;squareMerchantId?:string|null;squareInvoiceId?:string|null}){return invoice.paymentProcessor==='SQUARE'&&invoice.squareInvoiceId&&invoice.squareMerchantId&&invoice.squareEnvironment?invoiceReference(`square:${invoice.squareEnvironment}:${invoice.squareMerchantId}:${invoice.squareInvoiceId}`):invoiceReference(safeInvoicePaymentUrl(invoice.hostedUrl)||'');}
+export function createInvoiceShareUrl(invoice:{id:string;organizationId:string;hostedUrl:string|null;paymentProcessor?:string;squareEnvironment?:string|null;squareMerchantId?:string|null;squareInvoiceId?:string|null}){
  const paymentUrl=safeInvoicePaymentUrl(invoice.hostedUrl);
  if(!paymentUrl)throw Error('Create the invoice payment link first.');
  const origin=new URL(process.env.NEXT_PUBLIC_APP_URL||'');
  if(origin.protocol!=='https:'&&!(origin.protocol==='http:'&&['localhost','127.0.0.1'].includes(origin.hostname)))throw Error('Invoice sharing requires a secure app URL.');
- const parsed=access.parse({purpose:'invoice-share-v1',organizationId:invoice.organizationId,invoiceId:invoice.id,reference:invoiceReference(paymentUrl)});
+ const parsed=access.parse({purpose:'invoice-share-v1',organizationId:invoice.organizationId,invoiceId:invoice.id,reference:invoiceAccessReference(invoice)});
  // Fixed-width binary payload avoids putting verbose JSON in every SMS. AES-GCM
  // still authenticates the tenant, invoice and current payment URL reference.
  const payload=Buffer.concat([Buffer.from(parsed.organizationId.replaceAll('-',''),'hex'),Buffer.from(parsed.invoiceId.replaceAll('-',''),'hex'),Buffer.from(parsed.reference,'hex')]);

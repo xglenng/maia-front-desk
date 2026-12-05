@@ -1,3 +1,5 @@
+import {artistInvoiceBinding} from '@/packages/payments/artist-settings.server';
+import {syncSquareInvoice,cancelSquareInvoice,refundSquareInvoice} from '@/packages/invoices/square.server';
 import {sendInvoiceSmsFromAction} from '@/packages/invoices/send-action.server';
 import {recordInvoiceSmsPermission} from '@/packages/invoices/sms-permission.server';
 import {sendInvoiceChannels} from '@/packages/invoices/send-channels';
@@ -38,8 +40,8 @@ async function get(request:NextRequest){
 async function post(request:NextRequest){
  const user=(await identity(request))!,body=await request.json();
  if(body.action==='CREATE'){
-  if(!await invoicePaymentsReady(user.organization_id))return NextResponse.json({error:'Set up studio payments before creating invoices.'},{status:409,headers});
   const input=invoiceInput.safeParse(body);if(!input.success)return NextResponse.json({error:input.error.issues.find(issue=>issue.path.includes('phone'))?.message||'Check client details, prices, quantities, and due days.'},{status:400,headers});
+  if(!await invoicePaymentsReady(user.organization_id,input.data.artistId))return NextResponse.json({error:'Set up payments for this artist before creating invoices.'},{status:409,headers});
   if(!await allowedInvoiceArtist(user,input.data.artistId))return NextResponse.json({error:'Artist not found.'},{status:404,headers});
   const {requestId,artistId,clientId,newClient,clientName,clientEmail,dueDays,note,lines}=input.data;
   if(clientId&&!await invoiceClient(user.organization_id,artistId,clientId,user.role==='OWNER'))return NextResponse.json({error:'Client not found for this artist.'},{status:404,headers});
@@ -49,6 +51,7 @@ async function post(request:NextRequest){
    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`invoice-create:${user.organization_id}:${requestId}`},0))`);
    const [prior]=await tx.select(invoiceFields).from(studioInvoices).where(and(eq(studioInvoices.organizationId,user.organization_id),eq(studioInvoices.requestId,requestId)));
    if(prior)return prior.createdByUserId===user.id&&prior.artistId===artistId?{invoice:prior,created:false}:{error:'Invoice request unavailable.'};
+   const binding=await artistInvoiceBinding(user.organization_id,artistId);
    let linkedClientId=clientId;
    if(newClient){
     if(newClient.phone){
@@ -62,8 +65,8 @@ async function post(request:NextRequest){
    // Drizzle includes every declared column in INSERT, even when its value is DEFAULT.
    const inserted=await tx.execute(sql`
     insert into ${studioInvoices}
-     (organization_id, created_by_user_id, request_id, artist_id, client_id, client_name, client_email, due_days, note, lines, total_cents)
-    values (${user.organization_id}, ${user.id}, ${requestId}, ${artistId}, ${linkedClientId ?? null}, ${clientName}, ${clientEmail}, ${dueDays}, ${note}, ${JSON.stringify(lines)}::jsonb, ${totalCents})
+     (organization_id, created_by_user_id, request_id, artist_id, client_id, client_name, client_email, due_days, note, lines, total_cents,payment_processor,square_connection_id,square_merchant_id,square_location_id,square_environment)
+    values (${user.organization_id}, ${user.id}, ${requestId}, ${artistId}, ${linkedClientId ?? null}, ${clientName}, ${clientEmail}, ${dueDays}, ${note}, ${JSON.stringify(lines)}::jsonb, ${totalCents},${binding.paymentProcessor},${binding.squareConnectionId},${binding.squareMerchantId},${binding.squareLocationId},${binding.squareEnvironment})
     on conflict do nothing
    `);
    if(!inserted.rowCount)throw new Error('Invoice draft could not be created.');
@@ -96,6 +99,26 @@ async function post(request:NextRequest){
    if(!['DRAFT','ISSUING'].includes(row.status)&&!(row.status==='OPEN'&&!row.hostedUrl&&row.stripeInvoiceId))return NextResponse.json({invoice:row},{headers});
    return NextResponse.json({invoice:await issueInvoice(row,undefined,action.data.customerEmail)},{headers});
   }
+  if(row.paymentProcessor==='SQUARE'){
+   if(!row.squareInvoiceId)return NextResponse.json({error:'Create the invoice link first.'},{status:409,headers});
+   if(action.data.action==='REFUND')return NextResponse.json({invoice:await refundSquareInvoice(row,user.id)},{headers});
+   if(action.data.action==='MARK_PAID')return NextResponse.json({error:'Record external payments in Square, then refresh this invoice.'},{status:409,headers});
+   if(action.data.action==='VOID')return NextResponse.json({invoice:await cancelSquareInvoice(row)},{headers});
+   const verified=await syncSquareInvoice(row);row=verified.invoice;
+   if(action.data.action==='SYNC')return NextResponse.json({invoice:row},{headers});
+   if(row.status!=='OPEN')return NextResponse.json({error:'Only open invoices can be sent.',invoice:row},{status:409,headers});
+   if(action.data.smsPermission)await recordInvoiceSmsPermission(row,user.id,action.data.smsPermission);
+   const resend=['RESEND_INVOICE','RESEND_EMAIL','RESEND_SMS'].includes(action.data.action)?action.data.requestId:undefined;
+   if(combined){
+    const deliveryResults=await sendInvoiceChannels(row.clientEmail.trim()?()=>sendInvoiceEmail(row,undefined,verified.delivery,resend):null,()=>sendInvoiceSmsFromAction(row,user.id,verified.delivery,resend,{expectedPhone:action.data.smsRecipientPhone,permission:action.data.smsPermission}));
+    const [invoice]=await db.select(invoiceFields).from(studioInvoices).where(and(eq(studioInvoices.id,row.id),eq(studioInvoices.organizationId,user.organization_id)));
+    return NextResponse.json({invoice,deliveryResults,message:'Invoice delivery attempted. Review the email and SMS results.'},{headers});
+   }
+   if(['SEND_EMAIL','RESEND_EMAIL'].includes(action.data.action))return NextResponse.json(await sendInvoiceEmail(row,action.data.recipientEmail,verified.delivery,resend),{headers});
+   if(['SEND_SMS','RESEND_SMS'].includes(action.data.action))return NextResponse.json(await sendInvoiceSms(row,undefined,verified.delivery,resend),{headers});
+   return NextResponse.json({error:'Unsupported Square invoice action.'},{status:400,headers});
+  }
+  if(action.data.action==='REFUND')return NextResponse.json({error:'Use Stripe payment history to refund this invoice.'},{status:409,headers});
   if(!row.stripeInvoiceId||!row.stripeAccountId)return NextResponse.json({error:'Create the payment link first.'},{status:409,headers});
   const stripe=getStripe();
   let remote:Stripe.Invoice=await stripe.invoices.retrieve(row.stripeInvoiceId,{stripeAccount:row.stripeAccountId});

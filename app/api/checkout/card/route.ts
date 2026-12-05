@@ -8,7 +8,7 @@ const reference=z.object({artistId:z.string().uuid(),requestId:z.string().uuid()
 async function get(request:NextRequest){
  const user=(await identity(request))!;
  const parsed=reference.safeParse(Object.fromEntries(request.nextUrl.searchParams));
- if(!request.nextUrl.searchParams.has('requestId'))return NextResponse.json(await cardAvailability(user.organization_id));
+ if(!request.nextUrl.searchParams.has('requestId'))return NextResponse.json(await cardAvailability(user.organization_id,request.nextUrl.searchParams.get('artistId')||undefined));
  if(!parsed.success)return NextResponse.json({error:'Invalid card payment reference.'},{status:400});
  try{const attempt=await findCardAttempt(user,parsed.data.artistId,parsed.data.requestId);return NextResponse.json(await reconcileCardAttempt(attempt.id,attempt.stripeAccountId));}
  catch(error){return NextResponse.json({error:error instanceof Error&&error.message==='Card checkout was not found.'?error.message:'Unable to confirm card payment. Retry before taking another payment.'},{status:error instanceof Error&&error.message==='Card checkout was not found.'?404:409});}

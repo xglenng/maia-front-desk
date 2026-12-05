@@ -1,4 +1,5 @@
 export type InvoiceDelivery = {
+  processor?:'STRIPE'|'SQUARE';
   paymentUrl: string;
   pdfUrl: string | null;
   amountRemaining: number;
@@ -43,5 +44,5 @@ export function invoiceDelivery(invoice: {
 }
 
 export function pdfUnavailableWarning(delivery: InvoiceDelivery): string {
-  return delivery.pdfUrl ? '' : ' Stripe has not provided the invoice PDF yet; no PDF link was included.';
+  return delivery.pdfUrl||delivery.processor==='SQUARE' ? '' : ' Stripe has not provided the invoice PDF yet; no PDF link was included.';
 }

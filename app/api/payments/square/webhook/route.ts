@@ -1,3 +1,5 @@
+import {handleSquareFinancialEvent} from '@/packages/payments/square-events.server';
+import {depositSquareContext,SquareDepositBindingError} from '@/packages/payments/square-deposits.server';
 import {assertSquarePaymentSandbox,requireSquarePaymentScopes,squarePaymentMatches,type SquareVerifiedPayment} from '@/packages/payments/square-policy';
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
@@ -119,6 +121,8 @@ async function handleWebhook(request: NextRequest) {
   }
 
   if(!event||typeof event!=='object')return NextResponse.json({error:'Invalid event.'},{status:400});
+  const financial=await handleSquareFinancialEvent(event as any);
+  if(financial)return financial;
   if (event.type !== 'payment.updated') {
     return NextResponse.json({ received: true });
   }
@@ -166,14 +170,11 @@ async function handleWebhook(request: NextRequest) {
     if(!localPayment.squareMerchantId||!localPayment.squareLocationId||localPayment.squareEnvironment!=='sandbox'||event.merchant_id!==localPayment.squareMerchantId)return NextResponse.json({error:'Square merchant or environment mismatch.'},{status:409});
     const [appointment]=await db.select().from(appointments).where(and(eq(appointments.id,localPayment.appointmentId),eq(appointments.organizationId,localPayment.organizationId))).limit(1);
     if(!appointment||appointment.paymentProvider!=='SQUARE'||localPayment.purpose!=='DEPOSIT'||appointment.depositCents!==localPayment.amountCents)return NextResponse.json({error:'Square deposit reference mismatch.'},{status:409});
-    const [connection]=await db.select().from(schedulingConnections).where(and(eq(schedulingConnections.organizationId,localPayment.organizationId),eq(schedulingConnections.artistId,appointment.artistId),eq(schedulingConnections.provider,'SQUARE'),eq(schedulingConnections.status,'CONNECTED'),eq(schedulingConnections.externalAccountId,localPayment.squareMerchantId),eq(schedulingConnections.locationId,localPayment.squareLocationId))).limit(1);
-    if(!connection||!connection.squarePaymentsAuthorized||connection.squareEnvironment!=='sandbox')return NextResponse.json({error:'Square merchant connection needs review.'},{status:409});
     let remote:SquareVerifiedPayment;
     try{
-      const client=new SquareApiClient(await squareAccessToken(connection));
-      requireSquarePaymentScopes(await client.retrieveTokenStatus(),localPayment.squareMerchantId);
+      const {client}=await depositSquareContext(localPayment.organizationId,appointment.artistId,localPayment);
       remote=await client.retrievePayment(payment.id);
-    }catch{return NextResponse.json({error:'Square payment verification is temporarily unavailable.'},{status:503});}
+    }catch(e){return NextResponse.json({error:'Square payment verification is temporarily unavailable.'},{status:e instanceof SquareDepositBindingError?409:503});}
     if(!squarePaymentMatches({orderId:localPayment.providerCheckoutSessionId!,locationId:localPayment.squareLocationId,amountCents:localPayment.amountCents,currency:localPayment.currency},remote,payment.id)||
       (localPayment.providerPaymentIntentId&&localPayment.providerPaymentIntentId!==remote.id))return NextResponse.json({error:'Square payment reference or amount mismatch.'},{status:409});
     // Never downgrade a settled/refunded ledger for duplicate or delayed events.

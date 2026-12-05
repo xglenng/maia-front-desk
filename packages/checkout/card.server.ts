@@ -1,3 +1,4 @@
+import {artistProcessor} from '@/packages/payments/artist-settings.server';
 import {testPlatformFee} from '@/packages/integrations/stripe-platform-fee';
 import 'server-only';
 import {createHash} from 'node:crypto';
@@ -14,7 +15,8 @@ import {cardSessionMatches} from './card-policy';
 import {reconcileCardAttempt} from './card-reconcile.server';
 import type {Identity} from '@/packages/auth/server';
 
-export async function cardAvailability(organizationId:string){
+export async function cardAvailability(organizationId:string,artistId?:string){
+ if(artistId&&(await artistProcessor(organizationId,artistId))?.processor==='SQUARE')return {enabled:false,testMode:true,message:'Use a Square invoice for this artist. Square counter card entry is not enabled.'};
  try{
   const {livemode}=counterCardConfiguration();
   const [account]=await db.select().from(studioPaymentAccounts).where(eq(studioPaymentAccounts.organizationId,organizationId));
@@ -23,6 +25,7 @@ export async function cardAvailability(organizationId:string){
  }catch{return {enabled:false,testMode:null,message:'Card payments need to be configured by the studio administrator.'};}
 }
 export async function startCardCheckout(user:Identity,input:CartInput,stripe=getStripe()){
+ if((await artistProcessor(user.organization_id,input.artistId))?.processor==='SQUARE')throw Error('Use a Square invoice for this artist.');
  const {livemode,origin}=counterCardConfiguration();
  const [connection]=await db.select().from(studioPaymentAccounts).where(eq(studioPaymentAccounts.organizationId,user.organization_id));
  if(!connection||connection.livemode!==livemode)throw Error('Finish studio Stripe setup for this payment mode.');

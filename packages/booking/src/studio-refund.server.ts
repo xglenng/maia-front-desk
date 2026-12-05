@@ -1,3 +1,5 @@
+import type Stripe from 'stripe';
+import {refundSquareDeposit} from '@/packages/payments/square-deposits.server';
 import 'server-only';
 import {and,eq,inArray,sql} from 'drizzle-orm';
 import {db} from '@/packages/db/src';
@@ -38,7 +40,10 @@ export async function reconcileStudioRefund(accountId:string,chargeId:string,str
  });
 }
 
-export async function studioRefund(organizationId:string,appointmentId:string,paymentId:string,requestedByUserId:string,stripe=getStripe()){
+export async function studioRefund(organizationId:string,appointmentId:string,paymentId:string,requestedByUserId:string,stripe?:Stripe){
+ const [original]=await db.select({provider:payments.provider}).from(payments).where(and(eq(payments.id,paymentId),eq(payments.appointmentId,appointmentId),eq(payments.organizationId,organizationId)));
+ if(original?.provider==='square')return refundSquareDeposit(organizationId,appointmentId,paymentId,requestedByUserId);
+ stripe=stripe||getStripe();
  assertConnectTestMode(process.env);
  const [owner]=await db.select({id:users.id}).from(users).where(and(eq(users.id,requestedByUserId),eq(users.organizationId,organizationId),eq(users.role,'OWNER')));
  if(!owner)throw Error('Owner access required.');

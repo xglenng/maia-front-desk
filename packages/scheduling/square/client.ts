@@ -84,7 +84,6 @@ export class SquareApiClient {
         errors: errors.map(error => ({
           category: error.category,
           code: error.code,
-          detail: error.detail,
           field: error.field,
         })),
       }));
@@ -93,6 +92,12 @@ export class SquareApiClient {
     }
 
     return body as T;
+  }
+
+  // Shared authenticated request path retains timeout and redirect protections.
+  async financialRequest(path:string,body?:unknown):Promise<unknown>{
+    if(!/^\/v2\/(invoices|orders|customers|refunds)(?:\/|$)/.test(path))throw Error('Unsupported financial endpoint.');
+    return this.request(path,body===undefined?{}:{method:'POST',body:JSON.stringify(body)});
   }
 
   async retrieveTokenStatus() {

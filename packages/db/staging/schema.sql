@@ -1,5 +1,5 @@
 -- Synthetic staging bootstrap only; not a production migration.
--- schema-source-sha256: b08af661013680e40f525eec51d04ec4071886ecfbf5017ca4102ffaeb266727
+-- schema-source-sha256: 82c30c36ff89e5fcc82cca1b41b2ee5234daf16a21ce95178628dd8d5a195658
 CREATE TABLE "a2p_campaigns" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -93,6 +93,15 @@ CREATE TABLE "artist_consent_forms" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "artist_consent_forms_artist_id_unique" UNIQUE("artist_id"),
 	CONSTRAINT "artist_consent_forms_slug_unique" UNIQUE("slug")
+);
+--> statement-breakpoint
+CREATE TABLE "artist_payment_settings" (
+	"artist_id" uuid PRIMARY KEY NOT NULL,
+	"organization_id" uuid NOT NULL,
+	"processor" text NOT NULL,
+	"square_connection_id" uuid,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "artist_payment_processor_check" CHECK ("artist_payment_settings"."processor" IN ('STRIPE','SQUARE') AND ("artist_payment_settings"."processor" <> 'SQUARE' OR "artist_payment_settings"."square_connection_id" IS NOT NULL))
 );
 --> statement-breakpoint
 CREATE TABLE "artists" (
@@ -689,6 +698,7 @@ CREATE TABLE "payments" (
 	"organization_id" uuid NOT NULL,
 	"appointment_id" uuid NOT NULL,
 	"provider" text DEFAULT 'stripe' NOT NULL,
+	"square_connection_id" uuid,
 	"square_merchant_id" text,
 	"square_location_id" text,
 	"square_environment" text,
@@ -957,6 +967,23 @@ CREATE TABLE "square_catalog_oauth_states" (
 	"expires_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "square_payment_connections" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"organization_id" uuid NOT NULL,
+	"artist_id" uuid NOT NULL,
+	"merchant_id" text NOT NULL,
+	"environment" text NOT NULL,
+	"location_id" text,
+	"access_token_encrypted" text NOT NULL,
+	"refresh_token_encrypted" text NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL,
+	"status" text DEFAULT 'CONNECTED' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "square_payment_connection_env_check" CHECK ("square_payment_connections"."environment" IN ('sandbox','production')),
+	CONSTRAINT "square_payment_connection_status_check" CHECK ("square_payment_connections"."status" IN ('CONNECTED','DISCONNECTED'))
+);
+--> statement-breakpoint
 CREATE TABLE "staff_invitations" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -1040,6 +1067,19 @@ CREATE TABLE "studio_faqs" (
 );
 --> statement-breakpoint
 CREATE TABLE "studio_invoices" (
+	"payment_processor" text DEFAULT 'STRIPE' NOT NULL,
+	"square_connection_id" uuid,
+	"square_merchant_id" text,
+	"square_location_id" text,
+	"square_environment" text,
+	"square_invoice_id" text,
+	"square_order_id" text,
+	"square_customer_id" text,
+	"square_payment_id" text,
+	"provider_refund_id" text,
+	"refunded_cents" integer DEFAULT 0 NOT NULL,
+	"refund_requested_by_user_id" uuid,
+	"refund_requested_at" timestamp with time zone,
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
 	"artist_id" uuid NOT NULL,
@@ -1067,7 +1107,9 @@ CREATE TABLE "studio_invoices" (
 	CONSTRAINT "studio_invoice_email_status_check" CHECK ("studio_invoices"."email_status" IN ('NOT_SENT','SENDING','SENT','UNKNOWN')),
 	CONSTRAINT "studio_invoice_due_days_check" CHECK ("studio_invoices"."due_days" BETWEEN 1 AND 90),
 	CONSTRAINT "studio_invoice_total_check" CHECK ("studio_invoices"."total_cents" BETWEEN 1 AND 100000000),
-	CONSTRAINT "studio_invoice_status_check" CHECK ("studio_invoices"."status" IN ('DRAFT','ISSUING','OPEN','PAID','VOID','UNCOLLECTIBLE'))
+	CONSTRAINT "studio_invoice_status_check" CHECK ("studio_invoices"."status" IN ('DRAFT','ISSUING','OPEN','PAID','VOID','UNCOLLECTIBLE','REFUND_PENDING','REFUNDED','REFUND_REVIEW')),
+	CONSTRAINT "studio_invoice_provider_check" CHECK (("studio_invoices"."payment_processor"='STRIPE' AND "studio_invoices"."square_connection_id" IS NULL) OR ("studio_invoices"."payment_processor"='SQUARE' AND "studio_invoices"."square_connection_id" IS NOT NULL AND "studio_invoices"."square_merchant_id" IS NOT NULL AND "studio_invoices"."square_location_id" IS NOT NULL AND "studio_invoices"."square_environment" IN ('sandbox','production') AND "studio_invoices"."stripe_account_id" IS NULL AND "studio_invoices"."stripe_invoice_id" IS NULL)),
+	CONSTRAINT "studio_invoice_refund_amount_check" CHECK ("studio_invoices"."refunded_cents" BETWEEN 0 AND "studio_invoices"."total_cents")
 );
 --> statement-breakpoint
 CREATE TABLE "studio_locations" (
@@ -1328,6 +1370,12 @@ CREATE UNIQUE INDEX "services_id_organization_uidx" ON "services" USING btree ("
 --> statement-breakpoint
 CREATE UNIQUE INDEX "square_catalog_connections_artist_uidx" ON "square_catalog_connections" USING btree ("organization_id","artist_id");
 --> statement-breakpoint
+CREATE UNIQUE INDEX "square_payment_connection_identity_uidx" ON "square_payment_connections" USING btree ("id","organization_id","artist_id");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "square_payment_connection_org_uidx" ON "square_payment_connections" USING btree ("id","organization_id");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "square_payment_connection_merchant_uidx" ON "square_payment_connections" USING btree ("organization_id","artist_id","merchant_id","environment");
+--> statement-breakpoint
 CREATE INDEX "staff_invitations_artist_idx" ON "staff_invitations" USING btree ("organization_id","artist_id");
 --> statement-breakpoint
 CREATE INDEX "studio_aftercare_organization_idx" ON "studio_aftercare" USING btree ("organization_id","active","sort_order");
@@ -1341,6 +1389,10 @@ CREATE UNIQUE INDEX "studio_invoices_id_organization_uidx" ON "studio_invoices" 
 CREATE UNIQUE INDEX "studio_invoices_request_idx" ON "studio_invoices" USING btree ("organization_id","request_id");
 --> statement-breakpoint
 CREATE INDEX "studio_invoices_artist_idx" ON "studio_invoices" USING btree ("organization_id","artist_id","created_at");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "studio_invoice_square_reference_uidx" ON "studio_invoices" USING btree ("square_environment","square_merchant_id","square_invoice_id");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "studio_invoice_square_order_uidx" ON "studio_invoices" USING btree ("square_environment","square_merchant_id","square_order_id");
 --> statement-breakpoint
 CREATE UNIQUE INDEX "studio_locations_id_organization_idx" ON "studio_locations" USING btree ("id","organization_id");
 --> statement-breakpoint
@@ -1415,6 +1467,10 @@ ALTER TABLE "artist_consent_forms" ADD CONSTRAINT "artist_consent_forms_organiza
 ALTER TABLE "artist_consent_forms" ADD CONSTRAINT "artist_consent_forms_artist_id_artists_id_fk" FOREIGN KEY ("artist_id") REFERENCES "public"."artists"("id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "artist_consent_forms" ADD CONSTRAINT "artist_consent_forms_artist_id_tenant_fk" FOREIGN KEY ("artist_id","organization_id") REFERENCES "public"."artists"("id","organization_id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "artist_payment_settings" ADD CONSTRAINT "artist_payment_settings_artist_id_organization_id_artists_id_organization_id_fk" FOREIGN KEY ("artist_id","organization_id") REFERENCES "public"."artists"("id","organization_id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "artist_payment_settings" ADD CONSTRAINT "artist_payment_settings_square_connection_id_organization_id_artist_id_square_payment_connections_id_organization_id_artist_id_fk" FOREIGN KEY ("square_connection_id","organization_id","artist_id") REFERENCES "public"."square_payment_connections"("id","organization_id","artist_id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "artists" ADD CONSTRAINT "artists_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
@@ -1666,6 +1722,8 @@ ALTER TABLE "payments" ADD CONSTRAINT "payments_refund_requested_by_user_id_user
 --> statement-breakpoint
 ALTER TABLE "payments" ADD CONSTRAINT "payments_confirmed_by_user_id_users_id_fk" FOREIGN KEY ("confirmed_by_user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
+ALTER TABLE "payments" ADD CONSTRAINT "payments_square_connection_id_organization_id_square_payment_connections_id_organization_id_fk" FOREIGN KEY ("square_connection_id","organization_id") REFERENCES "public"."square_payment_connections"("id","organization_id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
 ALTER TABLE "payments" ADD CONSTRAINT "payments_refund_user_tenant_fk" FOREIGN KEY ("refund_requested_by_user_id","organization_id") REFERENCES "public"."users"("id","organization_id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "payments" ADD CONSTRAINT "payments_appointment_id_tenant_fk" FOREIGN KEY ("appointment_id","organization_id") REFERENCES "public"."appointments"("id","organization_id") ON DELETE no action ON UPDATE no action;
@@ -1776,6 +1834,8 @@ ALTER TABLE "square_catalog_oauth_states" ADD CONSTRAINT "square_catalog_oauth_s
 --> statement-breakpoint
 ALTER TABLE "square_catalog_oauth_states" ADD CONSTRAINT "square_catalog_oauth_states_artist_tenant_fk" FOREIGN KEY ("artist_id","organization_id") REFERENCES "public"."artists"("id","organization_id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
+ALTER TABLE "square_payment_connections" ADD CONSTRAINT "square_payment_connections_artist_id_organization_id_artists_id_organization_id_fk" FOREIGN KEY ("artist_id","organization_id") REFERENCES "public"."artists"("id","organization_id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
 ALTER TABLE "staff_invitations" ADD CONSTRAINT "staff_invitations_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "staff_invitations" ADD CONSTRAINT "staff_invitations_artist_tenant_fk" FOREIGN KEY ("artist_id","organization_id") REFERENCES "public"."artists"("id","organization_id") ON DELETE no action ON UPDATE no action;
@@ -1821,6 +1881,10 @@ ALTER TABLE "studio_invoices" ADD CONSTRAINT "studio_invoices_client_id_clients_
 ALTER TABLE "studio_invoices" ADD CONSTRAINT "studio_invoices_artist_id_organization_id_artists_id_organization_id_fk" FOREIGN KEY ("artist_id","organization_id") REFERENCES "public"."artists"("id","organization_id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "studio_invoices" ADD CONSTRAINT "studio_invoices_client_id_organization_id_clients_id_organization_id_fk" FOREIGN KEY ("client_id","organization_id") REFERENCES "public"."clients"("id","organization_id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "studio_invoices" ADD CONSTRAINT "studio_invoices_square_connection_id_organization_id_artist_id_square_payment_connections_id_organization_id_artist_id_fk" FOREIGN KEY ("square_connection_id","organization_id","artist_id") REFERENCES "public"."square_payment_connections"("id","organization_id","artist_id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "studio_invoices" ADD CONSTRAINT "studio_invoices_refund_requested_by_user_id_organization_id_users_id_organization_id_fk" FOREIGN KEY ("refund_requested_by_user_id","organization_id") REFERENCES "public"."users"("id","organization_id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "studio_locations" ADD CONSTRAINT "studio_locations_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint

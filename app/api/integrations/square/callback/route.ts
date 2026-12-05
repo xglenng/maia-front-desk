@@ -1,3 +1,4 @@
+import {completePaymentCallback} from '@/packages/payments/square-callback.server';
 import {assertSquarePaymentSandbox,requireSquarePaymentScopes} from '@/packages/payments/square-policy';
 import {SquareApiClient} from '@/packages/scheduling/square/client';
 import {completeCatalogCallback} from '@/packages/integrations/square-catalog/callback';
@@ -28,6 +29,8 @@ async function handleGET(request: NextRequest) {
   const user = await identity(request);
   if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
 
+  const paymentResponse=await completePaymentCallback(request,user);
+  if(paymentResponse)return paymentResponse;
   const catalogResponse=await completeCatalogCallback(request,user);
   if(catalogResponse)return catalogResponse;
 

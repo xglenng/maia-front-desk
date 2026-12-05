@@ -1,4 +1,5 @@
 'use client';
+import ArtistProcessors from './artist-processors';
 import {useCallback,useEffect,useState} from 'react';
 import UiIcon from '@/components/ui-icon';
 import {usePageRefresh} from '@/components/page-refresh';
@@ -11,6 +12,8 @@ const money=(cents:number)=>new Intl.NumberFormat('en-US',{style:'currency',curr
 export default function StudioPayments({embedded=false}:{embedded?:boolean}={}){
  const Container=embedded?'section':'main';
  const [data,setData]=useState<PaymentsData|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [choiceEnabled,setChoiceEnabled]=useState(false);
+ useEffect(()=>{void fetch('/api/payments/artists',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(b=>setChoiceEnabled(b?.enabled===true)).catch(()=>{});},[]);
  const [welcome,setWelcome]=useState(false);
  const [fromTrial,setFromTrial]=useState(false);
  const [trialEnabled,setTrialEnabled]=useState(false);
@@ -49,6 +52,7 @@ export default function StudioPayments({embedded=false}:{embedded?:boolean}={}){
  const mode=data?.enabled?(data.testMode?'Stripe test mode. No real money is collected.':data.checkoutEnabled?'Live card checkout is enabled. Card sales are paid into the studio account.':'Live Stripe setup is available. Live card checkout remains disabled.'):'';
  const review=data?.reviewPayments??[];
 
+ if(choiceEnabled&&!embedded)return <ArtistProcessors/>;
  if(welcome&&!embedded)return <div className="flow-surface"><main className="maia-flow flow-success"><header><a href="/" aria-label="Close payment setup">×</a><span>Payments</span><span/></header><div className="flow-symbol" aria-hidden="true">{data?.ready&&data.checkoutEnabled?'✓':data?.connected?'◷':'↗'}</div><h1>{data?.ready&&data.checkoutEnabled?(data.testMode?'You’re ready for test payments!':'You can now accept payments!'):data?.connected?'Let’s finish your payment setup.':'Start accepting payments.'}</h1><p>{data?.ready&&data.checkoutEnabled?'Create invoices, share secure payment links, and track payments in Maia.':data?.connected?'Stripe may need additional details or time to review your account. You can keep setting up Maia while verification is pending.':'Connect your studio’s Stripe account to securely accept card payments and send invoices. Stripe will ask for your business and payout details.'}</p>{data?.testMode&&<p>Test mode · no real money is collected.</p>}{error&&<p className="flow-error" role="alert">{error}</p>}{!data&&!error&&<p role="status">Checking payment setup…</p>}{data&&!data.enabled&&<p role="alert">Payments are not available yet. Contact Maia support.</p>}<footer>{data?.ready&&data.checkoutEnabled?<a className="flow-primary" href="/invoices">Create an invoice</a>:<button className="flow-primary" disabled={busy||!data?.enabled} onClick={()=>void connect('CONNECT')}>{busy?'Opening Stripe…':data?.connected?'Return to Stripe verification':'Set up payments'}</button>}{data?.connected&&<button className="flow-secondary" disabled={busy} onClick={()=>void connect('REFRESH')}>Check verification status</button>}<a className="flow-secondary" href="/onboarding?advanced=1">Continue studio setup</a><a className="flow-secondary" href="/settings/payments">Payment settings</a></footer></main></div>;
  return <Container className="payments-page">
   <a href="/settings">← Settings</a>

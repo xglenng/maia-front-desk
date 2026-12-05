@@ -4,7 +4,7 @@ import {INVOICE_SMS_PERMISSION_METHODS} from './sms-permission';
 export const invoiceEmail = z.string().trim().email('Enter a valid customer email address.').max(254);
 const optionalActionEmail = z.preprocess(value => typeof value === 'string' && !value.trim() ? undefined : value, invoiceEmail.optional());
 export const invoiceActionInput = z.object({
- action:z.enum(['ISSUE','SYNC','SEND_SMS','SEND_EMAIL','VOID','MARK_PAID','RESEND_EMAIL','SEND_INVOICE','RESEND_INVOICE','RESEND_SMS']),
+ action:z.enum(['ISSUE','SYNC','SEND_SMS','SEND_EMAIL','VOID','MARK_PAID','RESEND_EMAIL','SEND_INVOICE','RESEND_INVOICE','RESEND_SMS','REFUND']),
  invoiceId:z.string().uuid(),
  requestId:z.string().uuid().optional(),
  customerEmail:optionalActionEmail,

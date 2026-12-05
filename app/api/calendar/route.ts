@@ -1,3 +1,4 @@
+import {newAppointmentProcessor} from '@/packages/payments/square-deposits.server';
 import { calendarClientSchema } from '@/packages/studio/calendar-client-schema';
 import { ONBOARDING_PREVIEW_CLIENT_NOTE } from '@/packages/onboarding/readiness';
 import { NextRequest,NextResponse } from 'next/server';
@@ -77,7 +78,7 @@ async function post(request:NextRequest){
     if(!found.rowCount)throw new Error('Client is not assigned to this artist.');
    }
   }
-  const [appointment]=await tx.insert(appointments).values({id:input.requestId,organizationId:input.organizationId,artistId:input.artistId,serviceId:service.id,clientId,startsAt,endsAt,status:depositCents?'PAYMENT_PENDING':'CONFIRMED',priceCents:input.priceCents,depositCents:depositCents||null,depositStatus:depositCents?'PENDING':'WAIVED',paymentProvider:service.paymentProvider,schedulingProvider:'INTERNAL',isWalkIn:input.isWalkIn,notes:(input.isWalkIn?'Walk-in appointment. ':MANUAL_CALENDAR_NOTE_PREFIX)+' Deposit-required slots are not reserved until payment is confirmed.'+plannedNote}).returning();
+  const [appointment]=await tx.insert(appointments).values({id:input.requestId,organizationId:input.organizationId,artistId:input.artistId,serviceId:service.id,clientId,startsAt,endsAt,status:depositCents?'PAYMENT_PENDING':'CONFIRMED',priceCents:input.priceCents,depositCents:depositCents||null,depositStatus:depositCents?'PENDING':'WAIVED',paymentProvider:await newAppointmentProcessor(input.organizationId,input.artistId,service.paymentProvider),schedulingProvider:'INTERNAL',isWalkIn:input.isWalkIn,notes:(input.isWalkIn?'Walk-in appointment. ':MANUAL_CALENDAR_NOTE_PREFIX)+' Deposit-required slots are not reserved until payment is confirmed.'+plannedNote}).returning();
   return {appointment,duplicate:false};
  });
  const confirmation = result.appointment.status==='CONFIRMED' && !result.appointment.isWalkIn ? await scheduleManualConfirmationSafely(result.appointment.id) : null;

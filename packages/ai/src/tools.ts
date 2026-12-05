@@ -1,3 +1,5 @@
+import {processorChoiceEnabled} from '@/packages/payments/artist-settings.server';
+import {depositSquareContext,newAppointmentProcessor} from '@/packages/payments/square-deposits.server';
 import {assertSquarePaymentSandbox,requireSquarePaymentScopes} from '@/packages/payments/square-policy';
 import {createConsentAssignment} from '@/packages/waivers/versions.server';
 import {studioCheckout} from '@/packages/booking/src/studio-checkout.server';
@@ -151,7 +153,7 @@ async function createApprovedQuoteBooking(ctx: AgentContext, input: { serviceId:
     const result = await createSchedulingBooking(ctx.organizationId, ctx.artistId, { serviceId: service.id, clientId: ctx.clientId, conversationId: ctx.conversationId, start: canonicalStart, idempotencyKey });
     if (result.status !== 'BOOKED') return result;
     const depositCents = approvedQuoteDeposit(quote.priceCents, service);
-    const [appointment] = await tx.insert(appointments).values({ organizationId: ctx.organizationId, artistId: ctx.artistId, clientId: ctx.clientId, conversationId: ctx.conversationId, serviceId: service.id, startsAt: new Date(result.start), endsAt: new Date(result.end), status: depositCents ? 'PAYMENT_PENDING' : 'CONFIRMED', priceCents: quote.priceCents, depositCents: depositCents || null, depositStatus: depositCents ? 'PENDING' : 'WAIVED', paymentProvider: service.paymentProvider, schedulingProvider: 'SQUARE', providerBookingId: result.providerBookingId, notes: 'AI scheduled an artist-approved custom quote.' }).returning();
+    const [appointment] = await tx.insert(appointments).values({ organizationId: ctx.organizationId, artistId: ctx.artistId, clientId: ctx.clientId, conversationId: ctx.conversationId, serviceId: service.id, startsAt: new Date(result.start), endsAt: new Date(result.end), status: depositCents ? 'PAYMENT_PENDING' : 'CONFIRMED', priceCents: quote.priceCents, depositCents: depositCents || null, depositStatus: depositCents ? 'PENDING' : 'WAIVED', paymentProvider: await newAppointmentProcessor(ctx.organizationId,ctx.artistId,service.paymentProvider), schedulingProvider: 'SQUARE', providerBookingId: result.providerBookingId, notes: 'AI scheduled an artist-approved custom quote.' }).returning();
     await tx.update(clients).set({ providerCustomerId: result.providerCustomerId, updatedAt: new Date() }).where(and(eq(clients.id, ctx.clientId), eq(clients.organizationId, ctx.organizationId)));
     await tx.insert(conversationEvents).values({ organizationId: ctx.organizationId, conversationId: ctx.conversationId, action: 'QUOTE_BOOKING_LINKED', details: { ...quote, bookingId: result.providerBookingId, appointmentId: appointment.id, startsAt: result.start, endsAt: result.end }, fromMode: 'AI', toMode: 'AI' });
     return { status: appointment.status, appointmentId: appointment.id, start: result.start, end: result.end, depositRequired: Boolean(depositCents), message: 'The selected slot is recorded. Confirm the price and date with the client before requesting a deposit.' };
@@ -213,7 +215,7 @@ export async function createBookingHold(ctx: AgentContext, input: { serviceId: s
       status: existing.status,
       depositRequired,
       depositCents: existing.depositCents ?? 0,
-      paymentProvider: service.paymentProvider,
+      paymentProvider: existing.paymentProvider||service.paymentProvider,
     };
   }
 
@@ -243,7 +245,7 @@ export async function createBookingHold(ctx: AgentContext, input: { serviceId: s
       priceCents,
       depositCents,
       depositStatus: 'PENDING',
-      paymentProvider: service.paymentProvider,
+      paymentProvider: await newAppointmentProcessor(ctx.organizationId,ctx.artistId,service.paymentProvider),
       holdExpiresAt: null,
       schedulingProvider: internalScheduling ? 'INTERNAL' : 'SQUARE',
       providerBookingId: null,
@@ -256,7 +258,7 @@ export async function createBookingHold(ctx: AgentContext, input: { serviceId: s
       status: appointment.status,
       depositRequired: true,
       depositCents: depositCents ?? 0,
-      paymentProvider: service.paymentProvider,
+      paymentProvider: await newAppointmentProcessor(ctx.organizationId,ctx.artistId,service.paymentProvider),
     };
   }
 
@@ -270,7 +272,7 @@ export async function createBookingHold(ctx: AgentContext, input: { serviceId: s
       return tx.insert(appointments).values({
         organizationId: ctx.organizationId, artistId: ctx.artistId, clientId: ctx.clientId, conversationId: ctx.conversationId, serviceId: service.id,
         startsAt: new Date(result.start), endsAt: new Date(result.end), status: 'CONFIRMED', priceCents,
-        depositCents: null, depositStatus: 'WAIVED', paymentProvider: service.paymentProvider, holdExpiresAt: null, schedulingProvider: result.provider, providerBookingId: result.providerBookingId,
+        depositCents: null, depositStatus: 'WAIVED', paymentProvider: await newAppointmentProcessor(ctx.organizationId,ctx.artistId,service.paymentProvider), holdExpiresAt: null, schedulingProvider: result.provider, providerBookingId: result.providerBookingId,
         notes: 'Created by AI receptionist through connected scheduling provider.'
       }).returning();
     });
@@ -283,7 +285,7 @@ export async function createBookingHold(ctx: AgentContext, input: { serviceId: s
     if(!await nativeSlotAvailable(tx,ctx.organizationId,ctx.artistId,startsAt,endsAt))throw new Error('That time is no longer available.');
     return (await tx.insert(appointments).values({
     organizationId: ctx.organizationId, artistId: ctx.artistId, clientId: ctx.clientId, conversationId: ctx.conversationId, serviceId: service.id,
-    startsAt, endsAt, status: 'CONFIRMED', priceCents, depositCents: null, depositStatus: 'WAIVED', paymentProvider: service.paymentProvider, holdExpiresAt: null,
+    startsAt, endsAt, status: 'CONFIRMED', priceCents, depositCents: null, depositStatus: 'WAIVED', paymentProvider: await newAppointmentProcessor(ctx.organizationId,ctx.artistId,service.paymentProvider), holdExpiresAt: null,
     schedulingProvider: 'INTERNAL', notes: 'Created by AI receptionist booking tool.'
   }).returning())[0];
   });
@@ -373,6 +375,7 @@ export async function createDepositRequest(ctx: AgentContext, appointmentId: str
   if (!['SQUARE', 'STRIPE'].includes(provider)) throw new Error('This service has an unsupported deposit provider.');
 
   if (provider === 'STRIPE') {
+    if(processorChoiceEnabled()&&appointment.schedulingProvider!=='INTERNAL')throw Error('Use a Stripe invoice for this externally scheduled appointment. Maia deposit checkout requires Maia scheduling.');
     if(process.env.MAIA_STRIPE_CONNECT_ENABLED==='true'&&appointment.schedulingProvider==='INTERNAL'){const session=await studioCheckout(ctx.organizationId,appointment.id);return {provider:'STRIPE',url:session.checkoutUrl,expiresAt:session.expiresAt,message:'Tell the client the payment link expires at expiresAt, formatted in the studio timezone. Do not invent a different deadline.',amountCents:session.amountCents,appointmentId:appointment.id,paymentStatus:'PENDING' as const};}
 
     const [existingPayment] = await db.select().from(payments).where(and(
@@ -391,38 +394,9 @@ export async function createDepositRequest(ctx: AgentContext, appointmentId: str
     return { provider: 'STRIPE', url: session.url, amountCents: appointment.depositCents, appointmentId: appointment.id, paymentStatus: 'PENDING' as const };
   }
 
-  const [connection] = await db.select()
-    .from(schedulingConnections)
-    .where(and(
-      eq(schedulingConnections.organizationId, ctx.organizationId),
-      eq(schedulingConnections.artistId, ctx.artistId),
-      eq(schedulingConnections.provider, 'SQUARE'),
-      eq(schedulingConnections.status, 'CONNECTED'),
-    ))
-    .limit(1);
-
-  if (!connection?.locationId) {
-    throw new Error('Square payments are not fully configured. Reconnect Square and select a location.');
-  }
-
-  // Reuse an existing pending Square checkout when one has already been
-  // created for this appointment. This avoids generating duplicate links
-  // when the AI retries the tool.
-  assertSquarePaymentSandbox();
-  if(!connection.squarePaymentsAuthorized||connection.squareEnvironment!=='sandbox')throw Error('The studio owner must authorize Square sandbox payments.');
-  const client = new SquareApiClient(await squareAccessToken(connection));
-  requireSquarePaymentScopes(await client.retrieveTokenStatus(),connection.externalAccountId);
-  const [existingPayment] = await db.select()
-    .from(payments)
-    .where(and(
-      eq(payments.organizationId, ctx.organizationId),
-      eq(payments.appointmentId, appointment.id),
-      eq(payments.provider, 'square'),
-      eq(payments.status, 'PENDING'),
-    ))
-    .orderBy(desc(payments.createdAt))
-    .limit(1);
-
+  const [existingPayment] = await db.select().from(payments).where(and(eq(payments.organizationId,ctx.organizationId),eq(payments.appointmentId,appointment.id),eq(payments.provider,'square'),eq(payments.status,'PENDING'))).orderBy(desc(payments.createdAt)).limit(1);
+  const connection=await depositSquareContext(ctx.organizationId,ctx.artistId,existingPayment);
+  const client=connection.client;
   if (existingPayment) {
     if(existingPayment.squareMerchantId!==connection.externalAccountId||existingPayment.squareLocationId!==connection.locationId||existingPayment.squareEnvironment!=='sandbox'||!existingPayment.checkoutUrl)throw Error('The existing Square payment needs support review.');
     return {
@@ -446,6 +420,7 @@ export async function createDepositRequest(ctx: AgentContext, appointmentId: str
     organizationId: ctx.organizationId,
     appointmentId: appointment.id,
     provider: 'square',
+    squareConnectionId:connection.id,
     squareMerchantId:connection.externalAccountId,
     squareLocationId:connection.locationId,
     squareEnvironment:'sandbox',

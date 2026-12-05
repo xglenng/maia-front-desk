@@ -1,3 +1,4 @@
+import {newAppointmentProcessor} from '@/packages/payments/square-deposits.server';
 import { nativeDeposit } from '@/packages/studio/native-calendar-policy';
 import { lockArtistCalendar,nativeSlotAvailable } from '@/packages/booking/src/native-calendar.server';
 import { protectedRoute } from '@/packages/auth/server';
@@ -55,7 +56,7 @@ async function handlePOST(request: NextRequest) {
     priceCents,
     depositCents: depositCents||null,
     depositStatus: 'PENDING',
-    paymentProvider: service.paymentProvider,
+    paymentProvider: await newAppointmentProcessor(input.organizationId,input.artistId,service.paymentProvider),
     holdExpiresAt,
   }).returning();
 
