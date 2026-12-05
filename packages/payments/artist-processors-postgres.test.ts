@@ -53,6 +53,7 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
    if(p==='/oauth2/token/status')return Response.json({merchant_id:merchant,scopes:missingScope?squareInvoiceScopes.filter(s=>s!=='INVOICES_WRITE'):squareInvoiceScopes});
    if(p==='/v2/locations')return Response.json({locations:[{id:'loc',name:'Synthetic',status:'ACTIVE',timezone:'America/Denver'}]});
    if(p==='/v2/customers') {if(!customers.has(b.idempotency_key))customers.set(b.idempotency_key,'customer-'+customers.size);return Response.json({customer:{id:customers.get(b.idempotency_key)}});}
+   if(p.startsWith('/v2/customers/')&&init?.method==='PUT')return Response.json({customer:{id:p.split('/').at(-1),...b}});
    if(p==='/v2/orders'&&init?.method==='POST'){if(!operation.has(b.idempotency_key)){const id='order-'+orders.size;const total=b.order.line_items.reduce((n:number,l:any)=>n+Number(l.quantity)*l.base_price_money.amount,0);const o={...b.order,id,total_money:{amount:total,currency:'USD'},tenders:[]};orders.set(id,o);operation.set(b.idempotency_key,o);}return Response.json({order:operation.get(b.idempotency_key)});}
    if(p.startsWith('/v2/orders/')){const o=structuredClone(orders.get(decodeURIComponent(p.split('/').at(-1)!)));if(foreignTotal)o.total_money.amount++;return Response.json({order:o});}
    if(p==='/v2/invoices'&&init?.method==='POST'){assert.equal(b.invoice.delivery_method,'SHARE_MANUALLY');assert.equal(b.invoice.payment_requests[0].automatic_payment_source,'NONE');if(!operation.has(b.idempotency_key)){const order=orders.get(b.invoice.order_id),id='inv-'+remotes.size;const invoice={...b.invoice,id,version:1,status:'DRAFT',payment_requests:[{...b.invoice.payment_requests[0],computed_amount_money:order.total_money,total_completed_amount_money:{amount:0,currency:'USD'}}]};remotes.set(id,invoice);operation.set(b.idempotency_key,invoice);}return Response.json({invoice:operation.get(b.idempotency_key)});}
@@ -88,7 +89,7 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
   });
   let issued:any;
   await t.test('invoice creation snapshots routing and publish timeout retries the same remote objects',async()=>{
-   const body={action:'CREATE',requestId:randomUUID(),artistId:artist,clientName:'Synthetic Client',clientEmail:'',dueDays:1,note:'Synthetic only',lines:[{name:'Synthetic service',quantity:1,unitCents:100}]};
+   const body={action:'CREATE',requestId:randomUUID(),artistId:artist,clientName:'Synthetic Client',clientEmail:'synthetic@example.test',dueDays:1,note:'Synthetic only',lines:[{name:'Synthetic service',quantity:1,unitCents:100}]};
    const created=await invoicesPOST(req('/api/invoices',body),undefined);assert.equal(created.status,201);const draft=(await created.json()).invoice;assert.equal(draft.paymentProcessor,'SQUARE');
    const first=await call('ISSUE',draft.id);assert.equal(first.status,409);assert.equal((await first.json()).invoice.status,'ISSUING');
    const retry=await call('ISSUE',draft.id);assert.equal(retry.status,200);issued=(await retry.json()).invoice;assert.equal(issued.status,'OPEN');assert.equal(customers.size,1);assert.equal(orders.size,1);assert.equal(remotes.size,1);
@@ -99,7 +100,7 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
   await t.test('old invoices stay on their original account after processor and calendar changes',async()=>{
    await local.query("INSERT INTO studio_payment_accounts(organization_id,stripe_account_id,charges_enabled,payouts_enabled,details_submitted,livemode) VALUES($1,'acct_test',true,true,true,false)",[org]);
    assert.equal((await settingsPOST(req('/api/payments/artists',{artistId:artist,processor:'STRIPE'}),undefined)).status,200);
-   const created=await invoicesPOST(req('/api/invoices',{action:'CREATE',requestId:randomUUID(),artistId:artist,clientName:'Stripe client',clientEmail:'',dueDays:1,note:'',lines:[{name:'Service',quantity:1,unitCents:100}]}),undefined);assert.equal(created.status,201);assert.equal((await created.json()).invoice.paymentProcessor,'STRIPE');
+   const created=await invoicesPOST(req('/api/invoices',{action:'CREATE',requestId:randomUUID(),artistId:artist,clientName:'Stripe client',clientEmail:'synthetic@example.test',dueDays:1,note:'',lines:[{name:'Service',quantity:1,unitCents:100}]}),undefined);assert.equal(created.status,201);assert.equal((await created.json()).invoice.paymentProcessor,'STRIPE');
    assert.equal((await call('SYNC',issued.id)).status,200);
    assert.equal((await local.query('SELECT count(*)::int AS n FROM scheduling_connections WHERE id=$1 AND external_account_id=\'calendar-merchant\'',[legacyCalendar])).rows[0].n,1);
   });
@@ -117,14 +118,15 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
    assert.equal((await call('REFUND',issued.id)).status,200);assert.equal(refunds.size,1);
    const synced=await call('SYNC',issued.id);assert.equal((await synced.json()).invoice.status,'REFUNDED');
    assert.equal((await deliver()).status,200);assert.equal((await local.query('SELECT status,refunded_cents FROM studio_invoices WHERE id=$1',[issued.id])).rows[0].status,'REFUNDED');
+   const completedRefund=[...refunds.values()][0];completedRefund.status='PENDING';assert.equal((await call('SYNC',issued.id).then(r=>r.json())).invoice.status,'REFUNDED');completedRefund.status='COMPLETED';
   });
   await t.test('cancelled invoices cannot be charged or marked paid locally',async()=>{
    assert.equal((await settingsPOST(req('/api/payments/artists',{artistId:artist,processor:'SQUARE',connectionId:c.id,locationId:'loc'}),undefined)).status,200);
-   const created=await invoicesPOST(req('/api/invoices',{action:'CREATE',requestId:randomUUID(),artistId:artist,clientName:'Cancel client',clientEmail:'',dueDays:1,note:'',lines:[{name:'Service',quantity:1,unitCents:100}]}),undefined);const row=(await created.json()).invoice;
+   const created=await invoicesPOST(req('/api/invoices',{action:'CREATE',requestId:randomUUID(),artistId:artist,clientName:'Cancel client',clientEmail:'synthetic@example.test',dueDays:1,note:'',lines:[{name:'Service',quantity:1,unitCents:100}]}),undefined);const row=(await created.json()).invoice;
    assert.equal((await call('ISSUE',row.id)).status,200);assert.equal((await call('MARK_PAID',row.id)).status,409);assert.equal((await call('VOID',row.id)).status,200);assert.equal((await call('SYNC',row.id).then(r=>r.json())).invoice.status,'VOID');
   });
   await t.test('pending refunds reconcile failures without duplicate refund requests',async()=>{
-   const created=await invoicesPOST(req('/api/invoices',{action:'CREATE',requestId:randomUUID(),artistId:artist,clientName:'Pending refund client',clientEmail:'',dueDays:1,note:'',lines:[{name:'Service',quantity:1,unitCents:100}]}),undefined);
+   const created=await invoicesPOST(req('/api/invoices',{action:'CREATE',requestId:randomUUID(),artistId:artist,clientName:'Pending refund client',clientEmail:'synthetic@example.test',dueDays:1,note:'',lines:[{name:'Service',quantity:1,unitCents:100}]}),undefined);
    const row=(await created.json()).invoice;assert.equal((await call('ISSUE',row.id)).status,200);
    const current=(await local.query('SELECT * FROM studio_invoices WHERE id=$1',[row.id])).rows[0];
    const remote=remotes.get(current.square_invoice_id);remote.status='PAID';remote.payment_requests[0].total_completed_amount_money={amount:100,currency:'USD'};
@@ -138,6 +140,27 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
    refundPending=false;
    payment={id:'payment',order_id:issued.squareOrderId,location_id:'loc',status:'COMPLETED',amount_money:{amount:100,currency:'USD'},refunded_money:{amount:100,currency:'USD'}};
   });
+  await t.test('Square deposits refund through the payment-only connection and enforce owner access',async()=>{
+   const clientId=randomUUID(),appointmentId=randomUUID(),ledgerId=randomUUID();
+   await local.query("INSERT INTO clients(id,organization_id,first_name,last_name) VALUES($1,$2,'Synthetic','Deposit')",[clientId,org]);
+   await local.query("INSERT INTO appointments(id,organization_id,artist_id,client_id,starts_at,ends_at,status,deposit_cents,deposit_status,payment_provider,scheduling_provider) VALUES($1,$2,$3,$4,'2030-02-01','2030-02-02','CONFIRMED',100,'PAID','SQUARE','INTERNAL')",[appointmentId,org,artist,clientId]);
+   await local.query("INSERT INTO payments(id,organization_id,appointment_id,provider,purpose,status,amount_cents,currency,provider_checkout_session_id,provider_payment_intent_id,square_merchant_id,square_location_id,square_environment,square_connection_id) VALUES($1,$2,$3,'square','DEPOSIT','PAID',100,'usd','deposit-order','deposit-payment','merchant','loc','sandbox',$4)",[ledgerId,org,appointmentId,c.id]);
+   payment={id:'deposit-payment',order_id:'deposit-order',location_id:'loc',status:'COMPLETED',amount_money:{amount:100,currency:'USD'}};
+   await assert.rejects(refundSquareDeposit(org,appointmentId,ledgerId,staff),/Owner/);
+   await assert.rejects(refundSquareDeposit(foreign,appointmentId,ledgerId,otherOwner),/not found/);
+   refundPending=true;assert.equal((await refundSquareDeposit(org,appointmentId,ledgerId,owner)).status,'REFUND_PENDING');
+   const before=refundCalls;assert.equal((await refundSquareDeposit(org,appointmentId,ledgerId,owner)).status,'REFUND_PENDING');assert.equal(refundCalls,before);
+   const remoteRefund=[...refunds.values()].find(r=>r.payment_id==='deposit-payment');remoteRefund.status='COMPLETED';payment.refunded_money={amount:100,currency:'USD'};
+   assert.equal((await refundSquareDeposit(org,appointmentId,ledgerId,owner)).status,'REFUNDED');assert.equal(refundCalls,before);
+   assert.equal((await local.query('SELECT deposit_status FROM appointments WHERE id=$1',[appointmentId])).rows[0].deposit_status,'REFUNDED');
+   refundPending=false;payment={id:'payment',order_id:issued.squareOrderId,location_id:'loc',status:'COMPLETED',amount_money:{amount:100,currency:'USD'},refunded_money:{amount:100,currency:'USD'}};
+  });
+  await t.test('phone-only invoice updates the Square payer without sending a notification',async()=>{
+   const created=await invoicesPOST(req('/api/invoices',{action:'CREATE',requestId:randomUUID(),artistId:artist,clientName:'Phone-only synthetic',clientEmail:'',newClient:{phone:'+12025550123'},dueDays:1,note:'',lines:[{name:'Service',quantity:1,unitCents:100}]}),undefined);
+   assert.equal(created.status,201);const row=(await created.json()).invoice;assert.equal((await call('ISSUE',row.id)).status,200);
+   const missing=await invoicesPOST(req('/api/invoices',{action:'CREATE',requestId:randomUUID(),artistId:artist,clientName:'No contact',clientEmail:'',dueDays:1,note:'',lines:[{name:'Service',quantity:1,unitCents:100}]}),undefined);
+   assert.equal(missing.status,201);const result=await call('ISSUE',(await missing.json()).invoice.id);assert.equal(result.status,409);assert.match((await result.json()).error,/mobile number or email/);
+  });
   await t.test('expired or insufficient scopes cannot be used for new financial actions',async()=>{
    missingScope=true;assert.equal((await call('SYNC',issued.id)).status,409);missingScope=false;
    await local.query("UPDATE square_payment_connections SET expires_at=now()-interval '1 minute' WHERE id=$1",[c.id]);
@@ -150,4 +173,6 @@ test('Square invoice links and idempotency keys remain restricted',()=>{
  assert.equal(squareKey('refund',randomUUID()).length,45);
  for(const u of ['http://squareupsandbox.com/pay-invoice/test','https://squareupsandbox.com.evil.test/pay-invoice/test','https://user:pass@squareupsandbox.com/pay-invoice/test','https://squareup.com/pay-invoice/live','https://squareupsandbox.com/other'])assert.equal(safeSquareInvoiceUrl(u),null);
  assert.ok(safeSquareInvoiceUrl('https://squareupsandbox.com/pay-invoice/synthetic'));
+ assert.ok(safeSquareInvoiceUrl('https://app.squareupsandbox.com/pay-invoice/synthetic'));
+ assert.equal(safeSquareInvoiceUrl('https://app.squareupsandbox.com.evil.test/pay-invoice/synthetic'),null);
 });

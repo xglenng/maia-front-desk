@@ -1,7 +1,7 @@
 import 'server-only';
 import {and,eq,or,sql} from 'drizzle-orm';
 import {db} from '@/packages/db/src';
-import {artists,invoiceNotifications,studioInvoices,users} from '@/packages/db/src/schema';
+import {artists,clients,invoiceNotifications,studioInvoices,users} from '@/packages/db/src/schema';
 import {invoiceFields} from './fields';
 import {squarePaymentConnection,paymentClient} from '@/packages/payments/artist-settings.server';
 import {safeSquareInvoiceUrl,squareKey,type SquareInvoice,type SquareOrder} from '@/packages/payments/square-finance';
@@ -21,6 +21,10 @@ async function saved(id:string,org:string){return (await db.select(invoiceFields
 async function save(row:Row,values:Partial<typeof studioInvoices.$inferInsert>){await db.update(studioInvoices).set({...values,updatedAt:new Date()}).where(and(eq(studioInvoices.id,row.id),eq(studioInvoices.organizationId,row.organizationId)));return saved(row.id,row.organizationId);}
 export async function issueSquareInvoice(initial:Row,email?:string){
  let row=initial;const client=await boundClient(row);
+ const [recipient]=row.clientId?await db.select({phone:clients.phone}).from(clients).where(and(eq(clients.id,row.clientId),eq(clients.organizationId,row.organizationId))).limit(1):[];
+ const contactEmail=row.clientEmail||email||'';
+ if(!contactEmail&&!recipient?.phone)throw Error('Add a client mobile number or email before issuing a Square invoice.');
+ if(!row.clientEmail&&contactEmail)row=await save(row,{clientEmail:contactEmail});
  if(row.status==='ISSUING'&&!row.squareInvoiceId&&Date.now()-(row.issuingAt||row.updatedAt).getTime()>23*3600000)throw Error('This invoice needs support review before retrying.');
  if(!['DRAFT','ISSUING','OPEN'].includes(row.status))return row;
  if(row.status==='DRAFT')row=await save(row,{status:'ISSUING',issuingAt:new Date(),clientEmail:row.clientEmail||email||''});
@@ -29,6 +33,8 @@ export async function issueSquareInvoice(initial:Row,email?:string){
   const r=await client.call<{customer:{id:string}}>('/v2/customers',{idempotency_key:squareKey('invoice-customer',row.id),given_name:row.clientName,...(row.clientEmail?{email_address:row.clientEmail}:{})});
   if(!r.customer?.id)throw Error('Square customer is unavailable.');row=await save(row,{squareCustomerId:r.customer.id});
  }
+ // SHARE_MANUALLY prevents Square from sending notifications, but publishing still requires a payer contact.
+ await client.call(`/v2/customers/${encodeURIComponent(row.squareCustomerId!)}`,{...(row.clientEmail?{email_address:row.clientEmail}:{}),...(recipient?.phone?{phone_number:recipient.phone}:{})},'PUT');
  if(!row.squareOrderId){
   const r=await client.call<{order:SquareOrder}>('/v2/orders',{idempotency_key:squareKey('invoice-order',row.id),order:{location_id:row.squareLocationId,reference_id:row.id,customer_id:row.squareCustomerId,metadata:{organizationId:row.organizationId,artistId:row.artistId,maiaInvoiceId:row.id},line_items:(row.lines as Array<{name:string;quantity:number;unitCents:number}>).map(l=>({name:l.name,quantity:String(l.quantity),base_price_money:{amount:l.unitCents,currency:'USD'}}))}});
   if(!r.order?.id||r.order.total_money?.amount!==row.totalCents||r.order.total_money.currency!=='USD')throw Error('Square invoice order total mismatch.');row=await save(row,{squareOrderId:r.order.id});
@@ -40,8 +46,14 @@ export async function issueSquareInvoice(initial:Row,email?:string){
  }
  let invoice=await client.getInvoice(row.squareInvoiceId!);const order=await client.getOrder(row.squareOrderId!);validateSquareInvoice(row,invoice,order);
  if(invoice.status==='DRAFT'){
-  const r=await client.call<{invoice:SquareInvoice}>(`/v2/invoices/${encodeURIComponent(invoice.id)}/publish`,{version:invoice.version,idempotency_key:squareKey('invoice-publish',row.id)});invoice=r.invoice;validateSquareInvoice(row,invoice,order);
+  // Square snapshots recipient contact when an invoice is created; refresh that snapshot after customer edits.
+  const cleared=await client.call<{invoice:SquareInvoice}>(`/v2/invoices/${encodeURIComponent(invoice.id)}`,{invoice:{version:invoice.version},fields_to_clear:['primary_recipient']},'PUT');
+  invoice=cleared.invoice;
+  const updated=await client.call<{invoice:SquareInvoice}>(`/v2/invoices/${encodeURIComponent(invoice.id)}`,{invoice:{version:invoice.version,primary_recipient:{customer_id:row.squareCustomerId}}},'PUT');
+  invoice=updated.invoice;validateSquareInvoice(row,invoice,order);
+  const r=await client.call<{invoice:SquareInvoice}>(`/v2/invoices/${encodeURIComponent(invoice.id)}/publish`,{version:invoice.version,idempotency_key:squareKey('invoice-publish',row.id+':'+invoice.version)});invoice=r.invoice;validateSquareInvoice(row,invoice,order);
  }
+ if(!invoice.public_url){invoice=await client.getInvoice(row.squareInvoiceId!);validateSquareInvoice(row,invoice,order);}
  const url=safeSquareInvoiceUrl(invoice.public_url);if(!url)throw Error('Square invoice link is not ready. Retry this invoice.');
  await save(row,{hostedUrl:url});return (await syncSquareInvoice(await saved(row.id,row.organizationId))).invoice;
 }
@@ -65,6 +77,7 @@ export async function syncSquareInvoice(initial:Row){
   if(!current||current.squareInvoiceId!==invoice.id||current.squareConnectionId!==initial.squareConnectionId)throw Error('Invoice changed during verification.');
   let status=current.status,refunded=current.refundedCents;
   if(payment){
+   if(payment.refunded_money&&payment.refunded_money.currency!=='USD')throw Error('Square refund currency mismatch.');
    refunded=Number(payment.refunded_money?.amount||0);if(!Number.isSafeInteger(refunded)||refunded<current.refundedCents||refunded>current.totalCents)throw Error('Square refund total needs review.');
    if(refundStatus==='PENDING'){status='REFUND_PENDING';refunded=current.refundedCents;}
    else if(refundStatus==='FAILED'||refundStatus==='REJECTED')status='REFUND_REVIEW';
@@ -72,6 +85,7 @@ export async function syncSquareInvoice(initial:Row){
   }else if(!['PAID','REFUND_PENDING','REFUND_REVIEW','REFUNDED'].includes(current.status)){
    if(invoice.status==='CANCELED')status='VOID';else if(['UNPAID','PARTIALLY_PAID','PAYMENT_PENDING'].includes(invoice.status))status='OPEN';else if(invoice.status==='DRAFT')status='ISSUING';else throw Error('Square invoice status needs review.');
   }
+  if(current.status==='REFUNDED'){status='REFUNDED';refunded=current.refundedCents;}
   const [updated]=await tx.update(studioInvoices).set({status,hostedUrl:status==='VOID'?null:url||current.hostedUrl,squarePaymentId:payment?.id||current.squarePaymentId,refundedCents:refunded,updatedAt:new Date()}).where(and(eq(studioInvoices.id,current.id),eq(studioInvoices.organizationId,current.organizationId))).returning(invoiceFields);
   if(status==='PAID'){
    const [a]=await tx.select({userId:artists.userId}).from(artists).where(and(eq(artists.id,current.artistId),eq(artists.organizationId,current.organizationId)));

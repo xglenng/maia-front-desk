@@ -918,7 +918,7 @@ export default function Invoices() {
               })?.toLocaleDateString()}
             </div>
           )}
-          <div className="invoice-detail-summary"><strong>{selected.clientName}</strong><p>{selected.clientEmail}</p><dl><div><dt>Status</dt><dd>{invoiceStatusLabel(selected.status,selected.smsStatus)}</dd></div><div><dt>Amount {selected.status==='PAID'?'paid':'due'}</dt><dd>{money(selected.totalCents)}</dd></div><div><dt>Invoice date</dt><dd>{new Date(selected.createdAt).toLocaleDateString()}</dd></div></dl></div>
+          <div className="invoice-detail-summary"><strong>{selected.clientName}</strong><p>{selected.clientEmail}</p><dl><div><dt>Status</dt><dd>{invoiceStatusLabel(selected.status,selected.smsStatus)}</dd></div><div><dt>Amount {selected.status==='REFUNDED'?'refunded':['PAID','REFUND_PENDING','REFUND_REVIEW'].includes(selected.status)?'paid':'due'}</dt><dd>{money(selected.totalCents)}</dd></div><div><dt>Invoice date</dt><dd>{new Date(selected.createdAt).toLocaleDateString()}</dd></div></dl></div>
           <details className="invoice-expanded-details" open={selected.status==='DRAFT'||selected.status==='ISSUING'}><summary>Invoice items & payment details</summary>
           {selected.lines.map((line, index) => (
             <p key={index}>

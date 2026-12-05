@@ -95,9 +95,10 @@ export class SquareApiClient {
   }
 
   // Shared authenticated request path retains timeout and redirect protections.
-  async financialRequest(path:string,body?:unknown):Promise<unknown>{
+  async financialRequest(path:string,body?:unknown,method?:'PUT'):Promise<unknown>{
     if(!/^\/v2\/(invoices|orders|customers|refunds)(?:\/|$)/.test(path))throw Error('Unsupported financial endpoint.');
-    return this.request(path,body===undefined?{}:{method:'POST',body:JSON.stringify(body)});
+    if(method && !/^\/v2\/(customers|invoices)\/[^/]+$/.test(path))throw Error('Unsupported financial update.');
+    return this.request(path,body===undefined?{}:{method:method||'POST',body:JSON.stringify(body)});
   }
 
   async retrieveTokenStatus() {

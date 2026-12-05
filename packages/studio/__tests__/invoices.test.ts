@@ -33,7 +33,10 @@ test('invoice status labels prioritize payment and preserve delivery outcomes',(
  assert.equal(invoiceStatusLabel('OPEN','NOT_SENT'),'Link ready');
  assert.equal(invoiceStatusLabel('OPEN','SENT'),'Sent');
  assert.equal(invoiceStatusLabel('PAID','SENT'),'Paid');
- assert.equal(invoiceStatusLabel('VOID','SENT'),'Void');
+ assert.equal(invoiceStatusLabel('REFUND_PENDING','SENT'),'Refund pending');
+ assert.equal(invoiceStatusLabel('REFUNDED','SENT'),'Refunded');
+ assert.equal(invoiceStatusLabel('REFUND_REVIEW','SENT'),'Refund needs review');
+ assert.equal(invoiceStatusLabel('VOID','SENT'),'Cancelled');
  assert.equal(invoiceDeliveryLabel('SENT','delivered'),'Delivered');
  assert.match(invoiceDeliveryLabel('SENT','queued'),/Submitted to provider/);
  assert.match(invoiceDeliveryLabel('SENT','undelivered'),/failed/);

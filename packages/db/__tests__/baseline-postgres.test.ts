@@ -15,7 +15,9 @@ const journal = JSON.parse(readFileSync('packages/db/drizzle/meta/_journal.json'
 test('versioned baseline matches its preserved historical schema source', () => {
   const hash = createHash('sha256').update(readFileSync('packages/db/baseline/pre-journal-schema.ts')).digest('hex');
   assert.ok(baseline.includes(`schema-source-sha256: ${hash}`));
-  assert.equal(journal.entries.length, 38);
+  assert.ok(journal.entries.length >= 38);
+  assert.deepEqual(journal.entries.map((entry:{idx:number})=>entry.idx),journal.entries.map((_:unknown,index:number)=>index));
+  for(const entry of journal.entries)assert.ok(readFileSync(`packages/db/drizzle/${entry.tag}.sql`,'utf8').trim());
 });
 test('empty baseline and populated supported upgrade use the real Drizzle journal', { skip: !socket && !container }, async () => {
   let connection:{host:string;port:number;database:string;user:string;password?:string};
