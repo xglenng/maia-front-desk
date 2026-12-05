@@ -209,3 +209,12 @@ test('multiple deposit services show each payment blocker only once', () => {
   assert.equal(readiness.payments.blockers.length, 1);
   assert.equal(readiness.steps.find(step => step.id === 'payments')?.blockers.length, 1);
 });
+
+
+test('selected payment-only Square account supports deposits without Square scheduling',()=>{
+ const facts=structuredClone(tenantA);facts.schedulingConnections=[];facts.artistPaymentAccounts=[{artistId:artistA,processor:'SQUARE',ready:true}];
+ assert.equal(buildOnboardingReadiness(facts).payments.status,'READY');
+ facts.artistPaymentAccounts[0].ready=false;assert.equal(buildOnboardingReadiness(facts).payments.status,'NOT_CONFIGURED');
+ facts.artistPaymentAccounts=[{artistId:artistB,processor:'SQUARE',ready:true}];assert.equal(buildOnboardingReadiness(facts).payments.status,'NOT_CONFIGURED');
+ facts.artistPaymentAccounts=[{artistId:artistA,processor:'STRIPE',ready:true}];assert.equal(buildOnboardingReadiness(facts).payments.status,'READY');
+});

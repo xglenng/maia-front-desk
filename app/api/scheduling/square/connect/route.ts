@@ -1,4 +1,4 @@
-import {assertSquarePaymentSandbox,squarePaymentScopes} from '@/packages/payments/square-policy';
+import {assertSquarePaymentsEnabled,squarePaymentScopes} from '@/packages/payments/square-policy';
 import { protectedSettingsRoute as protectedRoute, identity } from '@/packages/auth/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
@@ -33,7 +33,7 @@ async function handleGET(request: NextRequest) {
   const paymentUpgrade=request.nextUrl.searchParams.get('payments')==='1';
   if(paymentUpgrade){
     if(user.role!=='OWNER')return NextResponse.json({error:'Only the studio owner may authorize Square payments.'},{status:403});
-    try{assertSquarePaymentSandbox();}catch{return NextResponse.json({error:'Square payment authorization is sandbox-only.'},{status:503});}
+    try{assertSquarePaymentsEnabled();}catch{return NextResponse.json({error:'Square payment authorization is sandbox-only.'},{status:503});}
   }
   const state = token();
   await pool.query(

@@ -4,11 +4,11 @@ import {db,pool} from '@/packages/db/src';
 import {appointments,payments,schedulingConnections,users} from '@/packages/db/src/schema';
 import {squareAccessToken} from '@/packages/scheduling/square/credentials';
 import {SquareFinanceClient,squareKey} from './square-finance';
-import {assertSquarePaymentSandbox,requireSquarePaymentScopes} from './square-policy';
+import {assertSquarePaymentsEnabled,requireSquarePaymentScopes} from './square-policy';
 import {artistProcessor,paymentClient,squarePaymentConnection} from './artist-settings.server';
 export class SquareDepositBindingError extends Error {}
 export async function depositSquareContext(org:string,artist:string,binding?:typeof payments.$inferSelect){
- assertSquarePaymentSandbox();
+ const environment=assertSquarePaymentsEnabled();
  let connectionId=binding?.squareConnectionId||null;
  if(!binding){const setting=await artistProcessor(org,artist);if(setting?.processor==='SQUARE')connectionId=setting.squareConnectionId;}
  if(connectionId){
@@ -18,7 +18,7 @@ export async function depositSquareContext(org:string,artist:string,binding?:typ
   return {client:await paymentClient(c),id:c.id,externalAccountId:c.merchantId,locationId:location};
  }
  const [c]=await db.select().from(schedulingConnections).where(and(eq(schedulingConnections.organizationId,org),eq(schedulingConnections.artistId,artist),eq(schedulingConnections.provider,'SQUARE'),eq(schedulingConnections.status,'CONNECTED'))).limit(1);
- if(!c?.locationId||!c.squarePaymentsAuthorized||c.squareEnvironment!=='sandbox'||(binding&&(binding.squareMerchantId!==c.externalAccountId||binding.squareLocationId!==c.locationId||binding.squareEnvironment!=='sandbox')))throw new SquareDepositBindingError('The studio owner must authorize Square sandbox payments.');
+ if(!c?.locationId||!c.squarePaymentsAuthorized||c.squareEnvironment!==environment||(binding&&(binding.squareMerchantId!==c.externalAccountId||binding.squareLocationId!==c.locationId||binding.squareEnvironment!==environment)))throw new SquareDepositBindingError('The studio owner must authorize Square payments.');
  const client=new SquareFinanceClient(await squareAccessToken(c));requireSquarePaymentScopes(await client.retrieveTokenStatus(),c.externalAccountId);
  return {client,id:null,externalAccountId:c.externalAccountId,locationId:c.locationId};
 }

@@ -22,12 +22,15 @@ import {db} from '@/packages/db/src';
 import {studioInvoices} from '@/packages/db/src/schema';
 import {eq} from 'drizzle-orm';
 const container=process.env.MAIA_SQUARE_AUDIT_TEST_CONTAINER;
+const testEnvironment=process.env.MAIA_PROCESSOR_TEST_ENVIRONMENT==='production'?'production':'sandbox';
+const testHost=testEnvironment==='production'?'connect.squareup.com':'connect.squareupsandbox.com';
+const invoiceHost=testEnvironment==='production'?'app.squareup.com':'app.squareupsandbox.com';
 test('artist processors, invoice lifecycle, historical routing and refunds remain tenant-bound',{skip:!container},async t=>{
  assert.match(container!,/^[a-f0-9]{64}$/);assert.equal(execFileSync('docker',['inspect','--format','{{index .Config.Labels "maia-purpose"}}',container!],{encoding:'utf8'}).trim(),'square-audit-integration');
  const port=execFileSync('docker',['port',container!,'5432/tcp'],{encoding:'utf8'}).trim();assert.match(port,/^127\.0\.0\.1:\d+$/);
  const config={host:'127.0.0.1',port:Number(port.split(':')[1]),user:'postgres',password:'synthetic-local-only'};
  const database='artist_payments_'+randomUUID().replaceAll('-','');const admin=new Pool({...config,database:'postgres'});await admin.query(`CREATE DATABASE ${database}`);const local=new Pool({...config,database});
- const values={MAIA_ARTIST_PAYMENT_PROCESSORS_ENABLED:'true',MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:'true',SQUARE_ENVIRONMENT:'sandbox',SQUARE_APPLICATION_ID:'sandbox-synthetic',SQUARE_APPLICATION_SECRET:'synthetic',COMPLIANCE_ENCRYPTION_KEY:randomBytes(32).toString('base64'),NEXT_PUBLIC_APP_URL:'https://sandbox.example',SQUARE_WEBHOOK_NOTIFICATION_URL:'https://sandbox.example/api/payments/square/webhook',SQUARE_WEBHOOK_SIGNATURE_KEY:'synthetic',MAIA_COUNTER_CARD_ENABLED:'true',STRIPE_SECRET_KEY:'sk_test_synthetic',STRIPE_COUNTER_WEBHOOK_SECRET:'whsec_synthetic'};
+ const values={MAIA_ARTIST_PAYMENT_PROCESSORS_ENABLED:'true',MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:'true',MAIA_SQUARE_PAYMENTS_ENABLED:'true',SQUARE_REDIRECT_URI:'https://sandbox.example/api/integrations/square/callback',SQUARE_ENVIRONMENT:testEnvironment,SQUARE_APPLICATION_ID:testEnvironment==='production'?'sq0idp-synthetic':'sandbox-synthetic',SQUARE_APPLICATION_SECRET:'synthetic',COMPLIANCE_ENCRYPTION_KEY:randomBytes(32).toString('base64'),NEXT_PUBLIC_APP_URL:'https://sandbox.example',SQUARE_WEBHOOK_NOTIFICATION_URL:'https://sandbox.example/api/payments/square/webhook',SQUARE_WEBHOOK_SIGNATURE_KEY:'synthetic',MAIA_COUNTER_CARD_ENABLED:'true',STRIPE_SECRET_KEY:'sk_test_synthetic',STRIPE_COUNTER_WEBHOOK_SECRET:'whsec_synthetic'};
  const previous=Object.keys(values).map(k=>process.env[k]);Object.assign(process.env,values);
  try{
   // Apply the actual incremental migration to the prior schema, preserving legacy Stripe rows.
@@ -48,7 +51,7 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
   const orders=new Map<string,any>(),remotes=new Map<string,any>(),customers=new Map<string,string>(),refunds=new Map<string,any>(),operation=new Map<string,any>();
   let payment:any=null,oauthCalls=0,refundCalls=0;
   t.mock.method(globalThis,'fetch',async(input:any,init:any)=>{
-   const u=new URL(String(input));assert.equal(u.origin,'https://connect.squareupsandbox.com');const p=u.pathname;const b=init?.body?JSON.parse(String(init.body)):{};
+   const u=new URL(String(input));assert.equal(u.origin,'https://'+testHost);const p=u.pathname;const b=init?.body?JSON.parse(String(init.body)):{};
    if(p==='/oauth2/token') {oauthCalls++;return Response.json({token_type:'bearer',access_token:'new-token',refresh_token:'new-refresh',expires_at:new Date(Date.now()+3600000).toISOString(),merchant_id:merchant});}
    if(p==='/oauth2/token/status')return Response.json({merchant_id:merchant,scopes:missingScope?squareInvoiceScopes.filter(s=>s!=='INVOICES_WRITE'):squareInvoiceScopes});
    if(p==='/v2/locations')return Response.json({locations:[{id:'loc',name:'Synthetic',status:'ACTIVE',timezone:'America/Denver'}]});
@@ -57,7 +60,7 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
    if(p==='/v2/orders'&&init?.method==='POST'){if(!operation.has(b.idempotency_key)){const id='order-'+orders.size;const total=b.order.line_items.reduce((n:number,l:any)=>n+Number(l.quantity)*l.base_price_money.amount,0);const o={...b.order,id,total_money:{amount:total,currency:'USD'},tenders:[]};orders.set(id,o);operation.set(b.idempotency_key,o);}return Response.json({order:operation.get(b.idempotency_key)});}
    if(p.startsWith('/v2/orders/')){const o=structuredClone(orders.get(decodeURIComponent(p.split('/').at(-1)!)));if(foreignTotal)o.total_money.amount++;return Response.json({order:o});}
    if(p==='/v2/invoices'&&init?.method==='POST'){assert.equal(b.invoice.delivery_method,'SHARE_MANUALLY');assert.equal(b.invoice.payment_requests[0].automatic_payment_source,'NONE');if(!operation.has(b.idempotency_key)){const order=orders.get(b.invoice.order_id),id='inv-'+remotes.size;const invoice={...b.invoice,id,version:1,status:'DRAFT',payment_requests:[{...b.invoice.payment_requests[0],computed_amount_money:order.total_money,total_completed_amount_money:{amount:0,currency:'USD'}}]};remotes.set(id,invoice);operation.set(b.idempotency_key,invoice);}return Response.json({invoice:operation.get(b.idempotency_key)});}
-   if(p.endsWith('/publish')){const i=remotes.get(p.split('/')[3]);i.status='UNPAID';i.public_url='https://squareupsandbox.com/pay-invoice/'+i.id;i.version++;if(failPublish){failPublish=false;throw Error('Synthetic publish timeout after provider accepted');}return Response.json({invoice:i});}
+   if(p.endsWith('/publish')){const i=remotes.get(p.split('/')[3]);i.status='UNPAID';i.public_url='https://'+invoiceHost+'/pay-invoice/'+i.id;i.version++;if(failPublish){failPublish=false;throw Error('Synthetic publish timeout after provider accepted');}return Response.json({invoice:i});}
    if(p.endsWith('/cancel')){const i=remotes.get(p.split('/')[3]);i.status='CANCELED';i.version++;return Response.json({invoice:i});}
    if(p.startsWith('/v2/invoices/'))return Response.json({invoice:remotes.get(p.split('/')[3])});
    if(p.startsWith('/v2/payments/'))return Response.json({payment});
@@ -69,10 +72,11 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
    if(p.startsWith('/v2/refunds/'))return Response.json({refund:[...refunds.values()].find(r=>r.id===p.split('/').at(-1))});
    throw Error('Unexpected mocked provider request '+p);
   });
-  const legacyCalendar=randomUUID();await local.query("INSERT INTO scheduling_connections(id,organization_id,artist_id,provider,external_account_id,access_token_encrypted,status,square_environment) VALUES($1,$2,$3,'SQUARE','calendar-merchant','untouched','CONNECTED','sandbox')",[legacyCalendar,org,artist]);
+  const legacyCalendar=randomUUID();await local.query("INSERT INTO scheduling_connections(id,organization_id,artist_id,provider,external_account_id,access_token_encrypted,status,square_environment) VALUES($1,$2,$3,'SQUARE','calendar-merchant','untouched','CONNECTED',$4)",[legacyCalendar,org,artist,testEnvironment]);
   await t.test('owner-only payment OAuth purpose cannot replay or alter calendar credentials',async()=>{
    assert.equal((await connectGET(req('/api/payments/artists/square/connect?artistId='+artist,undefined,'staff'),undefined)).status,403);
    assert.equal((await connectGET(req('/api/payments/artists/square/connect?artistId='+foreignArtist),undefined)).status,404);
+   const alias=new NextRequest('https://alias.example/api/payments/artists/square/connect?artistId='+artist,{headers:{cookie:'inkflow_session='+tokens.get('owner')}});const redirected=await connectGET(alias,undefined);assert.equal(new URL(redirected.headers.get('location')!).origin,'https://sandbox.example');assert.equal(new URL(redirected.headers.get('location')!).pathname,'/settings/payments');
    const result=await connectGET(req('/api/payments/artists/square/connect?artistId='+artist),undefined);assert.equal(result.status,307);const url=new URL(result.headers.get('location')!);assert.ok(url.searchParams.get('scope')?.includes('INVOICES_WRITE'));assert.ok(!url.searchParams.get('scope')?.includes('APPOINTMENTS_WRITE'));
    const raw=url.searchParams.get('state')!;const callback='/api/integrations/square/callback?code=synthetic&state='+raw;
    assert.match((await callbackGET(req(callback),undefined)).headers.get('location')!,/squarePayments=connected/);
@@ -148,7 +152,7 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
    const clientId=randomUUID(),appointmentId=randomUUID(),ledgerId=randomUUID();
    await local.query("INSERT INTO clients(id,organization_id,first_name,last_name) VALUES($1,$2,'Synthetic','Deposit')",[clientId,org]);
    await local.query("INSERT INTO appointments(id,organization_id,artist_id,client_id,starts_at,ends_at,status,deposit_cents,deposit_status,payment_provider,scheduling_provider) VALUES($1,$2,$3,$4,'2030-02-01','2030-02-02','CONFIRMED',100,'PAID','SQUARE','INTERNAL')",[appointmentId,org,artist,clientId]);
-   await local.query("INSERT INTO payments(id,organization_id,appointment_id,provider,purpose,status,amount_cents,currency,provider_checkout_session_id,provider_payment_intent_id,square_merchant_id,square_location_id,square_environment,square_connection_id) VALUES($1,$2,$3,'square','DEPOSIT','PAID',100,'usd','deposit-order','deposit-payment','merchant','loc','sandbox',$4)",[ledgerId,org,appointmentId,c.id]);
+   await local.query("INSERT INTO payments(id,organization_id,appointment_id,provider,purpose,status,amount_cents,currency,provider_checkout_session_id,provider_payment_intent_id,square_merchant_id,square_location_id,square_environment,square_connection_id) VALUES($1,$2,$3,'square','DEPOSIT','PAID',100,'usd','deposit-order','deposit-payment','merchant','loc',$5,$4)",[ledgerId,org,appointmentId,c.id,testEnvironment]);
    payment={id:'deposit-payment',order_id:'deposit-order',location_id:'loc',status:'COMPLETED',amount_money:{amount:100,currency:'USD'}};
    await assert.rejects(refundSquareDeposit(org,appointmentId,ledgerId,staff),/Owner/);
    await assert.rejects(refundSquareDeposit(foreign,appointmentId,ledgerId,otherOwner),/not found/);
@@ -175,8 +179,8 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
 });
 test('Square invoice links and idempotency keys remain restricted',()=>{
  assert.equal(squareKey('refund',randomUUID()).length,45);
- for(const u of ['http://squareupsandbox.com/pay-invoice/test','https://squareupsandbox.com.evil.test/pay-invoice/test','https://user:pass@squareupsandbox.com/pay-invoice/test','https://squareup.com/pay-invoice/live','https://squareupsandbox.com/other'])assert.equal(safeSquareInvoiceUrl(u),null);
- assert.ok(safeSquareInvoiceUrl('https://squareupsandbox.com/pay-invoice/synthetic'));
- assert.ok(safeSquareInvoiceUrl('https://app.squareupsandbox.com/pay-invoice/synthetic'));
+ for(const u of ['http://squareupsandbox.com/pay-invoice/test','https://squareupsandbox.com.evil.test/pay-invoice/test','https://user:pass@squareupsandbox.com/pay-invoice/test','https://squareup.com/pay-invoice/live','https://squareupsandbox.com/other'])assert.equal(safeSquareInvoiceUrl(u,'sandbox'),null);
+ assert.ok(safeSquareInvoiceUrl('https://squareupsandbox.com/pay-invoice/synthetic','sandbox'));
+ assert.ok(safeSquareInvoiceUrl('https://app.squareupsandbox.com/pay-invoice/synthetic','sandbox'));
  assert.equal(safeSquareInvoiceUrl('https://app.squareupsandbox.com.evil.test/pay-invoice/synthetic'),null);
 });

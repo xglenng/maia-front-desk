@@ -15,6 +15,7 @@ export type OnboardingStep = {
 export type OnboardingFacts = {
   agentRuntimeReady: boolean;
   stripeConfigured?: boolean;
+  artistPaymentAccounts?:Array<{artistId:string;processor:'STRIPE'|'SQUARE';ready:boolean}>;
   organization: { name: string; publicName: string | null; publicPhone: string | null; publicEmail: string | null; website: string | null } | null;
   artists: Array<{ id: string; displayName: string; bookingEnabled: boolean; receptionistEnabled: boolean; venmoEnabled: boolean; venmoConfigured: boolean }>;
   services: Array<{ id: string; artistId: string; name: string; active: boolean; durationMinutes: number; pricingType: string; basePriceCents: number | null; hourlyRateCents: number | null; paymentProvider: string; depositType: string; depositAmountCents: number | null; depositPercent: number | null }>;
@@ -103,10 +104,12 @@ export function buildOnboardingReadiness(facts: OnboardingFacts) {
   const bookingStatus: FeatureStatus = !bookingRequired ? 'OPTIONAL' : bookingErrors.length ? 'ERROR' : bookingBlockers.length ? (bookingTargets.some(artistId => facts.availabilityRules.some(rule => rule.artistId === artistId && rule.active) || facts.schedulingConnections.some(connection => connection.artistId === artistId)) ? 'CONFIGURED' : 'NOT_CONFIGURED') : 'READY';
   const bookingReady = !bookingRequired || bookingStatus === 'READY';
 
-  const depositServices = activeArtistServices.filter(hasDeposit);
+  const depositServices = activeArtistServices.filter(hasDeposit).map(service=>{const account=facts.artistPaymentAccounts?.find(a=>a.artistId===service.artistId);return account&&service.paymentProvider!=='VENMO_MANUAL'?{...service,paymentProvider:account.processor}:service;});
   const paymentBlockers: string[] = [];
   const unsupportedPaymentProviders = unique(depositServices.filter(service => !['SQUARE', 'STRIPE', 'VENMO_MANUAL'].includes(service.paymentProvider)).map(service => service.paymentProvider));
   for (const service of depositServices) {
+    const account=facts.artistPaymentAccounts?.find(a=>a.artistId===service.artistId);
+    if(account&&service.paymentProvider!=='VENMO_MANUAL'){if(!account.ready)paymentBlockers.push(`Finish ${account.processor==='SQUARE'?'Square':'Stripe'} payment setup for this artist.`);continue;}
     if (service.paymentProvider === 'SQUARE' && !facts.schedulingConnections.some(connection => connection.artistId === service.artistId && connection.provider === 'SQUARE' && connection.status === 'CONNECTED' && Boolean(connection.locationId))) paymentBlockers.push('Connect Square and choose a location for Square deposit services.');
     if (service.paymentProvider === 'STRIPE' && !facts.stripeConfigured) paymentBlockers.push('Set up Maia Payments before collecting deposits through Maia.');
     if (service.paymentProvider === 'VENMO_MANUAL') {

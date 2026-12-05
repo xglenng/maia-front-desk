@@ -1,6 +1,6 @@
 import {handleSquareFinancialEvent} from '@/packages/payments/square-events.server';
 import {depositSquareContext,SquareDepositBindingError} from '@/packages/payments/square-deposits.server';
-import {assertSquarePaymentSandbox,requireSquarePaymentScopes,squarePaymentMatches,type SquareVerifiedPayment} from '@/packages/payments/square-policy';
+import {assertSquarePaymentsEnabled,requireSquarePaymentScopes,squarePaymentMatches,type SquareVerifiedPayment} from '@/packages/payments/square-policy';
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { and, desc, eq, gte, lt, ne, sql } from 'drizzle-orm';
@@ -158,7 +158,7 @@ async function handleWebhook(request: NextRequest) {
     return NextResponse.json({ received: true });
   }
 
-  try{assertSquarePaymentSandbox();}catch{return NextResponse.json({error:'Square payment reconciliation is sandbox-only.'},{status:503});}
+  try{assertSquarePaymentsEnabled();}catch{return NextResponse.json({error:'Square payment reconciliation is unavailable.'},{status:503});}
   const lockKey='square-payment:'+localPayment.id;
   const lock=await pool.connect();let locked=false;
   try{
@@ -167,7 +167,7 @@ async function handleWebhook(request: NextRequest) {
     if(!locked)return NextResponse.json({error:'Square payment reconciliation is busy.'},{status:503});
     [localPayment]=await db.select().from(payments).where(and(eq(payments.id,localPayment.id),eq(payments.organizationId,localPayment.organizationId))).limit(1);
     if(!localPayment)return NextResponse.json({error:'Payment not found.'},{status:409});
-    if(!localPayment.squareMerchantId||!localPayment.squareLocationId||localPayment.squareEnvironment!=='sandbox'||event.merchant_id!==localPayment.squareMerchantId)return NextResponse.json({error:'Square merchant or environment mismatch.'},{status:409});
+    if(!localPayment.squareMerchantId||!localPayment.squareLocationId||localPayment.squareEnvironment!==assertSquarePaymentsEnabled()||event.merchant_id!==localPayment.squareMerchantId)return NextResponse.json({error:'Square merchant or environment mismatch.'},{status:409});
     const [appointment]=await db.select().from(appointments).where(and(eq(appointments.id,localPayment.appointmentId),eq(appointments.organizationId,localPayment.organizationId))).limit(1);
     if(!appointment||appointment.paymentProvider!=='SQUARE'||localPayment.purpose!=='DEPOSIT'||appointment.depositCents!==localPayment.amountCents)return NextResponse.json({error:'Square deposit reference mismatch.'},{status:409});
     let remote:SquareVerifiedPayment;

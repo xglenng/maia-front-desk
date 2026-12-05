@@ -25,6 +25,7 @@ import {
   waiverProviderConnections,
   waiverTemplates,
 } from '@db/schema';
+import {artistProcessor,artistInvoiceBinding,processorChoiceEnabled} from '@/packages/payments/artist-settings.server';
 import { buildOnboardingReadiness } from '@/packages/onboarding/readiness';
 import { registrationReadiness } from '@/packages/compliance/a2p';
 import { assertCampaignPublicUrls, campaignPreview } from '@/packages/compliance/campaign';
@@ -81,7 +82,13 @@ async function handleGET(request: NextRequest) {
       return false;
     }
   }));
+  const artistPaymentAccounts=processorChoiceEnabled()?await Promise.all(artistRows.map(async artist=>{
+    const setting=await artistProcessor(organizationId,artist.id);if(!setting)return null;
+    let ready=false;try{await artistInvoiceBinding(organizationId,artist.id);ready=true;}catch{}
+    return {artistId:artist.id,processor:setting.processor as 'STRIPE'|'SQUARE',ready};
+  })).then(rows=>rows.filter((row):row is NonNullable<typeof row>=>row!==null)):undefined;
   const readiness = buildOnboardingReadiness({
+    artistPaymentAccounts,
     agentRuntimeReady: Boolean(process.env.OPENAI_API_KEY) && process.env.AI_PROVIDER !== 'mock',
     stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET),
     organization,

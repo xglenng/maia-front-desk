@@ -1,10 +1,11 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {z} from 'zod';
 import {and,eq,desc} from 'drizzle-orm';
+import {squareEnvironment} from '@/packages/scheduling/square/config';
 import {identity,protectedRoute} from '@/packages/auth/server';
 import {db} from '@/packages/db/src';
 import {artists,artistPaymentSettings,squarePaymentConnections} from '@/packages/db/src/schema';
-import {artistProcessor,assertProcessorSandbox,paymentClient,processorChoiceEnabled,squarePaymentConnection,stripeInvoicesReady} from '@/packages/payments/artist-settings.server';
+import {artistProcessor,assertProcessorPayments,paymentClient,processorChoiceEnabled,squarePaymentConnection,stripeInvoicesReady} from '@/packages/payments/artist-settings.server';
 const headers={'Cache-Control':'private, no-store'};
 async function get(req:NextRequest){
  if(!processorChoiceEnabled())return NextResponse.json({enabled:false},{headers});
@@ -15,7 +16,7 @@ async function get(req:NextRequest){
  const setting=await artistProcessor(u.organization_id,id);const [c]=await db.select().from(squarePaymentConnections).where(and(eq(squarePaymentConnections.organizationId,u.organization_id),eq(squarePaymentConnections.artistId,id),setting?.squareConnectionId?eq(squarePaymentConnections.id,setting.squareConnectionId):undefined)).orderBy(desc(squarePaymentConnections.updatedAt)).limit(1);
  let locations:Array<{id:string;name:string}>=[],squareError='';
  if(c){try{locations=(await (await paymentClient(c)).listLocations()).map(l=>({id:l.id,name:l.name}));}catch{squareError='Reconnect Square to authorize invoices and refunds.';}}
- return NextResponse.json({enabled:true,processor:setting?.processor||'STRIPE',stripeReady:await stripeInvoicesReady(u.organization_id),square:c?{id:c.id,merchantId:c.merchantId,environment:c.environment,locationId:c.locationId,ready:c.status==='CONNECTED'&&!!c.locationId&&locations.some(l=>l.id===c.locationId)&&!squareError}:null,locations,squareError},{headers});
+ return NextResponse.json({enabled:true,environment:squareEnvironment(),processor:setting?.processor||'STRIPE',stripeReady:await stripeInvoicesReady(u.organization_id),square:c?{id:c.id,merchantId:c.merchantId,environment:c.environment,locationId:c.locationId,ready:c.status==='CONNECTED'&&!!c.locationId&&locations.some(l=>l.id===c.locationId)&&!squareError}:null,locations,squareError},{headers});
 }
 const input=z.object({organizationId:z.string().uuid().optional(),artistId:z.string().uuid(),processor:z.enum(['STRIPE','SQUARE']),connectionId:z.string().uuid().optional(),locationId:z.string().min(1).max(100).optional()}).strict();
 async function post(req:NextRequest){
@@ -26,7 +27,7 @@ async function post(req:NextRequest){
  try{
   let connectionId:string|null=null;
   if(processor==='SQUARE'){
-   assertProcessorSandbox();if(!p.data.connectionId||!p.data.locationId)throw Error('Select the connected Square account and location.');
+   assertProcessorPayments();if(!p.data.connectionId||!p.data.locationId)throw Error('Select the connected Square account and location.');
    const c=await squarePaymentConnection(u.organization_id,artistId,p.data.connectionId);
    const locations=await (await paymentClient(c)).listLocations();if(!locations.some(l=>l.id===p.data.locationId))throw Error('Choose an active location from this Square account.');
    await db.update(squarePaymentConnections).set({locationId:p.data.locationId,updatedAt:new Date()}).where(and(eq(squarePaymentConnections.id,c.id),eq(squarePaymentConnections.organizationId,u.organization_id),eq(squarePaymentConnections.artistId,artistId)));

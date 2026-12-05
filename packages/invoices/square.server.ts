@@ -4,11 +4,12 @@ import {db} from '@/packages/db/src';
 import {artists,clients,invoiceNotifications,studioInvoices,users} from '@/packages/db/src/schema';
 import {invoiceFields} from './fields';
 import {squarePaymentConnection,paymentClient} from '@/packages/payments/artist-settings.server';
+import {assertSquarePaymentsEnabled} from '@/packages/payments/square-policy';
 import {safeSquareInvoiceUrl,squareKey,type SquareInvoice,type SquareOrder} from '@/packages/payments/square-finance';
 import type {InvoiceDelivery} from './delivery';
 type Row=typeof studioInvoices.$inferSelect;
 async function boundClient(row:Row){
- if(row.paymentProcessor!=='SQUARE'||row.squareEnvironment!=='sandbox'||!row.squareConnectionId||!row.squareMerchantId||!row.squareLocationId)throw Error('Square invoice account needs review.');
+ if(row.paymentProcessor!=='SQUARE'||row.squareEnvironment!==assertSquarePaymentsEnabled()||!row.squareConnectionId||!row.squareMerchantId||!row.squareLocationId)throw Error('Square invoice account needs review.');
  const c=await squarePaymentConnection(row.organizationId,row.artistId,row.squareConnectionId);
  if(c.merchantId!==row.squareMerchantId||c.environment!==row.squareEnvironment)throw Error('Square invoice merchant mismatch.');return paymentClient(c);
 }

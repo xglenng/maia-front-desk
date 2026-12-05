@@ -1,3 +1,4 @@
+import {squareEnvironment} from '@/packages/scheduling/square/config';
 import {createHash} from 'node:crypto';
 import {isLosslessNumber} from 'lossless-json';
 import {SquareApiClient} from '@/packages/scheduling/square/client';
@@ -13,7 +14,7 @@ function numbers(value:unknown):unknown{
  return value;
 }
 export function squareKey(purpose:string,id:string){return createHash('sha256').update(`maia:${purpose}:${id}`).digest('hex').slice(0,45);}
-export function safeSquareInvoiceUrl(value:unknown){try{const u=new URL(String(value));return u.protocol==='https:'&&['squareupsandbox.com','app.squareupsandbox.com'].includes(u.hostname)&&u.pathname.startsWith('/pay-invoice/')&&!u.port&&!u.username&&!u.password?u.href:null;}catch{return null;}}
+export function safeSquareInvoiceUrl(value:unknown,environment:'sandbox'|'production'=squareEnvironment()){try{const u=new URL(String(value));return u.protocol==='https:'&&(environment==='production'?['squareup.com','app.squareup.com']:['squareupsandbox.com','app.squareupsandbox.com']).includes(u.hostname)&&u.pathname.startsWith('/pay-invoice/')&&!u.port&&!u.username&&!u.password?u.href:null;}catch{return null;}}
 export class SquareFinanceClient extends SquareApiClient{
  async call<T>(path:string,body?:unknown,method?:'PUT'):Promise<T>{return numbers(await this.financialRequest(path,body,method)) as T;}
  async getInvoice(id:string){return (await this.call<{invoice:SquareInvoice}>(`/v2/invoices/${encodeURIComponent(id)}`)).invoice;}

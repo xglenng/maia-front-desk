@@ -1,6 +1,6 @@
 import {processorChoiceEnabled} from '@/packages/payments/artist-settings.server';
 import {depositSquareContext,newAppointmentProcessor} from '@/packages/payments/square-deposits.server';
-import {assertSquarePaymentSandbox,requireSquarePaymentScopes} from '@/packages/payments/square-policy';
+import {assertSquarePaymentsEnabled,requireSquarePaymentScopes} from '@/packages/payments/square-policy';
 import {createConsentAssignment} from '@/packages/waivers/versions.server';
 import {studioCheckout} from '@/packages/booking/src/studio-checkout.server';
 import { lockArtistCalendar,nativeSlotAvailable } from '@/packages/booking/src/native-calendar.server';
@@ -398,7 +398,7 @@ export async function createDepositRequest(ctx: AgentContext, appointmentId: str
   const connection=await depositSquareContext(ctx.organizationId,ctx.artistId,existingPayment);
   const client=connection.client;
   if (existingPayment) {
-    if(existingPayment.squareMerchantId!==connection.externalAccountId||existingPayment.squareLocationId!==connection.locationId||existingPayment.squareEnvironment!=='sandbox'||!existingPayment.checkoutUrl)throw Error('The existing Square payment needs support review.');
+    if(existingPayment.squareMerchantId!==connection.externalAccountId||existingPayment.squareLocationId!==connection.locationId||existingPayment.squareEnvironment!==assertSquarePaymentsEnabled()||!existingPayment.checkoutUrl)throw Error('The existing Square payment needs support review.');
     return {
       provider: 'SQUARE',
       url: existingPayment.checkoutUrl,
@@ -423,7 +423,7 @@ export async function createDepositRequest(ctx: AgentContext, appointmentId: str
     squareConnectionId:connection.id,
     squareMerchantId:connection.externalAccountId,
     squareLocationId:connection.locationId,
-    squareEnvironment:'sandbox',
+    squareEnvironment:assertSquarePaymentsEnabled(),
     providerCheckoutSessionId: link.orderId,
     providerCheckoutLinkId: link.id,
     checkoutUrl: link.url,

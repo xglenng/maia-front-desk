@@ -1,5 +1,5 @@
 import {completePaymentCallback} from '@/packages/payments/square-callback.server';
-import {assertSquarePaymentSandbox,requireSquarePaymentScopes} from '@/packages/payments/square-policy';
+import {assertSquarePaymentsEnabled,requireSquarePaymentScopes} from '@/packages/payments/square-policy';
 import {SquareApiClient} from '@/packages/scheduling/square/client';
 import {completeCatalogCallback} from '@/packages/integrations/square-catalog/callback';
 import { protectedSettingsRoute as protectedRoute, identity } from '@/packages/auth/server';
@@ -40,7 +40,7 @@ async function handleGET(request: NextRequest) {
     const paymentState=await pool.query('DELETE FROM auth_oauth_states WHERE token_hash=$1 AND user_id=$2 AND organization_id=$3 AND expires_at>now() RETURNING organization_id,artist_id',[digest('square-payments:'+state),userId,organizationId]);
     if(paymentState.rowCount){
       if(user.role!=='OWNER')return null;
-      try{assertSquarePaymentSandbox();}catch{return null;}
+      try{assertSquarePaymentsEnabled();}catch{return null;}
       paymentUpgrade=true;
       return {organizationId:paymentState.rows[0].organization_id as string,artistId:paymentState.rows[0].artist_id as string};
     }

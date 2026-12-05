@@ -2,6 +2,14 @@ export const squarePaymentScopes=['ORDERS_READ','ORDERS_WRITE','PAYMENTS_READ','
 export function assertSquarePaymentSandbox(env:Record<string,string|undefined>=process.env){
  if(env.MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED!=='true'||env.SQUARE_ENVIRONMENT!=='sandbox'||!env.SQUARE_APPLICATION_ID?.startsWith('sandbox-'))throw Error('Square payments require the isolated sandbox configuration.');
 }
+export function assertSquarePaymentsEnabled(env:Record<string,string|undefined>=process.env):'sandbox'|'production'{
+ if(env.SQUARE_ENVIRONMENT==='sandbox'){assertSquarePaymentSandbox(env);return 'sandbox';}
+ if(env.SQUARE_ENVIRONMENT!=='production'||env.MAIA_SQUARE_PAYMENTS_ENABLED!=='true'||!env.SQUARE_APPLICATION_ID?.startsWith('sq0idp-')||!env.SQUARE_APPLICATION_SECRET||!env.SQUARE_WEBHOOK_SIGNATURE_KEY)throw Error('Square production payments are not configured.');
+ const origin=new URL(env.NEXT_PUBLIC_APP_URL||'');
+ const redirect=new URL(env.SQUARE_REDIRECT_URI||'');const webhook=new URL(env.SQUARE_WEBHOOK_NOTIFICATION_URL||'');
+ if(origin.protocol!=='https:'||origin.username||origin.password||redirect.origin!==origin.origin||redirect.pathname!=='/api/integrations/square/callback'||redirect.search||redirect.hash||webhook.origin!==origin.origin||webhook.pathname!=='/api/payments/square/webhook'||webhook.search||webhook.hash)throw Error('Square production callbacks must use the configured HTTPS app origin.');
+ return 'production';
+}
 export function requireSquarePaymentScopes(status:{merchant_id?:string;scopes?:string[]},merchantId:string){
  if(status.merchant_id!==merchantId||!squarePaymentScopes.every(scope=>status.scopes?.includes(scope)))throw Error('The studio owner must authorize Square payment permissions.');
 }
