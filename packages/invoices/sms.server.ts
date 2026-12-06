@@ -1,3 +1,4 @@
+import {createShortInvoiceShareUrl} from './short-share.server';
 import {hasInvoiceSmsPermission} from './sms-permission.server';
 import {artistClientsReady} from '@/packages/studio/artist-clients.server';
 import {invoiceFields} from './fields';
@@ -7,7 +8,7 @@ import {db,pool} from '@/packages/db/src';
 import {clients,conversations,messages,studioInvoices,organizations} from '@/packages/db/src/schema';
 import {hasScopedSmsConsent,hasStudioSmsOptOutHistory} from '@/packages/consent/server';
 import {assertStudioSmsReady,sendStudioSms,StudioSmsUnavailableError} from '@/packages/integrations/studio-sms';
-import {createInvoiceShareUrl,invoiceSmsPaymentUrl} from './share-token.server';
+import {invoiceSmsPaymentUrl} from './share-token.server';
 import {type InvoiceDelivery} from './delivery';
 export async function invoiceClient(organizationId:string,artistId:string,clientId:string,studioWide=false){
  // The caller authorizes the artist; clients remain isolated to this studio.
@@ -47,10 +48,10 @@ export async function sendInvoiceSms(row:typeof studioInvoices.$inferSelect,send
  const eligibility=await invoiceSmsEligibility(row,Boolean(resendRequestId));
  if(!eligibility.eligible||!eligibility.phone)throw Error(eligibility.reason);
  const client={id:row.clientId,phone:eligibility.phone};
- const [studio]=await db.select({name:organizations.name,publicName:organizations.publicName}).from(organizations).where(eq(organizations.id,row.organizationId)).limit(1);
+ const [studio]=await db.select({name:organizations.name,publicName:organizations.publicName,timeZone:organizations.timezone}).from(organizations).where(eq(organizations.id,row.organizationId)).limit(1);
  const studioName=(studio?.publicName?.trim()||studio?.name||'Your studio').replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,160);
- const shareUrl=createInvoiceShareUrl({...row,hostedUrl:delivery.paymentUrl});
- const body=`${studioName}: Your invoice for $${(delivery.amountRemaining/100).toFixed(2)} is ready.${invoiceDeadlineText(delivery.dueAt)}\n\n${shareUrl}\n\nReply STOP to opt out.`;
+ const shareUrl=createShortInvoiceShareUrl({...row,hostedUrl:delivery.paymentUrl});
+ const body=`${studioName}: Your invoice for $${(delivery.amountRemaining/100).toFixed(2)} is ready.${invoiceDeadlineText(delivery.dueAt,studio?.timeZone||'UTC')}\n\n${shareUrl}\n\nReply STOP to opt out.`;
  const [claimed]=await db.update(studioInvoices).set({smsStatus:'SENDING',updatedAt:new Date()}).where(and(eq(studioInvoices.id,row.id),eq(studioInvoices.organizationId,row.organizationId),eq(studioInvoices.smsStatus,row.smsStatus))).returning(invoiceFields);
  if(!claimed)throw Error('SMS send already started. Check delivery before sending again.');
  let sid:string|undefined;

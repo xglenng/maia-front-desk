@@ -13,7 +13,10 @@ test('invoice input validates client, amounts, limits, and due dates',()=>{
 
 test('invoice messages use the provider deadline without inventing expiration',()=>{
  assert.equal(invoiceDeadlineText(null),'');
- assert.equal(invoiceDeadlineText(1793721600),' Payment due by 2026-11-03T16:00:00.000Z (UTC).');
+ assert.equal(invoiceDeadlineText(NaN),'');
+ assert.equal(invoiceDeadlineText(1793721600,'America/Denver'),' Payment due by Nov 3, 2026, 9:00 AM MST.');
+ assert.equal(invoiceDeadlineText(1793721600,'bad-zone'),invoiceDeadlineText(1793721600));
+ assert.equal(invoiceDeadlineText(1793721600),' Payment due by Nov 3, 2026, 4:00 PM UTC.');
 });
 
 test('new invoice customers validate and normalize optional phone numbers',()=>{

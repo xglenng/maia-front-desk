@@ -382,14 +382,14 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   const delivery={paymentUrl:'https://invoice.stripe.com/synthetic',pdfUrl:'https://invoice.stripe.com/synthetic/pdf',amountRemaining:1500,dueAt:1793721600,finalizedAt:null,invoiceNumber:'INV-123'};
 
   const {GET:shareLink}=await import('../../../app/api/invoices/share/route');
-  const {GET:publicShare}=await import('../../../app/pay/invoice/[token]/route');
+  const {GET:publicShare}=await import('../../../app/i/[token]/route');
   const {createInvoiceShareUrl}=await import('../../invoices/share-token.server');
   assert.equal((await shareLink(request('/api/invoices/share?invoiceId='+own.id,'d'),undefined)).status,404);
   assert.equal((await shareLink(request('/api/invoices/share?invoiceId='+own.id,'c'),undefined)).status,404);
   assert.equal((await shareLink(request('/api/invoices/share?invoiceId=bad'),undefined)).status,400);
   const shared=await shareLink(request('/api/invoices/share?invoiceId='+own.id),undefined);assert.equal(shared.status,200);
   const publicUrl=(await shared.json()).shareUrl,token=new URL(publicUrl).pathname.split('/').at(-1)!;
-  const publicRequest=(value:string)=>publicShare(new Request('http://localhost/pay/invoice/'+value),{params:Promise.resolve({token:value})});
+  const publicRequest=(value:string)=>publicShare(new Request('http://localhost/i/'+value),{params:Promise.resolve({token:value})});
   const landing=await publicRequest(token);assert.equal(landing.status,200);
   const html=await landing.text();assert.match(html,/<title>Invoice from Invoice studio<\/title>/);assert.match(html,/<meta property="og:title" content="Invoice from Invoice studio">/);assert.match(html,/<h1>Invoice<\/h1>/);assert.doesNotMatch(html,/og:image/);assert.match(html,/https:\/\/invoice.stripe.com\/synthetic/);assert.ok(!html.includes(input.clientName));assert.ok(!html.includes(input.clientEmail));assert.ok(!html.includes('Test service'));
   assert.equal(landing.headers.get('Referrer-Policy'),'no-referrer');assert.match(landing.headers.get('Cache-Control')!,/no-store/);assert.match(landing.headers.get('Content-Security-Policy')!,/frame-ancestors 'none'/);
@@ -407,7 +407,7 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   await local.query("UPDATE studio_invoices SET hosted_url=$1 WHERE id=$2",[delivery.paymentUrl,own.id]);
   await local.query('UPDATE studio_invoices SET client_id=$1 WHERE id=$2',[clientId,own.id]);
   let [smsInvoice]=await db.select().from(studioInvoices).where(eq(studioInvoices.id,own.id));let sends=0;
-  const sender:any=async(value:any)=>{sends++;assert.equal(value.artistId,artist);assert.equal(value.useAssignedNumber,true);assert.equal(value.to,'+15555550101');assert.match(value.body,/\$15\.00/);assert.match(value.body,/^Invoice studio: Your invoice/);assert.match(value.body,/http:\/\/localhost\/pay\/invoice\//);assert.ok(!value.body.includes('stripe.com'));assert.equal((value.body.match(/https?:\/\//g)||[]).length,1);assert.match(value.body,/2026-11-03T16:00:00\.000Z/);assert.match(value.body,/Reply STOP/);return {sid:'SM_synthetic',status:'queued',studioPhone:'+15555550100'};};
+  const sender:any=async(value:any)=>{sends++;assert.equal(value.artistId,artist);assert.equal(value.useAssignedNumber,true);assert.equal(value.to,'+15555550101');assert.match(value.body,/\$15\.00/);assert.match(value.body,/^Invoice studio: Your invoice/);assert.match(value.body,/http:\/\/localhost\/i\//);assert.ok(!value.body.includes('stripe.com'));assert.equal((value.body.match(/https?:\/\//g)||[]).length,1);assert.match(value.body,/Nov 3, 2026, 9:00 AM MST/);assert.match(value.body,/Reply STOP/);return {sid:'SM_synthetic',status:'queued',studioPhone:'+15555550100'};};
   await assert.rejects(sendInvoiceSms(smsInvoice,sender,delivery),/permission|consent/);assert.equal(sends,0);
   for(const channel of ['FACEBOOK','INSTAGRAM','SMS']){
    const conversationId=randomUUID();
@@ -517,7 +517,7 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   assert.equal((await local.query("SELECT count(*)::int AS n FROM messages WHERE external_message_id='SM_synthetic'")).rows[0].n,1);
   await assert.rejects(sendInvoiceSms({...sent.invoice,smsStatus:'UNKNOWN'},sender,delivery),/review/);
   await local.query("UPDATE studio_invoices SET sms_status='NOT_SENT',sms_provider_id=NULL WHERE id=$1",[own.id]);
-  const noPdf=await sendInvoiceSms({...sent.invoice,smsStatus:'NOT_SENT'},async value=>{assert.match(value.body,/\/pay\/invoice\//);assert.doesNotMatch(value.body,/ PDF:/);return {sid:'SM_no_pdf',status:'queued',studioPhone:'+15555550100',to:value.to,from:'+15555550100'};},{...delivery,pdfUrl:null});
+  const noPdf=await sendInvoiceSms({...sent.invoice,smsStatus:'NOT_SENT'},async value=>{assert.match(value.body,/\/i\//);assert.doesNotMatch(value.body,/ PDF:/);return {sid:'SM_no_pdf',status:'queued',studioPhone:'+15555550100',to:value.to,from:'+15555550100'};},{...delivery,pdfUrl:null});
   assert.match(noPdf.message,/submitted to the SMS provider/);
   await local.query("UPDATE studio_invoices SET sms_status='NOT_SENT',sms_provider_id=NULL WHERE id=$1",[own.id]);
   await assert.rejects(sendInvoiceSms({...sent.invoice,smsStatus:'NOT_SENT'},async()=>{throw Error('Synthetic provider failure');},delivery),/uncertain/);

@@ -30,3 +30,8 @@ export function encryptComplianceSecret(value: string) {
 export function decryptComplianceSecret(value: string) {
   return decryptComplianceBytes(value).toString("utf8");
 }
+
+/** Domain-separated authentication without exposing the encryption key. */
+export function authenticateComplianceBytes(purpose: string, value: Buffer) {
+  return crypto.createHmac('sha256', key()).update(purpose+'\0').update(value).digest();
+}

@@ -120,9 +120,9 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
     let calls=0,body='';const delivery=(await syncSquareInvoice(row)).delivery;
     const sender:any=async(input:any)=>{calls++;body=input.body;assert.equal(input.organizationId,org);assert.equal(input.artistId,artist);return {sid:'SM_synthetic_square',status:'queued',studioPhone:'+15555550100'};};
     await sendInvoiceSms(row,sender,delivery);assert.equal(calls,1);
-    assert.match(body,/^Embellished Studios: Your invoice/);assert.equal((body.match(/https?:\/\//g)||[]).length,1);assert.ok(!body.includes('squareup'));assert.match(body,/Reply STOP/);
-    const url=body.match(/https:\/\/sandbox\.example\/pay\/invoice\/[^\s]+/)![0];const token=url.split('/').at(-1)!;assert.ok(token.length<130);assert.ok(url.length<180);
-    const {GET}=await import('@/app/pay/invoice/[token]/route');
+    assert.match(body,/^Embellished Studios: Your invoice/);assert.equal((body.match(/https?:\/\//g)||[]).length,1);assert.ok(!body.includes('squareup'));assert.match(body,/Reply STOP/);assert.match(body,/Payment due by [A-Z][a-z]{2} \d+, \d{4},/);assert.ok(!body.includes('(UTC)'));
+    const url=body.match(/https:\/\/sandbox\.example\/i\/[^\s]+/)![0];const token=url.split('/').at(-1)!;assert.equal(token.length,43);assert.ok(url.length<90);
+    const {GET}=await import('@/app/i/[token]/route');
     const response=await GET(new Request(url),{params:Promise.resolve({token})});assert.equal(response.status,200);const html=await response.text();
     assert.match(html,/<meta property="og:title" content="Invoice from Embellished Studios">/);
     assert.ok(html.includes(`og:image" content="https://sandbox.example/api/public/studio-logo/${logo}"`));
