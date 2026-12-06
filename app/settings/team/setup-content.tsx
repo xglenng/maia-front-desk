@@ -11,6 +11,8 @@ export default function TeamPage({embedded=false}:{embedded?:boolean}={}) {
   const user = useSession();
   const [artists,setArtists] = useState<Artist[]>([]);
   const [deactivatingId,setDeactivatingId] = useState('');
+  const [reactivatingId,setReactivatingId] = useState('');
+  const [restoreBookings,setRestoreBookings] = useState(true);
   const [invitingId,setInvitingId] = useState('');
   const [name,setName] = useState('');
   const [memberType,setMemberType] = useState('ARTIST');
@@ -56,6 +58,14 @@ export default function TeamPage({embedded=false}:{embedded?:boolean}={}) {
       setDeactivatingId('');setInviteUrl('');setNotice('Teammate deactivated. Login and new bookings are blocked; history is preserved.');await load();
     }catch(error){setError(error instanceof Error?error.message:'Unable to deactivate teammate.');}finally{setBusy(false);}
   }
+  async function reactivate(id:string){
+    setBusy(true);setError('');setNotice('');
+    try{
+      const response=await fetch('/api/studio/invitations',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({artistId:id,action:'REACTIVATE',bookingEnabled:restoreBookings})});
+      const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to reactivate teammate.');
+      setReactivatingId('');setNotice(`Teammate reactivated. ${data.bookingEnabled?'New bookings are enabled.':'New bookings remain disabled.'} Existing logins can sign in again; profiles without a login need a new invitation. Maia stays off until configured.`);await load();
+    }catch(error){setError(error instanceof Error?error.message:'Unable to reactivate teammate.');}finally{setBusy(false);}
+  }
   async function saveColor(id:string,color:string) {
     setBusy(true);setError('');
     try {
@@ -83,7 +93,7 @@ export default function TeamPage({embedded=false}:{embedded?:boolean}={}) {
     <h2>Studio team</h2>{artists.map(artist => <section key={artist.id} className="team-member" style={{'--artist-color':artist.calendar_color} as CSSProperties}>
       <div className="team-person"><span className="team-avatar" aria-hidden="true">{artist.display_name.split(/\s+/).slice(0,2).map(word=>word[0]).join('')}</span><div><strong>{artist.display_name}</strong><p>{artist.requires_supervisor_approval ? 'Apprentice · owner approval required' : 'Artist'}</p></div></div>
       {artist.login_email ? <p className="team-status">Login linked: {artist.login_email}</p> : <p className="team-status">{artist.invitation_id ? `${artist.invitation_status}: ${artist.invitation_email}` : 'No login or invitation yet.'}</p>}
-      {artist.deactivated_at?<p className="team-status">Deactivated · login and new bookings blocked. History preserved.</p>:artist.login_role!=='OWNER'&&<div style={{marginTop:12}}>{deactivatingId===artist.id?<div role="group" aria-label={'Deactivate '+artist.display_name}><p>Deactivate {artist.display_name}? This signs them out, blocks their login and new bookings, and revokes pending invitations. Existing appointments, clients, conversations, and payment history stay saved.</p><button type="button" disabled={busy} onClick={()=>void deactivate(artist.id)}>Confirm deactivation</button> <button type="button" disabled={busy} onClick={()=>setDeactivatingId('')}>Cancel</button></div>:<button type="button" disabled={busy} onClick={()=>setDeactivatingId(artist.id)}>Deactivate teammate</button>}</div>}
+      {artist.deactivated_at?<div><p className="team-status">Deactivated · login and new bookings blocked. History preserved.</p>{artist.login_role!=='OWNER'&&(reactivatingId===artist.id?<div role="group" aria-label={'Reactivate '+artist.display_name}><p>Reactivate {artist.display_name}? Their existing login can sign in again. History stays saved. Maia remains off until you enable it in studio settings.</p>{artist.requires_supervisor_approval?<p>Apprentice supervision stays enabled and new bookings remain disabled.</p>:<label><input type="checkbox" checked={restoreBookings} disabled={busy} onChange={event=>setRestoreBookings(event.target.checked)}/> Enable new bookings</label>}{!artist.login_email&&<p>This profile needs a new invitation after reactivation. Previously revoked invitations stay revoked.</p>}<div><button type="button" disabled={busy} onClick={()=>void reactivate(artist.id)}>Confirm reactivation</button> <button type="button" disabled={busy} onClick={()=>setReactivatingId('')}>Cancel</button></div></div>:<button type="button" disabled={busy} onClick={()=>{setReactivatingId(artist.id);setRestoreBookings(!artist.requires_supervisor_approval);}}>Reactivate teammate</button>)}</div>:artist.login_role!=='OWNER'&&<div style={{marginTop:12}}>{deactivatingId===artist.id?<div role="group" aria-label={'Deactivate '+artist.display_name}><p>Deactivate {artist.display_name}? This signs them out, blocks their login and new bookings, and revokes pending invitations. Existing appointments, clients, conversations, and payment history stay saved.</p><button type="button" disabled={busy} onClick={()=>void deactivate(artist.id)}>Confirm deactivation</button> <button type="button" disabled={busy} onClick={()=>setDeactivatingId('')}>Cancel</button></div>:<button type="button" disabled={busy} onClick={()=>setDeactivatingId(artist.id)}>Deactivate teammate</button>}</div>}
       <fieldset className="team-colors"><legend>Color for {artist.display_name}</legend>{ARTIST_COLORS.map(color=><button key={color.value} type="button" className="color-swatch" style={{'--swatch':color.value} as CSSProperties} aria-label={`${color.name} for ${artist.display_name}`} aria-pressed={artist.calendar_color===color.value} disabled={busy} onClick={()=>void saveColor(artist.id,color.value)}>{artist.calendar_color===color.value&&<UiIcon name="check" width="18" height="18"/>}</button>)}</fieldset>
       {!artist.deactivated_at && !artist.login_email && <div style={{marginTop:12}}>
         {invitingId === artist.id ? <form onSubmit={event => void create(event,artist.id)} style={{display:'grid',gap:10}}>

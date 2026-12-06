@@ -46,6 +46,9 @@ test('owner deactivation blocks login and new bookings while preserving tenant h
   const req=(id:string,who='owner',action='DEACTIVATE')=>new NextRequest('https://test.example/api/studio/invitations',{method:'PATCH',headers:{origin:'https://test.example',cookie:'inkflow_session='+tokens.get(who),'content-type':'application/json'},body:JSON.stringify({artistId:id,action})});
   assert.ok(await identity(req(artist,'staff')));
   assert.equal((await PATCH(req(artist,'staff'),undefined)).status,403);
+  assert.equal((await PATCH(req(artist,'staff','REACTIVATE'),undefined)).status,403);
+  assert.equal((await PATCH(req(foreignArtist,'owner','REACTIVATE'),undefined)).status,404);
+  assert.equal((await PATCH(req(ownerArtist,'owner','REACTIVATE'),undefined)).status,409);
   assert.equal((await PATCH(req(foreignArtist),undefined)).status,404);
   assert.equal((await PATCH(req(ownerArtist),undefined)).status,409);
   const before=(await local.query('SELECT (SELECT count(*) FROM clients) AS clients,(SELECT count(*) FROM appointments) AS appointments,(SELECT count(*) FROM services) AS services,(SELECT count(*) FROM studio_invoices) AS invoices,(SELECT count(*) FROM payments) AS payments,(SELECT count(*) FROM messages) AS messages')).rows;
@@ -66,5 +69,30 @@ test('owner deactivation blocks login and new bookings while preserving tenant h
   assert.equal((await PATCH(req(pendingArtist),undefined)).status,200);assert.ok((await local.query('SELECT revoked_at FROM staff_invitations WHERE id=$1',[inviteId])).rows[0].revoked_at);
   const again=new NextRequest('https://test.example/api/studio/invitations',{method:'POST',headers:{origin:'https://test.example',cookie:'inkflow_session='+tokens.get('owner'),'content-type':'application/json'},body:JSON.stringify({artistId:pendingArtist,email:'pending@example.test'})});assert.equal((await POST(again,undefined)).status,409);
   const listing=await GET(new NextRequest('https://test.example/api/studio/invitations',{headers:{cookie:'inkflow_session='+tokens.get('owner')}}),undefined);assert.equal(listing.status,200);assert.ok((await listing.json()).artists.find((a:any)=>a.id===artist).deactivated_at);
+  await t.test('reactivation restores fresh login and chosen booking access without reviving sessions',async()=>{
+    const reactivate=(id:string,bookingEnabled?:boolean)=>PATCH(new NextRequest('https://test.example/api/studio/invitations',{method:'PATCH',headers:{origin:'https://test.example',cookie:'inkflow_session='+tokens.get('owner'),'content-type':'application/json'},body:JSON.stringify({artistId:id,action:'REACTIVATE',...(bookingEnabled===undefined?{}:{bookingEnabled})})}),undefined);
+    const sharedProfile=randomUUID();await local.query("INSERT INTO artists(id,organization_id,user_id,display_name) VALUES($1,$2,$3,'Shared synthetic login')",[sharedProfile,org,staff]);
+    assert.equal((await reactivate(artist,true)).status,409);assert.equal((await local.query('SELECT active FROM auth_credentials WHERE user_id=$1',[staff])).rows[0].active,false);
+    await local.query('DELETE FROM artists WHERE id=$1',[sharedProfile]);
+    const invalidProfile=randomUUID();await assert.rejects(local.query("INSERT INTO artists(id,organization_id,user_id,display_name,deactivated_at,booking_enabled,receptionist_enabled) VALUES($1,$2,$3,'Invalid synthetic login',now(),false,false)",[invalidProfile,org,foreignUser]),e=>(e as any).constraint==='artists_user_id_tenant_fk');
+    assert.equal((await local.query('SELECT active FROM auth_credentials WHERE user_id=$1',[foreignUser])).rows[0].active,true);
+    assert.equal((await reactivate(artist,true)).status,200);
+    const restored=(await local.query('SELECT deactivated_at,booking_enabled,receptionist_enabled,requires_supervisor_approval FROM artists WHERE id=$1',[artist])).rows[0];assert.equal(restored.deactivated_at,null);assert.equal(restored.booking_enabled,true);assert.equal(restored.receptionist_enabled,false);
+    assert.equal(await identity(req(artist,'staff')),null,'Old session remains revoked');
+    const signedIn=await loginPOST(new NextRequest('https://test.example/api/auth/login',{method:'POST',headers:{origin:'https://test.example','content-type':'application/json'},body:JSON.stringify({email:'staff@example.test',password:'synthetic-password'})}));assert.equal(signedIn.status,200);
+    const newCookie=signedIn.headers.get('set-cookie')!.split(';')[0];assert.ok(await identity(new NextRequest('https://test.example/api/auth/session',{headers:{cookie:newCookie}})));
+    assert.equal((await reactivate(artist,false)).status,200);assert.equal((await local.query('SELECT booking_enabled FROM artists WHERE id=$1',[artist])).rows[0].booking_enabled,true,'Repeated reactivation must not overwrite active settings or log out the new session');
+    assert.ok(await identity(new NextRequest('https://test.example/api/auth/session',{headers:{cookie:newCookie}})));
+    assert.deepEqual((await local.query('SELECT (SELECT count(*) FROM clients) AS clients,(SELECT count(*) FROM appointments) AS appointments,(SELECT count(*) FROM services) AS services,(SELECT count(*) FROM studio_invoices) AS invoices,(SELECT count(*) FROM payments) AS payments,(SELECT count(*) FROM messages) AS messages')).rows,before);
+    await local.query("INSERT INTO appointments(organization_id,artist_id,client_id,service_id,starts_at,ends_at,status) VALUES($1,$2,$3,$4,now()+interval '3 days',now()+interval '3 days 1 hour','CONFIRMED')",[org,artist,client,service]);
+    assert.equal((await PATCH(req(artist),undefined)).status,200);
+    assert.equal((await reactivate(artist,false)).status,200);assert.equal((await local.query('SELECT booking_enabled FROM artists WHERE id=$1',[artist])).rows[0].booking_enabled,false,'Owner may restore login with booking left disabled');
+    assert.equal((await reactivate(pendingArtist,true)).status,200);assert.ok((await local.query('SELECT revoked_at FROM staff_invitations WHERE id=$1',[inviteId])).rows[0].revoked_at,'Old invitation stays revoked');
+    await local.query('UPDATE artists SET requires_supervisor_approval=true WHERE id=$1',[pendingArtist]);
+    assert.equal((await PATCH(req(pendingArtist),undefined)).status,200);
+    assert.equal((await reactivate(pendingArtist,true)).status,200);const apprentice=(await local.query('SELECT booking_enabled,requires_supervisor_approval FROM artists WHERE id=$1',[pendingArtist])).rows[0];assert.equal(apprentice.booking_enabled,false);assert.equal(apprentice.requires_supervisor_approval,true);
+    const final=await GET(new NextRequest('https://test.example/api/studio/invitations',{headers:{cookie:'inkflow_session='+tokens.get('owner')}}),undefined);assert.equal((await final.json()).artists.find((a:any)=>a.id===artist).deactivated_at,null);
+  });
+
  }finally{t.mock.restoreAll();await local.end();await admin.query(`DROP DATABASE ${database} WITH (FORCE)`);await admin.end();if(prior===undefined)delete process.env.NEXT_PUBLIC_APP_URL;else process.env.NEXT_PUBLIC_APP_URL=prior;}
 });

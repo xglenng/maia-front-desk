@@ -70,18 +70,31 @@ async function post(request: NextRequest) {
 async function revoke(request: NextRequest) {
   const user = (await identity(request))!;
   const body = await request.json();
-  const parsed = z.object({ artistId:z.string().uuid(), action:z.enum(['REVOKE','SET_COLOR','DEACTIVATE']).default('REVOKE'), color:z.string().optional() }).safeParse(body);
+  const parsed = z.object({ artistId:z.string().uuid(), action:z.enum(['REVOKE','SET_COLOR','DEACTIVATE','REACTIVATE']).default('REVOKE'), color:z.string().optional(), bookingEnabled:z.boolean().optional() }).safeParse(body);
   if (!parsed.success || (parsed.data.action === 'SET_COLOR' && !validArtistColor(parsed.data.color))) return NextResponse.json({error:'Choose a valid team color.'},{status:400});
   const { artistId, action, color } = parsed.data;
   const tx = await pool.connect();
   try {
     await tx.query('BEGIN');
-    const artist = await tx.query('SELECT a.id,a.user_id,u.id AS login_user_id,u.role FROM artists a LEFT JOIN users u ON u.id=a.user_id AND u.organization_id=a.organization_id WHERE a.id=$1 AND a.organization_id=$2 FOR UPDATE OF a', [artistId,user.organization_id]);
+    const artist = await tx.query('SELECT a.id,a.user_id,a.deactivated_at,a.booking_enabled,a.requires_supervisor_approval,u.id AS login_user_id,u.role FROM artists a LEFT JOIN users u ON u.id=a.user_id AND u.organization_id=a.organization_id WHERE a.id=$1 AND a.organization_id=$2 FOR UPDATE OF a', [artistId,user.organization_id]);
     if (!artist.rowCount) { await tx.query('ROLLBACK'); return NextResponse.json({ error: 'Artist not found.' }, { status: 404 }); }
-    if(action==='DEACTIVATE'){
+    if(action==='DEACTIVATE'||action==='REACTIVATE'){
       const member=artist.rows[0];
       if(member.user_id&&!member.login_user_id){await tx.query('ROLLBACK');return NextResponse.json({error:'This profile has an invalid login link. Contact support.'},{status:409});}
-      if(member.role==='OWNER'||member.user_id===user.id){await tx.query('ROLLBACK');return NextResponse.json({error:'Studio owners cannot be deactivated here.'},{status:409});}
+      if(member.role==='OWNER'||member.user_id===user.id){await tx.query('ROLLBACK');return NextResponse.json({error:'Studio owners cannot be deactivated or reactivated here.'},{status:409});}
+      if(action==='REACTIVATE'){
+        if(!member.deactivated_at){await tx.query('COMMIT');return NextResponse.json({ok:true,bookingEnabled:member.booking_enabled});}
+        if(member.user_id&&(await tx.query('SELECT id FROM artists WHERE user_id=$1 AND id<>$2',[member.user_id,artistId])).rowCount){await tx.query('ROLLBACK');return NextResponse.json({error:'This login is linked to another profile. Contact support before restoring access.'},{status:409});}
+        if(member.user_id){
+          const restored=await tx.query('UPDATE auth_credentials SET active=true WHERE user_id=$1 RETURNING user_id',[member.user_id]);
+          if(restored.rowCount!==1){await tx.query('ROLLBACK');return NextResponse.json({error:'The linked login needs support before it can be restored.'},{status:409});}
+          await tx.query('DELETE FROM auth_sessions WHERE user_id=$1',[member.user_id]);
+          await tx.query('DELETE FROM auth_password_resets WHERE user_id=$1',[member.user_id]);
+        }
+        const bookingEnabled=parsed.data.bookingEnabled===true&&!member.requires_supervisor_approval;
+        await tx.query('UPDATE artists SET deactivated_at=NULL,booking_enabled=$1,receptionist_enabled=false WHERE id=$2 AND organization_id=$3',[bookingEnabled,artistId,user.organization_id]);
+        await tx.query('COMMIT');return NextResponse.json({ok:true,bookingEnabled});
+      }
       if(member.user_id&&(await tx.query('SELECT id FROM artists WHERE organization_id=$1 AND user_id=$2 AND id<>$3 AND deactivated_at IS NULL',[user.organization_id,member.user_id,artistId])).rowCount){await tx.query('ROLLBACK');return NextResponse.json({error:'This login is linked to another active profile. Contact support before deactivating it.'},{status:409});}
       await tx.query('UPDATE artists SET deactivated_at=coalesce(deactivated_at,now()),booking_enabled=false,receptionist_enabled=false WHERE id=$1 AND organization_id=$2',[artistId,user.organization_id]);
       if(member.user_id){

@@ -11,3 +11,11 @@ Validation: isolated PostgreSQL applies the exact production migration runner tw
 Deployment: apply the reviewed additive migration using scripts/render-teammate-deactivation-migrate.cjs against the pinned production target, then deploy. The runner verifies all migration hashes, requires 0042, preserves row counts, and records 0043 atomically. No credential or provider environment changes are needed.
 
 Rollback: redeploy the previous app while retaining the nullable column and triggers. Do not drop deactivation state or re-enable credentials as an automatic rollback; those would restore access. Any future reactivation must be an explicit owner-authorized operation. Preserve all history and linked provider accounts.
+
+## Reactivation
+
+Owners can now choose Reactivate teammate on a deactivated profile and confirm. Existing credentials are re-enabled; old sessions and password-reset links are not restored. Previously revoked invitations remain revoked. A profile without a linked login can receive a new invitation after reactivation. Shared login profiles and malformed cross-tenant user links fail closed for support review; owner profiles remain protected.
+
+The confirmation includes Enable new bookings for ordinary artists. The API defaults to leaving bookings disabled unless explicitly requested, and always leaves bookings disabled for supervised apprentices. Supervision flags are preserved. The AI receptionist stays off until an owner configures it. Repeated reactivation is idempotent and does not alter active settings or end a fresh session.
+
+Reactivation tests use synthetic PostgreSQL data: owner/staff/foreign-tenant permissions, genuine password sign-in before/after, old versus fresh sessions, restored appointment insertion, optional booking restoration, apprentice restrictions, preserved history, invitation state, shared-login rejection, and invalid tenant login links. Thirty focused checks pass with existing payment, calendar, invitation and password-reset regressions. Typecheck and production build pass. No migration or configuration change is required, and no real teammate is reactivated during verification.
