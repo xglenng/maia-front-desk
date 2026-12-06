@@ -30,7 +30,7 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
  const port=execFileSync('docker',['port',container!,'5432/tcp'],{encoding:'utf8'}).trim();assert.match(port,/^127\.0\.0\.1:\d+$/);
  const config={host:'127.0.0.1',port:Number(port.split(':')[1]),user:'postgres',password:'synthetic-local-only'};
  const database='artist_payments_'+randomUUID().replaceAll('-','');const admin=new Pool({...config,database:'postgres'});await admin.query(`CREATE DATABASE ${database}`);const local=new Pool({...config,database});
- const values={MAIA_ARTIST_PAYMENT_PROCESSORS_ENABLED:'true',MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:'true',MAIA_SQUARE_PAYMENTS_ENABLED:'true',SQUARE_REDIRECT_URI:'https://sandbox.example/api/integrations/square/callback',SQUARE_ENVIRONMENT:testEnvironment,SQUARE_APPLICATION_ID:testEnvironment==='production'?'sq0idp-synthetic':'sandbox-synthetic',SQUARE_APPLICATION_SECRET:'synthetic',COMPLIANCE_ENCRYPTION_KEY:randomBytes(32).toString('base64'),NEXT_PUBLIC_APP_URL:'https://sandbox.example',SQUARE_WEBHOOK_NOTIFICATION_URL:'https://sandbox.example/api/payments/square/webhook',SQUARE_WEBHOOK_SIGNATURE_KEY:'synthetic',MAIA_COUNTER_CARD_ENABLED:'true',STRIPE_SECRET_KEY:'sk_test_synthetic',STRIPE_COUNTER_WEBHOOK_SECRET:'whsec_synthetic'};
+ const values={MAIA_ARTIST_PAYMENT_PROCESSORS_ENABLED:'true',MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:'true',MAIA_SQUARE_PAYMENTS_ENABLED:'true',SQUARE_REDIRECT_URI:'https://sandbox.example/api/integrations/square/callback',SQUARE_ENVIRONMENT:testEnvironment,SQUARE_APPLICATION_ID:testEnvironment==='production'?'sq0idp-synthetic':'sandbox-synthetic',SQUARE_APPLICATION_SECRET:'synthetic',COMPLIANCE_ENCRYPTION_KEY:randomBytes(32).toString('base64'),NEXT_PUBLIC_APP_URL:'https://sandbox.example',MAIA_INVOICE_PUBLIC_URL:'https://invoices.example',SQUARE_WEBHOOK_NOTIFICATION_URL:'https://sandbox.example/api/payments/square/webhook',SQUARE_WEBHOOK_SIGNATURE_KEY:'synthetic',MAIA_COUNTER_CARD_ENABLED:'true',STRIPE_SECRET_KEY:'sk_test_synthetic',STRIPE_COUNTER_WEBHOOK_SECRET:'whsec_synthetic'};
  const previous=Object.keys(values).map(k=>process.env[k]);Object.assign(process.env,values);
  try{
   // Apply the actual incremental migration to the prior schema, preserving legacy Stripe rows.
@@ -121,12 +121,12 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
     const sender:any=async(input:any)=>{calls++;body=input.body;assert.equal(input.organizationId,org);assert.equal(input.artistId,artist);return {sid:'SM_synthetic_square',status:'queued',studioPhone:'+15555550100'};};
     await sendInvoiceSms(row,sender,delivery);assert.equal(calls,1);
     assert.match(body,/^Embellished Studios: Your invoice/);assert.equal((body.match(/https?:\/\//g)||[]).length,1);assert.ok(!body.includes('squareup'));assert.match(body,/Reply STOP/);assert.match(body,/Payment due by [A-Z][a-z]{2} \d+, \d{4},/);assert.ok(!body.includes('(UTC)'));
-    const url=body.match(/https:\/\/sandbox\.example\/i\/[^\s]+/)![0];const token=url.split('/').at(-1)!;assert.equal(token.length,43);assert.ok(url.length<90);
+    const url=body.match(/https:\/\/invoices\.example\/i\/[^\s]+/)![0];const token=url.split('/').at(-1)!;assert.equal(token.length,43);assert.ok(url.length<90);
     const {GET}=await import('@/app/i/[token]/route');
     const response=await GET(new Request(url),{params:Promise.resolve({token})});assert.equal(response.status,200);const html=await response.text();
     assert.match(html,/<meta property="og:title" content="Invoice from Embellished Studios">/);
-    assert.ok(html.includes(`og:image" content="https://sandbox.example/api/public/studio-logo/${logo}"`));
-    assert.ok(html.includes(`alt="Embellished Studios logo"`));assert.match(html,/Secure payment through Square/);assert.ok(html.includes(delivery.paymentUrl));
+    assert.ok(html.includes(`og:image" content="https://invoices.example/api/public/studio-logo/${logo}"`));
+    assert.ok(html.includes(`src="/api/public/studio-logo/${logo}" alt="Embellished Studios logo"`));assert.match(html,/Secure payment through Square/);assert.ok(html.includes(delivery.paymentUrl));
     const foreignUrl=createInvoiceShareUrl({...row,organizationId:foreign});assert.equal(await publicInvoiceShare(foreignUrl.split('/').at(-1)!),null);
     await sendInvoiceSms({...row,smsStatus:'SENT'},sender,delivery);assert.equal(calls,1,'Repeated sends do not duplicate SMS');
    }finally{if(oldSid===undefined)delete process.env.TWILIO_ACCOUNT_SID;else process.env.TWILIO_ACCOUNT_SID=oldSid;if(oldToken===undefined)delete process.env.TWILIO_AUTH_TOKEN;else process.env.TWILIO_AUTH_TOKEN=oldToken;}

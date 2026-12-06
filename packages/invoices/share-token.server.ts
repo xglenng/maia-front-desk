@@ -1,3 +1,4 @@
+import {invoicePublicOrigin} from './public-origin';
 import {safeSquareInvoiceUrl} from '@/packages/payments/square-finance';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
@@ -25,14 +26,13 @@ export function invoiceAccessReference(invoice:{hostedUrl:string|null;paymentPro
 export function createInvoiceShareUrl(invoice:{id:string;organizationId:string;hostedUrl:string|null;paymentProcessor?:string;squareEnvironment?:string|null;squareMerchantId?:string|null;squareInvoiceId?:string|null}){
  const paymentUrl=safeInvoicePaymentUrl(invoice.hostedUrl);
  if(!paymentUrl)throw Error('Create the invoice payment link first.');
- const origin=new URL(process.env.NEXT_PUBLIC_APP_URL||'');
- if(origin.protocol!=='https:'&&!(origin.protocol==='http:'&&['localhost','127.0.0.1'].includes(origin.hostname)))throw Error('Invoice sharing requires a secure app URL.');
+ const origin=invoicePublicOrigin();
  const parsed=access.parse({purpose:'invoice-share-v1',organizationId:invoice.organizationId,invoiceId:invoice.id,reference:invoiceAccessReference(invoice)});
  // Fixed-width binary payload avoids putting verbose JSON in every SMS. AES-GCM
  // still authenticates the tenant, invoice and current payment URL reference.
  const payload=Buffer.concat([Buffer.from(parsed.organizationId.replaceAll('-',''),'hex'),Buffer.from(parsed.invoiceId.replaceAll('-',''),'hex'),Buffer.from(parsed.reference,'hex')]);
  const token='v2.'+encryptComplianceBytes(payload).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
- return new URL(`/pay/invoice/${token}`,origin.origin).href;
+ return new URL(`/pay/invoice/${token}`,origin).href;
 }
 export function readInvoiceShareToken(token:string){
  if(token.length>1024)return null;
