@@ -1,7 +1,7 @@
 import { needsServiceQuote } from '@/packages/studio/service-duration-policy';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@db/index';
-import { clients, organizations, schedulingConnections, services, serviceProviderMappings } from '@db/schema';
+import { artists, clients, organizations, schedulingConnections, services, serviceProviderMappings } from '@db/schema';
 import { InternalSchedulingProvider } from './internal';
 import { SquareSchedulingProvider } from './square/provider';
 import { SquareApiError, type SquareErrorDetail } from './square/client';
@@ -82,6 +82,8 @@ async function resolveSchedulingAvailability(
   artistId: string,
   input: AvailabilityRequest,
 ): Promise<AvailabilityResult> {
+  const [artist]=await db.select({disabled:artists.deactivatedAt}).from(artists).where(and(eq(artists.id,artistId),eq(artists.organizationId,organizationId))).limit(1);
+  if(!artist||artist.disabled)return {status:'NOT_CONFIGURED',slots:[],message:'This teammate is not accepting new bookings.'};
   const [connection] = await db.select().from(schedulingConnections).where(and(
     eq(schedulingConnections.organizationId, organizationId),
     eq(schedulingConnections.artistId, artistId),
@@ -170,6 +172,13 @@ export async function createSchedulingBooking(
   artistId: string,
   input: import('./types').BookingRequest,
 ): Promise<import('./types').BookingResult> {
+  return db.transaction(async tx=>{
+    const result=await tx.execute(sql`SELECT id FROM artists WHERE id=${artistId} AND organization_id=${organizationId} AND deactivated_at IS NULL FOR SHARE`);
+    if(!result.rowCount)return {status:'NOT_CONFIGURED',message:'This teammate is not accepting new bookings.'};
+    return createSchedulingBookingForActiveArtist(organizationId,artistId,input);
+  });
+}
+async function createSchedulingBookingForActiveArtist(organizationId:string,artistId:string,input:import('./types').BookingRequest):Promise<import('./types').BookingResult>{
   const [connection] = await db.select().from(schedulingConnections).where(and(
     eq(schedulingConnections.organizationId, organizationId),
     eq(schedulingConnections.artistId, artistId),

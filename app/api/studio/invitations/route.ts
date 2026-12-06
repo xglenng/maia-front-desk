@@ -9,7 +9,7 @@ import { STAFF_INVITE_HOURS, staffInviteSchema } from '@/packages/auth/staff-inv
 
 async function get(request: NextRequest) {
   const user = (await identity(request))!;
-  const { rows } = await pool.query(`SELECT a.id,a.display_name,a.requires_supervisor_approval,a.calendar_color,
+  const { rows } = await pool.query(`SELECT a.id,a.deactivated_at,u.role AS login_role,a.display_name,a.requires_supervisor_approval,a.calendar_color,
     u.email AS login_email, i.id AS invitation_id,i.email AS invitation_email,i.expires_at,
     CASE WHEN i.id IS NULL THEN NULL WHEN i.revoked_at IS NOT NULL THEN 'REVOKED' WHEN i.accepted_at IS NOT NULL THEN 'ACCEPTED'
       WHEN i.expires_at <= now() THEN 'EXPIRED' ELSE 'PENDING' END AS invitation_status
@@ -50,8 +50,9 @@ async function post(request: NextRequest) {
       artistId = (await tx.query(`INSERT INTO artists(organization_id,display_name,requires_supervisor_approval,booking_enabled,calendar_color)
         VALUES($1,$2,$3,$4,$5) RETURNING id`, [user.organization_id,input.name,supervised,!supervised,color])).rows[0].id;
     }
-    const artist = (await tx.query('SELECT id,user_id FROM artists WHERE id=$1 AND organization_id=$2 FOR UPDATE', [artistId,user.organization_id])).rows[0];
+    const artist = (await tx.query('SELECT id,user_id,deactivated_at FROM artists WHERE id=$1 AND organization_id=$2 FOR UPDATE', [artistId,user.organization_id])).rows[0];
     if (!artist) { await tx.query('ROLLBACK'); return NextResponse.json({ error: 'Artist not found.' }, { status: 404 }); }
+    if (artist.deactivated_at) { await tx.query('ROLLBACK'); return NextResponse.json({error:'This teammate is deactivated.'}, {status:409}); }
     if (artist.user_id) { await tx.query('ROLLBACK'); return NextResponse.json({ error: 'This artist already has a linked login.' }, { status: 409 }); }
     await tx.query('UPDATE staff_invitations SET revoked_at=now() WHERE artist_id=$1 AND organization_id=$2 AND accepted_at IS NULL AND revoked_at IS NULL', [artistId,user.organization_id]);
     const raw = token();
@@ -69,15 +70,27 @@ async function post(request: NextRequest) {
 async function revoke(request: NextRequest) {
   const user = (await identity(request))!;
   const body = await request.json();
-  const parsed = z.object({ artistId:z.string().uuid(), action:z.enum(['REVOKE','SET_COLOR']).default('REVOKE'), color:z.string().optional() }).safeParse(body);
+  const parsed = z.object({ artistId:z.string().uuid(), action:z.enum(['REVOKE','SET_COLOR','DEACTIVATE']).default('REVOKE'), color:z.string().optional() }).safeParse(body);
   if (!parsed.success || (parsed.data.action === 'SET_COLOR' && !validArtistColor(parsed.data.color))) return NextResponse.json({error:'Choose a valid team color.'},{status:400});
   const { artistId, action, color } = parsed.data;
   const tx = await pool.connect();
   try {
     await tx.query('BEGIN');
-    const artist = await tx.query('SELECT id FROM artists WHERE id=$1 AND organization_id=$2 FOR UPDATE', [artistId,user.organization_id]);
+    const artist = await tx.query('SELECT a.id,a.user_id,u.id AS login_user_id,u.role FROM artists a LEFT JOIN users u ON u.id=a.user_id AND u.organization_id=a.organization_id WHERE a.id=$1 AND a.organization_id=$2 FOR UPDATE OF a', [artistId,user.organization_id]);
     if (!artist.rowCount) { await tx.query('ROLLBACK'); return NextResponse.json({ error: 'Artist not found.' }, { status: 404 }); }
-    if (action === 'SET_COLOR') await tx.query('UPDATE artists SET calendar_color=$1 WHERE id=$2 AND organization_id=$3', [color,artistId,user.organization_id]);
+    if(action==='DEACTIVATE'){
+      const member=artist.rows[0];
+      if(member.user_id&&!member.login_user_id){await tx.query('ROLLBACK');return NextResponse.json({error:'This profile has an invalid login link. Contact support.'},{status:409});}
+      if(member.role==='OWNER'||member.user_id===user.id){await tx.query('ROLLBACK');return NextResponse.json({error:'Studio owners cannot be deactivated here.'},{status:409});}
+      if(member.user_id&&(await tx.query('SELECT id FROM artists WHERE organization_id=$1 AND user_id=$2 AND id<>$3 AND deactivated_at IS NULL',[user.organization_id,member.user_id,artistId])).rowCount){await tx.query('ROLLBACK');return NextResponse.json({error:'This login is linked to another active profile. Contact support before deactivating it.'},{status:409});}
+      await tx.query('UPDATE artists SET deactivated_at=coalesce(deactivated_at,now()),booking_enabled=false,receptionist_enabled=false WHERE id=$1 AND organization_id=$2',[artistId,user.organization_id]);
+      if(member.user_id){
+        await tx.query('UPDATE auth_credentials SET active=false WHERE user_id=$1',[member.user_id]);
+        await tx.query('DELETE FROM auth_sessions WHERE user_id=$1',[member.user_id]);
+        await tx.query('DELETE FROM auth_password_resets WHERE user_id=$1',[member.user_id]);
+      }
+      await tx.query('UPDATE staff_invitations SET revoked_at=now() WHERE artist_id=$1 AND organization_id=$2 AND accepted_at IS NULL AND revoked_at IS NULL',[artistId,user.organization_id]);
+    }else if (action === 'SET_COLOR') await tx.query('UPDATE artists SET calendar_color=$1 WHERE id=$2 AND organization_id=$3', [color,artistId,user.organization_id]);
     else await tx.query('UPDATE staff_invitations SET revoked_at=now() WHERE artist_id=$1 AND organization_id=$2 AND accepted_at IS NULL AND revoked_at IS NULL', [artistId,user.organization_id]);
     await tx.query('COMMIT');
     return NextResponse.json({ ok: true });

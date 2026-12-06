@@ -7,6 +7,8 @@ export async function lockArtistCalendar(tx:Transaction,organizationId:string,ar
   await tx.execute(sql`SELECT id FROM artists WHERE organization_id=${organizationId} AND id=${artistId} FOR UPDATE`);
 }
 export async function nativeSlotAvailable(tx:Transaction,organizationId:string,artistId:string,startsAt:Date,endsAt:Date,excludeId?:string,skipBookableHours?:boolean) {
+  const [artist]=await tx.select({disabled:artists.deactivatedAt}).from(artists).where(and(eq(artists.id,artistId),eq(artists.organizationId,organizationId))).limit(1);
+  if(!artist||artist.disabled)return false;
   const now=new Date();
   const [rules,busy,[organization],timeOff]=await Promise.all([
     tx.select().from(availabilityRules).where(and(eq(availabilityRules.organizationId,organizationId),eq(availabilityRules.artistId,artistId),eq(availabilityRules.active,true))),

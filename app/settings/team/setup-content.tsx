@@ -4,12 +4,13 @@ import { ARTIST_COLORS } from '@/packages/studio/artist-colors';
 import UiIcon from '@/components/ui-icon';
 import { useSession } from '@/components/session-gate';
 
-type Artist = { calendar_color: string; id: string; display_name: string; requires_supervisor_approval: boolean; login_email: string | null; invitation_id: string | null; invitation_email: string | null; invitation_status: string | null; expires_at: string | null };
+type Artist = { deactivated_at:string|null; login_role:string|null; calendar_color: string; id: string; display_name: string; requires_supervisor_approval: boolean; login_email: string | null; invitation_id: string | null; invitation_email: string | null; invitation_status: string | null; expires_at: string | null };
 const field = { display: 'block', width: '100%', padding: 10, boxSizing: 'border-box' as const, marginTop: 6 };
 export default function TeamPage({embedded=false}:{embedded?:boolean}={}) {
  const Container=embedded?'section':'main';
   const user = useSession();
   const [artists,setArtists] = useState<Artist[]>([]);
+  const [deactivatingId,setDeactivatingId] = useState('');
   const [invitingId,setInvitingId] = useState('');
   const [name,setName] = useState('');
   const [memberType,setMemberType] = useState('ARTIST');
@@ -47,6 +48,14 @@ export default function TeamPage({embedded=false}:{embedded?:boolean}={}) {
     } catch (error) { setError(error instanceof Error ? error.message : 'Unable to revoke invitation.'); }
     finally { setBusy(false); }
   }
+  async function deactivate(id:string){
+    setBusy(true);setError('');setNotice('');
+    try{
+      const response=await fetch('/api/studio/invitations',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({artistId:id,action:'DEACTIVATE'})});
+      if(!response.ok)throw Error((await response.json()).error||'Unable to deactivate teammate.');
+      setDeactivatingId('');setInviteUrl('');setNotice('Teammate deactivated. Login and new bookings are blocked; history is preserved.');await load();
+    }catch(error){setError(error instanceof Error?error.message:'Unable to deactivate teammate.');}finally{setBusy(false);}
+  }
   async function saveColor(id:string,color:string) {
     setBusy(true);setError('');
     try {
@@ -74,8 +83,9 @@ export default function TeamPage({embedded=false}:{embedded?:boolean}={}) {
     <h2>Studio team</h2>{artists.map(artist => <section key={artist.id} className="team-member" style={{'--artist-color':artist.calendar_color} as CSSProperties}>
       <div className="team-person"><span className="team-avatar" aria-hidden="true">{artist.display_name.split(/\s+/).slice(0,2).map(word=>word[0]).join('')}</span><div><strong>{artist.display_name}</strong><p>{artist.requires_supervisor_approval ? 'Apprentice · owner approval required' : 'Artist'}</p></div></div>
       {artist.login_email ? <p className="team-status">Login linked: {artist.login_email}</p> : <p className="team-status">{artist.invitation_id ? `${artist.invitation_status}: ${artist.invitation_email}` : 'No login or invitation yet.'}</p>}
+      {artist.deactivated_at?<p className="team-status">Deactivated · login and new bookings blocked. History preserved.</p>:artist.login_role!=='OWNER'&&<div style={{marginTop:12}}>{deactivatingId===artist.id?<div role="group" aria-label={'Deactivate '+artist.display_name}><p>Deactivate {artist.display_name}? This signs them out, blocks their login and new bookings, and revokes pending invitations. Existing appointments, clients, conversations, and payment history stay saved.</p><button type="button" disabled={busy} onClick={()=>void deactivate(artist.id)}>Confirm deactivation</button> <button type="button" disabled={busy} onClick={()=>setDeactivatingId('')}>Cancel</button></div>:<button type="button" disabled={busy} onClick={()=>setDeactivatingId(artist.id)}>Deactivate teammate</button>}</div>}
       <fieldset className="team-colors"><legend>Color for {artist.display_name}</legend>{ARTIST_COLORS.map(color=><button key={color.value} type="button" className="color-swatch" style={{'--swatch':color.value} as CSSProperties} aria-label={`${color.name} for ${artist.display_name}`} aria-pressed={artist.calendar_color===color.value} disabled={busy} onClick={()=>void saveColor(artist.id,color.value)}>{artist.calendar_color===color.value&&<UiIcon name="check" width="18" height="18"/>}</button>)}</fieldset>
-      {!artist.login_email && <div style={{marginTop:12}}>
+      {!artist.deactivated_at && !artist.login_email && <div style={{marginTop:12}}>
         {invitingId === artist.id ? <form onSubmit={event => void create(event,artist.id)} style={{display:'grid',gap:10}}>
           <label>{artist.display_name}’s own email<input type="email" maxLength={254} required autoFocus value={existingEmail} onChange={event => setExistingEmail(event.target.value)} style={field}/></label>
           <small>Creates a login invitation for this existing profile. A replacement link revokes its previous link.</small>
@@ -83,7 +93,7 @@ export default function TeamPage({embedded=false}:{embedded?:boolean}={}) {
           <button type="button" disabled={busy} onClick={() => setInvitingId('')}>Cancel</button>
         </form> : <button type="button" disabled={busy} onClick={() => {setInvitingId(artist.id);setExistingEmail(artist.invitation_email || '');}}>{artist.invitation_id ? 'Create new invite' : 'Invite'}</button>}
       </div>}
-      {!artist.login_email && artist.invitation_status === 'PENDING' && <><small>Expires {artist.expires_at && new Date(artist.expires_at).toLocaleString()}</small><br/><button type="button" disabled={busy} onClick={() => void revoke(artist.id)}>Revoke invitation</button></>}
+      {!artist.deactivated_at && !artist.login_email && artist.invitation_status === 'PENDING' && <><small>Expires {artist.expires_at && new Date(artist.expires_at).toLocaleString()}</small><br/><button type="button" disabled={busy} onClick={() => void revoke(artist.id)}>Revoke invitation</button></>}
     </section>)}
   </Container>;
 }

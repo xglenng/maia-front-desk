@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes,createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {Pool} from 'pg';
+import {NextRequest} from 'next/server';
+import {pool} from '@/packages/db/src';
+import {PATCH,GET,POST} from '@/app/api/studio/invitations/route';
+import {POST as loginPOST} from '@/app/api/auth/login/route';
+import {identity} from '@/packages/auth/server';
+import {hashPassword} from '@/packages/auth/crypto';
+import {createSchedulingBooking} from '@/packages/scheduling/service';
+const container=process.env.MAIA_SQUARE_AUDIT_TEST_CONTAINER;
+test('owner deactivation blocks login and new bookings while preserving tenant history',{skip:!container},async t=>{
+ assert.match(container!,/^[a-f0-9]{64}$/);assert.equal(execFileSync('docker',['inspect','--format','{{index .Config.Labels "maia-purpose"}}',container!],{encoding:'utf8'}).trim(),'square-audit-integration');
+ const port=execFileSync('docker',['port',container!,'5432/tcp'],{encoding:'utf8'}).trim();assert.match(port,/^127\.0\.0\.1:\d+$/);
+ const config={host:'127.0.0.1',port:Number(port.split(':')[1]),user:'postgres',password:'synthetic-local-only'};
+ const database='deactivation_'+randomUUID().replaceAll('-','');const admin=new Pool({...config,database:'postgres'});await admin.query(`CREATE DATABASE ${database}`);const local=new Pool({...config,database});
+ const prior=process.env.NEXT_PUBLIC_APP_URL;process.env.NEXT_PUBLIC_APP_URL='https://test.example';
+ try{
+  await local.query(execFileSync('git',['show','a746126:packages/db/staging/schema.sql'],{encoding:'utf8'}));
+  await local.query(readFileSync('packages/db/drizzle/0042_artist_payment_processors.sql','utf8'));
+  const org=randomUUID(),foreign=randomUUID(),owner=randomUUID(),staff=randomUUID(),foreignUser=randomUUID(),artist=randomUUID(),ownerArtist=randomUUID(),foreignArtist=randomUUID(),pendingArtist=randomUUID();
+  await local.query("INSERT INTO organizations(id,name,slug) VALUES($1,'Synthetic','synthetic'),($2,'Foreign','foreign')",[org,foreign]);
+  await local.query("INSERT INTO users(id,organization_id,email,name,role) VALUES($1,$2,'owner@example.test','Owner','OWNER'),($3,$2,'staff@example.test','Staff','ARTIST'),($4,$5,'other@example.test','Other','OWNER')",[owner,org,staff,foreignUser,foreign]);
+  await local.query("INSERT INTO artists(id,organization_id,user_id,display_name) VALUES($1,$2,$3,'Staff'),($4,$2,$5,'Owner'),($6,$7,$8,'Foreign'),($9,$2,NULL,'Pending')",[artist,org,staff,ownerArtist,owner,foreignArtist,foreign,foreignUser,pendingArtist]);
+  const client=randomUUID(),service=randomUUID(),appointment=randomUUID();
+  await local.query("INSERT INTO clients(id,organization_id,first_name) VALUES($1,$2,'History client')",[client,org]);
+  await local.query("INSERT INTO services(id,organization_id,artist_id,name,service_type,pricing_type,duration_minutes,base_price_cents) VALUES($1,$2,$3,'History service','TATTOO','FIXED',60,100)",[service,org,artist]);
+  await local.query("INSERT INTO appointments(id,organization_id,artist_id,client_id,service_id,starts_at,ends_at,status) VALUES($1,$2,$3,$4,$5,now()+interval '1 day',now()+interval '1 day 1 hour','CONFIRMED')",[appointment,org,artist,client,service]);
+  await local.query("INSERT INTO studio_invoices(organization_id,artist_id,created_by_user_id,request_id,client_name,client_email,lines,total_cents) VALUES($1,$2,$3,$4,'History client','', '[]',100)",[org,artist,owner,randomUUID()]);
+  await local.query("INSERT INTO payments(organization_id,appointment_id,amount_cents,status) VALUES($1,$2,100,'SUCCEEDED')",[org,appointment]);
+  const conversation=randomUUID();await local.query("INSERT INTO conversations(id,organization_id,artist_id,client_id,channel) VALUES($1,$2,$3,$4,'SMS')",[conversation,org,artist,client]);
+  await local.query("INSERT INTO messages(conversation_id,sender_type,role,content) VALUES($1,'CLIENT','user','Synthetic history')",[conversation]);
+  const journal=JSON.parse(readFileSync('packages/db/drizzle/meta/_journal.json','utf8')).entries;
+  await local.query('CREATE SCHEMA drizzle; CREATE TABLE drizzle.__drizzle_migrations(id serial PRIMARY KEY,hash text NOT NULL,created_at bigint)');
+  for(const entry of journal.slice(0,43))await local.query('INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES($1,$2)',[createHash('sha256').update(readFileSync('packages/db/drizzle/'+entry.tag+'.sql')).digest('hex'),entry.when]);
+  const migration=await import('../../../scripts/render-teammate-deactivation-migrate.cjs');
+  const migrationClient=await local.connect();try{assert.equal((await migration.apply(migrationClient)).historyPreserved,true);assert.equal((await migration.apply(migrationClient)).alreadyApplied,true);}finally{migrationClient.release();}
+
+  assert.equal((await local.query('SELECT deactivated_at FROM artists WHERE id=$1',[artist])).rows[0].deactivated_at,null);
+  t.mock.method(pool,'query',local.query.bind(local));t.mock.method(pool,'connect',local.connect.bind(local));
+  const tokens=new Map<string,string>();
+  for(const [id,name] of [[owner,'owner'],[staff,'staff'],[foreignUser,'foreign']]){const raw=randomBytes(32).toString('hex');tokens.set(name,raw);await local.query('INSERT INTO auth_credentials(user_id,password_hash) VALUES($1,$2)',[id,hashPassword('synthetic-password')]);await local.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash('sha256').update(raw).digest('hex'),id]);}
+  const req=(id:string,who='owner',action='DEACTIVATE')=>new NextRequest('https://test.example/api/studio/invitations',{method:'PATCH',headers:{origin:'https://test.example',cookie:'inkflow_session='+tokens.get(who),'content-type':'application/json'},body:JSON.stringify({artistId:id,action})});
+  assert.ok(await identity(req(artist,'staff')));
+  assert.equal((await PATCH(req(artist,'staff'),undefined)).status,403);
+  assert.equal((await PATCH(req(foreignArtist),undefined)).status,404);
+  assert.equal((await PATCH(req(ownerArtist),undefined)).status,409);
+  const before=(await local.query('SELECT (SELECT count(*) FROM clients) AS clients,(SELECT count(*) FROM appointments) AS appointments,(SELECT count(*) FROM services) AS services,(SELECT count(*) FROM studio_invoices) AS invoices,(SELECT count(*) FROM payments) AS payments,(SELECT count(*) FROM messages) AS messages')).rows;
+  assert.equal((await PATCH(req(artist),undefined)).status,200);
+  const row=(await local.query('SELECT * FROM artists WHERE id=$1',[artist])).rows[0];assert.ok(row.deactivated_at);assert.equal(row.booking_enabled,false);assert.equal(row.receptionist_enabled,false);
+  assert.equal(await identity(req(artist,'staff')),null);
+  const login=await loginPOST(new NextRequest('https://test.example/api/auth/login',{method:'POST',headers:{origin:'https://test.example','content-type':'application/json'},body:JSON.stringify({email:'staff@example.test',password:'synthetic-password'})}));assert.equal(login.status,401);assert.ok(await identity(req(ownerArtist)));
+  assert.equal((await local.query('SELECT active FROM auth_credentials WHERE user_id=$1',[staff])).rows[0].active,false);
+  assert.equal((await local.query('SELECT 1 FROM auth_sessions WHERE user_id=$1',[staff])).rowCount,0);
+  assert.deepEqual((await local.query('SELECT (SELECT count(*) FROM clients) AS clients,(SELECT count(*) FROM appointments) AS appointments,(SELECT count(*) FROM services) AS services,(SELECT count(*) FROM studio_invoices) AS invoices,(SELECT count(*) FROM payments) AS payments,(SELECT count(*) FROM messages) AS messages')).rows,before);
+  assert.equal((await PATCH(req(artist),undefined)).status,200,'deactivation is idempotent');
+  await assert.rejects(local.query('UPDATE artists SET booking_enabled=true WHERE id=$1',[artist]),/Deactivated teammates/);
+  await assert.rejects(local.query("INSERT INTO appointments(organization_id,artist_id,client_id,service_id,starts_at,ends_at,status) VALUES($1,$2,$3,$4,now()+interval '2 days',now()+interval '2 days 1 hour','CONFIRMED')",[org,artist,client,service]),/Booking is disabled/);
+  await assert.rejects(local.query("UPDATE appointments SET starts_at=starts_at+interval '1 day' WHERE id=$1",[appointment]),/Booking is disabled/);
+  await local.query("UPDATE appointments SET status='CANCELLED',notes='History preserved' WHERE id=$1",[appointment]);
+  assert.equal((await createSchedulingBooking(org,artist,{serviceId:service,clientId:client} as any)).status,'NOT_CONFIGURED');
+  const inviteId=randomUUID();await local.query("INSERT INTO staff_invitations(id,organization_id,artist_id,invited_by_user_id,email,token_hash,expires_at) VALUES($1,$2,$3,$4,'pending@example.test',$5,now()+interval '1 day')",[inviteId,org,pendingArtist,owner,'a'.repeat(64)]);
+  assert.equal((await PATCH(req(pendingArtist),undefined)).status,200);assert.ok((await local.query('SELECT revoked_at FROM staff_invitations WHERE id=$1',[inviteId])).rows[0].revoked_at);
+  const again=new NextRequest('https://test.example/api/studio/invitations',{method:'POST',headers:{origin:'https://test.example',cookie:'inkflow_session='+tokens.get('owner'),'content-type':'application/json'},body:JSON.stringify({artistId:pendingArtist,email:'pending@example.test'})});assert.equal((await POST(again,undefined)).status,409);
+  const listing=await GET(new NextRequest('https://test.example/api/studio/invitations',{headers:{cookie:'inkflow_session='+tokens.get('owner')}}),undefined);assert.equal(listing.status,200);assert.ok((await listing.json()).artists.find((a:any)=>a.id===artist).deactivated_at);
+ }finally{t.mock.restoreAll();await local.end();await admin.query(`DROP DATABASE ${database} WITH (FORCE)`);await admin.end();if(prior===undefined)delete process.env.NEXT_PUBLIC_APP_URL;else process.env.NEXT_PUBLIC_APP_URL=prior;}
+});

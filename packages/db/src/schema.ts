@@ -109,6 +109,7 @@ export const artists = pgTable("artists", {
   displayName: text("display_name").notNull(),
   bio: text("bio"),
   calendarColor: text("calendar_color"),
+  deactivatedAt: timestamp("deactivated_at", {withTimezone:true}),
   bookingEnabled: boolean("booking_enabled").default(true).notNull(),
   requiresSupervisorApproval: boolean("requires_supervisor_approval").default(false).notNull(),
   minimumPriceCents: integer("minimum_price_cents").default(15000).notNull(),

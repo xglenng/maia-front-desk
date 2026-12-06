@@ -35,6 +35,7 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
  try{
   // Apply the actual incremental migration to the prior schema, preserving legacy Stripe rows.
   await local.query(execFileSync('git',['show','a746126:packages/db/staging/schema.sql'],{encoding:'utf8'}));
+  await local.query(readFileSync('packages/db/drizzle/0043_teammate_deactivation.sql','utf8'));
   const org=randomUUID(),foreign=randomUUID(),owner=randomUUID(),staff=randomUUID(),otherOwner=randomUUID(),artist=randomUUID(),secondArtist=randomUUID(),foreignArtist=randomUUID();
   await local.query("INSERT INTO organizations(id,name,slug) VALUES($1,'Synthetic owner','first'),($2,'Foreign owner','second')",[org,foreign]);
   await local.query("INSERT INTO users(id,organization_id,email,name,role) VALUES($1,$2,'owner@example.test','Owner','OWNER'),($3,$2,'artist@example.test','Staff','ARTIST'),($4,$5,'foreign@example.test','Foreign','OWNER')",[owner,org,staff,otherOwner,foreign]);

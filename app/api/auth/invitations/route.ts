@@ -21,10 +21,10 @@ export async function POST(request: NextRequest) {
     if (!candidate) return invalid();
     tx = await pool.connect();
     await tx.query('BEGIN');
-    const artist = (await tx.query('SELECT id,user_id,display_name FROM artists WHERE id=$1 AND organization_id=$2 FOR UPDATE', [candidate.artist_id,candidate.organization_id])).rows[0];
+    const artist = (await tx.query('SELECT id,user_id,display_name,deactivated_at FROM artists WHERE id=$1 AND organization_id=$2 FOR UPDATE', [candidate.artist_id,candidate.organization_id])).rows[0];
     const invitation = (await tx.query(`SELECT id FROM staff_invitations WHERE token_hash=$1 AND organization_id=$2 AND artist_id=$3
       AND email=$4 AND expires_at>now() AND accepted_at IS NULL AND revoked_at IS NULL FOR UPDATE`, [hashedToken,candidate.organization_id,candidate.artist_id,input.email])).rows[0];
-    if (!artist || artist.user_id || !invitation) { await tx.query('ROLLBACK'); return invalid(); }
+    if (!artist || artist.deactivated_at || artist.user_id || !invitation) { await tx.query('ROLLBACK'); return invalid(); }
     // Same lock key as signup so concurrent account creation cannot claim this email twice.
     await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`signup-email:${input.email}`]);
     if ((await tx.query('SELECT id FROM users WHERE lower(btrim(email))=$1', [input.email])).rowCount) { await tx.query('ROLLBACK'); return invalid(); }
