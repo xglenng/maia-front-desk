@@ -55,7 +55,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
   const notificationPageRef=useRef(1);
   const notificationLoadId=useRef(0);
   const pageRefresh = usePageRefreshController(path);
-  const [themePreference, chooseTheme] = useThemePreference();
+  const [themePreference, chooseTheme, rememberTheme, chooseRememberTheme] = useThemePreference();
   const loadNotifications=useCallback(async(page=1)=>{
     const loadId=++notificationLoadId.current;
     try {
@@ -200,6 +200,11 @@ export default function SessionGate({ children }: { children: ReactNode }) {
               <a href="/help"><UiIcon name="help" />Help Desk</a>
               <button type="button" aria-busy={pageRefresh.refreshing} disabled={pageRefresh.refreshing} onClick={()=>void pageRefresh.refresh().then(()=>loadNotifications(notificationPageRef.current))}><UiIcon name="refresh" className={pageRefresh.refreshing?'session-spin':undefined}/>{pageRefresh.refreshing?'Refreshing…':'Refresh page'}</button>
               <button type="button" onClick={()=>chooseTheme(dark?'light':'dark')}><UiIcon name={dark?'sun':'moon'}/>{dark?'Switch to light mode':'Switch to dark mode'}</button>
+              <label className="session-theme-remember">
+                <input type="checkbox" checked={rememberTheme} onChange={event=>chooseRememberTheme(event.target.checked)} aria-describedby="session-theme-remember-help"/>
+                Remember on this device
+              </label>
+              <small id="session-theme-remember-help">Keep your theme across visits in this browser.</small>
             </div>
             <button className="session-signout" disabled={signingOut} onClick={async () => {
               setSigningOut(true); setSignOutError('');

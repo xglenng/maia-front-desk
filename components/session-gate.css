@@ -42,6 +42,8 @@ html[data-theme=dark] .launch-splash img{filter:none}
 .session-identity{padding:0 8px 12px;border-bottom:1px solid #eee8e2}
 .session-identity span{display:block;margin-top:3px;font-size:13px;overflow-wrap:anywhere}
 .session-menu-actions{border-top:1px solid #eee8e2;padding-top:8px}
+.session-theme-remember{display:flex;align-items:center;gap:8px;padding:8px 10px 2px;font-size:.875rem;cursor:pointer}
+.session-menu-actions #session-theme-remember-help{display:block;padding:0 10px 8px}
 .session-account-panel .session-menu-actions a,.session-account-panel .session-menu-actions button{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin:0;padding:10px 8px;border:0;border-radius:8px;background:transparent;color:#292522;font:inherit;font-size:14px;text-decoration:none;text-align:left}
 .session-menu-actions a:hover,.session-menu-actions button:hover{background:#f4f0f8}
 .session-menu-actions :is(a,button):focus-visible,.session-account-panel .session-signout:focus-visible,.session-notifications summary:focus-visible{outline:2px solid #68509b;outline-offset:2px}
