@@ -9,6 +9,18 @@ export function safeInvoicePaymentUrl(raw:string|null){
  if(safeSquareInvoiceUrl(raw))return safeSquareInvoiceUrl(raw);
  try{const url=new URL(raw||'');return url.protocol==='https:'&&['invoice.stripe.com','pay.stripe.com'].includes(url.hostname)&&!url.port&&!url.username&&!url.password?url.href:null;}catch{return null;}
 }
+/** SMS links must belong to the invoice's processor and the configured Square environment. */
+export function invoiceSmsPaymentUrl(invoice:{hostedUrl:string|null;paymentProcessor?:string;squareEnvironment?:string|null}){
+ if(invoice.paymentProcessor==='SQUARE'){
+  const url=safeSquareInvoiceUrl(invoice.hostedUrl);
+  if(!url)return null;
+  const environment=new URL(url).hostname.endsWith('squareupsandbox.com')?'sandbox':'production';
+  return invoice.squareEnvironment===environment?url:null;
+ }
+ if(invoice.paymentProcessor&&invoice.paymentProcessor!=='STRIPE')return null;
+ const url=safeInvoicePaymentUrl(invoice.hostedUrl);
+ return url&&['invoice.stripe.com','pay.stripe.com'].includes(new URL(url).hostname)?url:null;
+}
 export function invoiceAccessReference(invoice:{hostedUrl:string|null;paymentProcessor?:string;squareEnvironment?:string|null;squareMerchantId?:string|null;squareInvoiceId?:string|null}){return invoice.paymentProcessor==='SQUARE'&&invoice.squareInvoiceId&&invoice.squareMerchantId&&invoice.squareEnvironment?invoiceReference(`square:${invoice.squareEnvironment}:${invoice.squareMerchantId}:${invoice.squareInvoiceId}`):invoiceReference(safeInvoicePaymentUrl(invoice.hostedUrl)||'');}
 export function createInvoiceShareUrl(invoice:{id:string;organizationId:string;hostedUrl:string|null;paymentProcessor?:string;squareEnvironment?:string|null;squareMerchantId?:string|null;squareInvoiceId?:string|null}){
  const paymentUrl=safeInvoicePaymentUrl(invoice.hostedUrl);

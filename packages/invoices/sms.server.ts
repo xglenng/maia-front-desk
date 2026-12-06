@@ -7,7 +7,7 @@ import {db,pool} from '@/packages/db/src';
 import {clients,conversations,messages,studioInvoices,organizations} from '@/packages/db/src/schema';
 import {hasScopedSmsConsent,hasStudioSmsOptOutHistory} from '@/packages/consent/server';
 import {assertStudioSmsReady,sendStudioSms,StudioSmsUnavailableError} from '@/packages/integrations/studio-sms';
-import {createInvoiceShareUrl} from './share-token.server';
+import {createInvoiceShareUrl,invoiceSmsPaymentUrl} from './share-token.server';
 import {type InvoiceDelivery} from './delivery';
 export async function invoiceClient(organizationId:string,artistId:string,clientId:string,studioWide=false){
  // The caller authorizes the artist; clients remain isolated to this studio.
@@ -25,7 +25,7 @@ export async function invoiceSmsEligibility(row:typeof studioInvoices.$inferSele
  result.canRecordTransactionPermission=!await hasStudioSmsOptOutHistory({organizationId:row.organizationId,clientId:client.id});
  result.consent=await hasScopedSmsConsent({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,phone:client.phone})||await hasInvoiceSmsPermission({organizationId:row.organizationId,artistId:row.artistId,clientId:client.id,phone:client.phone,invoiceId:row.id});
  if(!result.consent)return {...result,reason:'Record the client’s permission to receive this invoice by text, or use an existing SMS opt-in.'};
- if(row.status!=='OPEN'||!row.hostedUrl||!/^https:\/\/(?:invoice|pay)\.stripe\.com\//.test(row.hostedUrl))return {...result,reason:'Create an open invoice payment link before sending.'};
+ if(row.status!=='OPEN'||!invoiceSmsPaymentUrl(row))return {...result,reason:'Create an open invoice payment link before sending.'};
  if(row.smsStatus==='SENT'&&!allowPreviouslySent)return {...result,reason:'This invoice was already submitted by SMS. Check delivery in Inbox.'};
  if(row.smsStatus!=='NOT_SENT'&&!(allowPreviouslySent&&row.smsStatus==='SENT'))return {...result,reason:'SMS delivery needs review in Inbox or with the provider before sending again.'};
  try{
@@ -43,7 +43,7 @@ export async function sendInvoiceSms(row:typeof studioInvoices.$inferSelect,send
  }
  if(row.smsStatus==='SENT'&&!resendRequestId)return {invoice:row,message:'Invoice SMS was already submitted. Check its delivery in Inbox.'};
  if(row.smsStatus!=='NOT_SENT'&&!(resendRequestId&&row.smsStatus==='SENT'))throw Error('SMS delivery needs review before sending again.');
- if(row.status!=='OPEN'||!row.clientId||!row.hostedUrl||!/^https:\/\/(?:invoice|pay)\.stripe\.com\//.test(row.hostedUrl))throw Error('Select an existing client and create an open invoice link first.');
+ if(row.status!=='OPEN'||!row.clientId||!invoiceSmsPaymentUrl(row))throw Error('Select an existing client and create an open invoice link first.');
  const eligibility=await invoiceSmsEligibility(row,Boolean(resendRequestId));
  if(!eligibility.eligible||!eligibility.phone)throw Error(eligibility.reason);
  const client={id:row.clientId,phone:eligibility.phone};

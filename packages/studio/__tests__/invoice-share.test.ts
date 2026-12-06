@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {encryptComplianceSecret} from '../../compliance/secrets';
-import {createInvoiceShareUrl,readInvoiceShareToken,invoiceReference,safeInvoicePaymentUrl} from '../../invoices/share-token.server';
+import {createInvoiceShareUrl,readInvoiceShareToken,invoiceReference,safeInvoicePaymentUrl,invoiceSmsPaymentUrl} from '../../invoices/share-token.server';
 
 test('invoice share tokens authenticate purpose, tenant, invoice and payment reference',t=>{
  const keys=['COMPLIANCE_ENCRYPTION_KEY','NEXT_PUBLIC_APP_URL'];const previous=keys.map(key=>process.env[key]);
@@ -21,4 +21,19 @@ test('invoice share tokens authenticate purpose, tenant, invoice and payment ref
  for(const hostedUrl of ['https://invoice.stripe.com.evil.test/i/x','javascript:alert(1)','http://invoice.stripe.com/i/x','https://user@invoice.stripe.com/i/x','https://invoice.stripe.com:444/i/x'])assert.equal(safeInvoicePaymentUrl(hostedUrl),null);
  assert.equal(safeInvoicePaymentUrl('https://pay.stripe.com/invoice/x'),'https://pay.stripe.com/invoice/x');
  process.env.NEXT_PUBLIC_APP_URL='http://example.test';assert.throws(()=>createInvoiceShareUrl(invoice),/secure app URL/);
+});
+
+test('SMS URLs match the invoice processor and configured Square environment',t=>{
+ const previous=process.env.SQUARE_ENVIRONMENT;t.after(()=>{if(previous===undefined)delete process.env.SQUARE_ENVIRONMENT;else process.env.SQUARE_ENVIRONMENT=previous;});
+ for(const environment of ['production','sandbox'] as const){
+  process.env.SQUARE_ENVIRONMENT=environment;
+  const host=environment==='production'?'app.squareup.com':'app.squareupsandbox.com';
+  const row={paymentProcessor:'SQUARE',squareEnvironment:environment,hostedUrl:`https://${host}/pay-invoice/example`};
+  assert.equal(invoiceSmsPaymentUrl(row),row.hostedUrl);
+  for(const hostedUrl of [`https://${host}.evil.test/pay-invoice/x`,`http://${host}/pay-invoice/x`,`https://user@${host}/pay-invoice/x`,`https://${host}:444/pay-invoice/x`,`https://${host}/other/x`,'https://invoice.stripe.com/i/x','javascript:alert(1)'])assert.equal(invoiceSmsPaymentUrl({...row,hostedUrl}),null);
+  assert.equal(invoiceSmsPaymentUrl({...row,squareEnvironment:environment==='production'?'sandbox':'production'}),null);
+  assert.equal(invoiceSmsPaymentUrl({...row,hostedUrl:`https://${environment==='production'?'app.squareupsandbox.com':'app.squareup.com'}/pay-invoice/x`}),null);
+  assert.equal(invoiceSmsPaymentUrl({...row,paymentProcessor:'STRIPE'}),null);
+ }
+ assert.equal(invoiceSmsPaymentUrl({paymentProcessor:'STRIPE',hostedUrl:'https://invoice.stripe.com/i/x'}),'https://invoice.stripe.com/i/x');
 });

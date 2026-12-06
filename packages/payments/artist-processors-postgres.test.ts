@@ -102,6 +102,35 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
    const share=createInvoiceShareUrl(issued);assert.ok(readInvoiceShareToken(share.split('/').at(-1)!));assert.equal((await publicInvoiceShare(share.split('/').at(-1)!))?.processor,'SQUARE');
    const pdf=await previewGET(req('/api/invoices/preview?invoiceId='+issued.id),undefined);assert.equal(pdf.status,200);assert.equal(pdf.headers.get('content-type'),'application/pdf');
   });
+  await t.test('Square SMS uses compact branded share page with tenant logo and never contacts Twilio',async()=>{
+   const client=randomUUID(),logo=randomUUID();
+   const bytes=await (await import('sharp')).default({create:{width:32,height:16,channels:3,background:'#bdb5a7'}}).png().toBuffer();
+   await local.query("INSERT INTO clients(id,organization_id,first_name,phone) VALUES($1,$2,'Synthetic SMS client','+15555550101')",[client,org]);
+   await local.query("UPDATE organizations SET public_name='Embellished Studios' WHERE id=$1",[org]);
+   await local.query("INSERT INTO studio_logo_assets(id,organization_id,data,byte_length,sha256) VALUES($1,$2,$3,$4,$5)",[logo,org,bytes.toString('base64'),bytes.length,createHash('sha256').update(bytes).digest('hex')]);
+   await local.query('UPDATE studio_invoices SET client_id=$1 WHERE id=$2',[client,issued.id]);
+   await local.query("INSERT INTO phone_numbers(organization_id,artist_id,phone_number,provider,compliance_status) VALUES($1,$2,'+15555550100','twilio','APPROVED')",[org,artist]);
+   const oldSid=process.env.TWILIO_ACCOUNT_SID,oldToken=process.env.TWILIO_AUTH_TOKEN;
+   process.env.TWILIO_ACCOUNT_SID='AC_synthetic';process.env.TWILIO_AUTH_TOKEN='synthetic';
+   try{
+    const [row]=await db.select().from(studioInvoices).where(eq(studioInvoices.id,issued.id));
+    const {recordInvoiceSmsPermission}=await import('@/packages/invoices/sms-permission.server');
+    await recordInvoiceSmsPermission(row,owner,{phone:'+15555550101',method:'IN_PERSON',confirmed:true});
+    const {sendInvoiceSms}=await import('@/packages/invoices/sms.server');
+    let calls=0,body='';const delivery=(await syncSquareInvoice(row)).delivery;
+    const sender:any=async(input:any)=>{calls++;body=input.body;assert.equal(input.organizationId,org);assert.equal(input.artistId,artist);return {sid:'SM_synthetic_square',status:'queued',studioPhone:'+15555550100'};};
+    await sendInvoiceSms(row,sender,delivery);assert.equal(calls,1);
+    assert.match(body,/^Embellished Studios: Your invoice/);assert.equal((body.match(/https?:\/\//g)||[]).length,1);assert.ok(!body.includes('squareup'));assert.match(body,/Reply STOP/);
+    const url=body.match(/https:\/\/sandbox\.example\/pay\/invoice\/[^\s]+/)![0];const token=url.split('/').at(-1)!;assert.ok(token.length<130);assert.ok(url.length<180);
+    const {GET}=await import('@/app/pay/invoice/[token]/route');
+    const response=await GET(new Request(url),{params:Promise.resolve({token})});assert.equal(response.status,200);const html=await response.text();
+    assert.match(html,/<meta property="og:title" content="Invoice from Embellished Studios">/);
+    assert.ok(html.includes(`og:image" content="https://sandbox.example/api/public/studio-logo/${logo}"`));
+    assert.ok(html.includes(`alt="Embellished Studios logo"`));assert.match(html,/Secure payment through Square/);assert.ok(html.includes(delivery.paymentUrl));
+    const foreignUrl=createInvoiceShareUrl({...row,organizationId:foreign});assert.equal(await publicInvoiceShare(foreignUrl.split('/').at(-1)!),null);
+    await sendInvoiceSms({...row,smsStatus:'SENT'},sender,delivery);assert.equal(calls,1,'Repeated sends do not duplicate SMS');
+   }finally{if(oldSid===undefined)delete process.env.TWILIO_ACCOUNT_SID;else process.env.TWILIO_ACCOUNT_SID=oldSid;if(oldToken===undefined)delete process.env.TWILIO_AUTH_TOKEN;else process.env.TWILIO_AUTH_TOKEN=oldToken;}
+  });
   await t.test('old invoices stay on their original account after processor and calendar changes',async()=>{
    await local.query("INSERT INTO studio_payment_accounts(organization_id,stripe_account_id,charges_enabled,payouts_enabled,details_submitted,livemode) VALUES($1,'acct_test',true,true,true,false)",[org]);
    assert.equal((await settingsPOST(req('/api/payments/artists',{artistId:artist,processor:'STRIPE'}),undefined)).status,200);
