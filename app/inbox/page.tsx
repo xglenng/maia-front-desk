@@ -419,7 +419,7 @@ export default function InboxPage() {
             </div></details>}
 
             {requiresReview ? <p className="draft-mode-note">A studio owner must approve and send client replies. Save your edits in the draft above.</p> : detail.conversation.mode === "CLOSED" ? <div className="composer-lock"><strong>Conversation closed</strong><span>Reopen it before sending or generating a draft.</span><button type="button" className="plain-btn" disabled={working} onClick={() => action("REOPEN")}>Reopen conversation</button></div> : detail.conversation.replyMode === 'DRAFT' && detail.draft && !manualComposerOpen ? <button type="button" className="manual-reply-toggle" onClick={() => setManualComposerOpen(true)}>Write your own reply</button> : <form onSubmit={send} className="composer">
-              <textarea ref={manualReplyRef} aria-label="Reply as the studio" value={draft} onChange={event => setDraft(event.target.value)} placeholder="Reply as the studio…" maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason)} />
+              <textarea ref={manualReplyRef} aria-label="Reply as the studio" value={draft} onChange={event => { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); }} placeholder="Reply as the studio…" maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason)} />
 
               <div><span>{detail.smsReplyBlockReason ?? `${draft.length}/1600`}</span><button disabled={working || !draft.trim() || Boolean(detail.smsReplyBlockReason)}>{working ? "Sending…" : `Send ${detail.conversation.channel === "SMS" ? "SMS" : "reply"}`}</button></div>
             </form>}
