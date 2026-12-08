@@ -1,0 +1,13 @@
+# Estimate acceptance before available dates
+
+The inbox flow is save estimate → prepare and send the estimate reply → explicit client acceptance → draft dates. Every newly saved estimate has an opaque revision ID. The manual-message endpoint validates that the prepared reply includes the current Maia service, saved price and duration before attaching its estimate snapshot to the successfully submitted outbound message. An untagged message (including “Here is an estimate”), unsent draft, failed delivery or acceptance of an older revision does not qualify.
+
+Acceptance must answer the latest successfully submitted estimate: an affirmative first client response with no intervening artist question, or an unambiguous “I accept the estimate” after clarification. A later explicit rejection blocks dates. Questions and conditional acceptance fail closed. Changes to service, duration, amount or revision invalidate prior evidence. This estimate acceptance is separate from existing appointment price/date confirmation.
+
+Draft available dates validates the same evidence server-side, requires Draft for review and Maia scheduling, reads actual availability for the approved duration over the next 14 days, and saves a deterministic unsent draft in the HTTP request. It neither queues automation nor enables AI, sends a message, reserves a slot, books an appointment or initiates payment. It presents up to three distinct dates in the studio timezone. Empty availability is reported as no availability; provider errors fail rather than inventing slots.
+
+Drafts carry the estimate revision and are revalidated under the existing conversation lock on save and send claim. Legacy queued availability work is blocked without acceptance, and legacy availability drafts are hidden/unclaimable without it. Existing autonomous quote availability/booking paths also require acceptance. No production migration is needed; all snapshots use established JSON metadata fields. Rollback by reverting this release; preserve metadata/history.
+
+Validation: focused acceptance/draft/quote/provider policy tests, TypeScript and production build. Live UI checks use read-only inspection; no customer message, booking or payment is sent or created. Live acceptance is not fabricated for testing.
+
+Checks: 34 focused tests passed. Full suite before the final additional acceptance test: 533 passed, 37 skipped, nine failures matching the recorded baseline (source-contract checks and unavailable integration prerequisites). No lint script is defined; Next build runs its configured checks. No live accepted estimate was fabricated for an end-to-end send test.

@@ -1,3 +1,4 @@
+import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
 import { usesInternalScheduling } from '@/packages/scheduling/service';
 import { smsReplyBlockReason } from "@/packages/inbox/sms-reply";
 import { effectiveReplyMode } from '@/packages/inbox/draft-policy';
@@ -37,9 +38,12 @@ async function handleGET(request: NextRequest, { params }: Context) {
     .orderBy(desc(conversationEvents.createdAt));
   const { conversation, artist, client } = access.row;
   const replyMode = effectiveReplyMode(conversation.aiReplyMode, artist.aiMode, artist.requiresSupervisorApproval);
+  const quote = await getConversationQuote(access.user.organization_id, id);
+  const estimateProgress = await getEstimateProgress(access.user.organization_id, id, quote);
   return NextResponse.json({
+    estimateProgress,
     conversation: { ...conversation, replyMode, mode: conversationMode(conversation) },
-    quote: await getConversationQuote(access.user.organization_id, id),
+    quote,
     schedulingProvider: await usesInternalScheduling(access.user.organization_id, artist.id) ? 'INTERNAL' : 'SQUARE',
     quoteServices: await db.select({ id: services.id, name: services.name, durationMinutes: services.durationMinutes, basePriceCents: services.basePriceCents }).from(services).where(and(eq(services.organizationId, access.user.organization_id), eq(services.artistId, artist.id), or(eq(services.pricingType, 'QUOTE'), eq(services.serviceType, 'TATTOO')), eq(services.active, true))),
     artist: { id: artist.id, displayName: artist.displayName, calendarColor:artist.calendarColor, aiMode: artist.aiMode, requiresSupervisorApproval: artist.requiresSupervisorApproval },

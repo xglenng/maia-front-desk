@@ -1,3 +1,4 @@
+import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
 import { approvedQuoteWindow } from './approved-scheduling-policy';
 import {processorChoiceEnabled} from '@/packages/payments/artist-settings.server';
 import {depositSquareContext,newAppointmentProcessor} from '@/packages/payments/square-deposits.server';
@@ -137,6 +138,8 @@ export async function getSlots(ctx: AgentContext, input: { serviceId?: string; d
 }
 
 async function createApprovedQuoteBooking(ctx: AgentContext, input: { serviceId: string; start: string }) {
+  const approved = await getConversationQuote(ctx.organizationId, ctx.conversationId);
+  if ((await getEstimateProgress(ctx.organizationId, ctx.conversationId, approved)).status !== 'ACCEPTED') return { status: 'ESTIMATE_ACCEPTANCE_REQUIRED' as const, message: 'Send the estimate and wait for explicit client acceptance before scheduling.' };
   const client = await getClient(ctx);
   if (client.nameRequired) return { status: 'NAME_REQUIRED' as const, message: 'Ask for the client name before booking.' };
   return db.transaction(async tx => {

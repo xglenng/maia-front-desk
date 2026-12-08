@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { estimateProgress, datesDraft } from '../estimate-policy';
+const quote = { revisionId: 'revision-a', serviceId: 'service-a', priceCents: 12500, durationMinutes: 90 };
+const sent = { id: 'estimate', senderType: 'ARTIST', role: 'assistant', content: 'Estimate details', createdAt: new Date('2026-12-08T18:00:00Z'), metadata: { estimate: quote, status: 'sent' } };
+const reply = { id: 'acceptance', senderType: 'CLIENT', role: 'user', content: 'I accept the estimate', createdAt: new Date('2026-12-08T18:01:00Z'), metadata: null };
+test('saved estimates, untagged replies, failed delivery and drafts cannot unlock dates', () => {
+  assert.equal(estimateProgress(quote, []).status, 'UNSENT');
+  assert.equal(estimateProgress(quote, [{ ...sent, metadata: {} }, reply]).status, 'UNSENT');
+  for (const status of ['failed', 'undelivered', 'draft', '']) assert.equal(estimateProgress(quote, [{ ...sent, metadata: { estimate: quote, status } }, reply]).status, 'UNSENT');
+  assert.equal(estimateProgress(null, [sent, reply]).status, 'UNSENT');
+});
+test('acceptance follows successful sending of the exact current estimate', () => {
+  assert.equal(estimateProgress(quote, [sent]).status, 'AWAITING_ACCEPTANCE');
+  for (const content of ['Yes', 'I accept the estimate', 'Sounds good!', 'I accept.']) assert.deepEqual(estimateProgress(quote, [sent, { ...reply, content }]), { status: 'ACCEPTED', sentMessageId: sent.id, acceptedMessageId: reply.id });
+  assert.equal(estimateProgress(quote, [{ ...reply, createdAt: new Date('2026-12-08T17:59:00Z') }, sent]).status, 'AWAITING_ACCEPTANCE');
+});
+test('questions, conditional replies and staff messages are not client acceptance', () => {
+  for (const content of ['No', 'How much?', 'Yes, but can you lower the price?', 'I accept the estimate if it is $50']) assert.equal(estimateProgress(quote, [sent, { ...reply, content }]).status, 'AWAITING_ACCEPTANCE');
+  assert.equal(estimateProgress(quote, [sent, { ...reply, senderType: 'OWNER' }]).status, 'AWAITING_ACCEPTANCE');
+  assert.equal(estimateProgress(quote, [sent, { ...reply, role: 'assistant' }]).status, 'AWAITING_ACCEPTANCE');
+});
+test('an intervening artist question makes an ambiguous yes insufficient', () => {
+  const question = { ...sent, id: 'question', createdAt: new Date('2026-12-08T18:00:30Z'), content: 'Do you want color?', metadata: {} };
+  assert.equal(estimateProgress(quote, [sent, question, { ...reply, content: 'Yes' }]).status, 'AWAITING_ACCEPTANCE');
+});
+test('changing revision, service, amount or duration invalidates previous evidence', () => {
+  for (const change of [{ revisionId: 'revision-b' }, { serviceId: 'service-b' }, { priceCents: 13000 }, { durationMinutes: 120 }]) assert.equal(estimateProgress({ ...quote, ...change }, [sent, reply]).status, 'UNSENT');
+  const resent = { ...sent, id: 'resent', createdAt: new Date('2026-12-08T18:02:00Z') };
+  assert.equal(estimateProgress(quote, [sent, reply, resent]).status, 'AWAITING_ACCEPTANCE');
+});
+test('date drafts use real slots, the studio timezone, and distinct days', () => {
+  const body = datesDraft([{ start: '2026-12-09T16:00:00Z' }, { start: '2026-12-09T17:00:00Z' }, { start: '2026-12-10T16:00:00Z' }], 'America/Denver');
+  assert.match(body, /Dec 9.*9:00 AM MST/);
+  assert.match(body, /Dec 10/);
+  assert.equal((body.match(/•/g) || []).length, 2);
+  assert.match(body, /not reserved/);
+  assert.match(datesDraft([], 'America/Denver'), /don’t have an available time/);
+});
+
+test('explicit estimate acceptance can follow clarification, and later rejection blocks dates', () => {
+  const question = { ...sent, id: 'question', metadata: {}, createdAt: new Date('2026-12-08T18:00:30Z'), content: 'Any other questions?' };
+  assert.equal(estimateProgress(quote, [sent, question, reply]).status, 'ACCEPTED');
+  const rejection = { ...reply, id: 'rejection', content: 'No thanks', createdAt: new Date('2026-12-08T18:02:00Z') };
+  assert.equal(estimateProgress(quote, [sent, reply, rejection]).status, 'AWAITING_ACCEPTANCE');
+});

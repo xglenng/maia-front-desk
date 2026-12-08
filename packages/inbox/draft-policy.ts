@@ -6,6 +6,7 @@ export const draftDetailsSchema = z.object({
   sourceMessageId: z.string().uuid(),
   status: z.enum(['PENDING', 'SENDING', 'SENT', 'DISCARDED', 'REVIEW_REQUIRED']),
   automationJobId: z.string().uuid().optional(),
+  estimateRevisionId: z.string().uuid().optional(),
 });
 export type ReplyDraft = z.infer<typeof draftDetailsSchema> & { id: string };
 

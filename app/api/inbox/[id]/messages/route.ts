@@ -1,3 +1,6 @@
+import { approvedEstimateReply } from '@/packages/ai/src/reply-format';
+import { getConversationQuote } from '@/packages/inbox/quote-state.server';
+import { services } from '@db/schema';
 import { stripInternalReplyLabel } from '@/packages/ai/src/reply-format';
 import { cancelUndeliveredAiResponses } from '@/packages/automations/queue.server';
 import { claimReplyDraft, finishReplyDraft } from '@/packages/inbox/drafts.server';
@@ -15,7 +18,7 @@ import { smsReplyBlockReason } from "@/packages/inbox/sms-reply";
 import { hasScopedSmsConsent } from "@/packages/consent/server";
 
 type Context = { params: Promise<{ id: string }> };
-const bodySchema = z.object({ body: z.string().trim().max(1600).transform(stripInternalReplyLabel).pipe(z.string().min(1).max(1600)), draftId: z.string().uuid().optional() });
+const bodySchema = z.object({ body: z.string().trim().max(1600).transform(stripInternalReplyLabel).pipe(z.string().min(1).max(1600)), draftId: z.string().uuid().optional(), estimateRevisionId: z.string().uuid().optional() });
 
 async function handlePOST(request: NextRequest, { params }: Context) {
   const { id } = await params;
@@ -26,6 +29,14 @@ async function handlePOST(request: NextRequest, { params }: Context) {
   const { conversation, client } = access.row;
   if (access.row.artist.requiresSupervisorApproval && access.user.role !== 'OWNER') return NextResponse.json({ error: 'A studio owner must review and send this reply.' }, { status: 403 });
   if (conversation.status === "CLOSED") return NextResponse.json({ error: "Reopen this conversation before replying." }, { status: 409 });
+  let estimate: { revisionId: string; serviceId: string; priceCents: number; durationMinutes: number } | undefined;
+  if (parsed.data.estimateRevisionId) {
+    const quote = await getConversationQuote(access.user.organization_id, id);
+    if (!quote || !['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(quote.action) || quote.revisionId !== parsed.data.estimateRevisionId) return NextResponse.json({ error: 'The estimate changed. Prepare the current estimate reply again.' }, { status: 409 });
+    const [service] = await db.select({ name: services.name }).from(services).where(and(eq(services.id, quote.serviceId), eq(services.organizationId, access.user.organization_id), eq(services.artistId, conversation.artistId), eq(services.active, true))).limit(1);
+    if (!service || !parsed.data.body.includes(approvedEstimateReply(service.name, quote.priceCents, quote.durationMinutes))) return NextResponse.json({ error: 'Keep the prepared estimate sentence with its service, price and duration, or prepare the estimate reply again.' }, { status: 409 });
+    estimate = { revisionId: quote.revisionId!, serviceId: quote.serviceId, priceCents: quote.priceCents, durationMinutes: quote.durationMinutes };
+  }
   const draftId = parsed.data.draftId;
   if (draftId && !await claimReplyDraft(access.user.organization_id, id, draftId)) return NextResponse.json({ error: 'This draft is stale or has already been sent. Refresh before replying.' }, { status: 409 });
   let deliveryStarted = false;
@@ -70,7 +81,7 @@ async function handlePOST(request: NextRequest, { params }: Context) {
 
   const now = new Date();
   deliveryStarted = true;
-  const [message] = await db.insert(messages).values({ conversationId: id, senderType: access.user.role, role: "assistant", content: parsed.data.body, externalMessageId: providerMessageId, metadata: { ...providerMetadata, status: providerStatus, sentByUserId: access.user.id, ...(draftId ? { reviewedDraftId: draftId } : {}) } }).returning();
+  const [message] = await db.insert(messages).values({ conversationId: id, senderType: access.user.role, role: "assistant", content: parsed.data.body, externalMessageId: providerMessageId, metadata: { ...providerMetadata, status: providerStatus, sentByUserId: access.user.id, ...(estimate ? { estimate } : {}), ...(draftId ? { reviewedDraftId: draftId } : {}) } }).returning();
   await db.update(conversations).set({ lastMessageAt: now, updatedAt: now, inboundVersion: sql`${conversations.inboundVersion} + 1` }).where(eq(conversations.id, id));
   await cancelUndeliveredAiResponses(id, 'ARTIST_REPLIED');
   await db.insert(conversationEvents).values({ organizationId: access.user.organization_id, conversationId: id, userId: access.user.id, action: "MANUAL_REPLY_SENT", fromMode: conversation.aiEnabled ? "AI" : "HUMAN", toMode: conversation.aiEnabled ? "AI" : "HUMAN", details: { messageId: message.id, providerMessageId, channel: conversation.channel } });

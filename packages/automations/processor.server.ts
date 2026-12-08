@@ -1,3 +1,5 @@
+import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
+import { getConversationQuote } from '@/packages/inbox/quote-state.server';
 import { finalizeQuoteHandoff } from '@/packages/inbox/quote-handoff.server';
 import { autoReplyStillAllowed } from '@/packages/inbox/drafts.server';
 import 'server-only';
@@ -147,6 +149,7 @@ async function processAiResponse(job: ClaimedAutomationJob, payload: Record<stri
     const [quoteEvent] = await db.select().from(conversationEvents).where(and(eq(conversationEvents.id, payload.quoteEventId), eq(conversationEvents.organizationId, job.organizationId), eq(conversationEvents.conversationId, conversation.id), eq(conversationEvents.action, 'QUOTE_AI_SCHEDULING'))).limit(1);
     const [latestQuoteEvent] = await db.select({ id: conversationEvents.id }).from(conversationEvents).where(and(eq(conversationEvents.organizationId, job.organizationId), eq(conversationEvents.conversationId, conversation.id), inArray(conversationEvents.action, ['QUOTE_REQUESTED', 'QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING', 'QUOTE_BOOKING_LINKED', 'QUOTE_ACCEPTED']))).orderBy(desc(conversationEvents.createdAt)).limit(1);
     if (!quoteEvent || latestQuoteEvent?.id !== quoteEvent.id) { await completeJob(job, 'CANCELLED', 'INVALID_QUOTE_REFERENCE'); return { id: job.id, status: 'CANCELLED' }; }
+    if ((await getEstimateProgress(job.organizationId, conversation.id, await getConversationQuote(job.organizationId, conversation.id))).status !== 'ACCEPTED') { await completeJob(job, 'CANCELLED', 'ESTIMATE_ACCEPTANCE_REQUIRED'); return { id: job.id, status: 'CANCELLED' }; }
     quoteAvailabilityOnly = true;
   }
   const generated = await findGeneratedMessage(job);
