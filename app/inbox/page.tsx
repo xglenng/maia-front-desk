@@ -323,7 +323,7 @@ export default function InboxPage() {
     </header>
 
     {schedulingNotice && <div className="inbox-alert" role="status">{schedulingNotice}</div>}
-    {error && <div className="inbox-alert" role="alert">{error}<button onClick={() => setError(null)}>×</button></div>}
+    {error && <div className="inbox-alert" role="alert"><div>{error}{detail && (/^Map this tattoo service to Square/.test(error) || /^Map this service to a \d+-minute Square variation/.test(error)) && <a className="inbox-error-action" href={`/settings/scheduling?artistId=${encodeURIComponent(detail.artist.id)}#service-mappings`}>Update Square service mapping →</a>}</div><button aria-label="Dismiss error" onClick={() => setError(null)}>×</button></div>}
     {setupShortcuts?.smsNumber && !dismissedSetupShortcuts.smsNumber && <div className="inbox-setup-shortcut inbox-number-banner">
       <a href="/settings/sms?tab=phone"><strong>Your SMS number</strong><span>{setupShortcuts.smsNumber}</span></a>
       <button type="button" className="inbox-setup-dismiss" onClick={() => dismissSetupShortcut("smsNumber")} aria-label="Dismiss SMS number banner" title="Dismiss on this device">×</button>

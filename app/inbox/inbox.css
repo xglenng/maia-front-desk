@@ -60,3 +60,4 @@
  .inbox-setup-shortcut { flex: 0 0 auto; }
  .conversation-open > .inbox-number-banner, .conversation-open > .inbox-setup-shortcuts { display: none; }
 }
+.inbox-error-action { display: block; width: fit-content; margin-top: 8px; color: inherit; font-weight: 700; text-underline-offset: 3px; }

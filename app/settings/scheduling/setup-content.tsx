@@ -282,7 +282,7 @@ export default function SchedulingSettingsPage({embedded=false}:{embedded?:boole
         </>}
       </section>
       <section style={panel}>
-        <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Service mappings</h2>
+        <h2 id="service-mappings" style={{ margin: '0 0 6px', fontSize: 18 }}>Service mappings</h2>
         <p style={muted}>Map each active Maia service to a Square bookable service. Maia checks availability only for saved mappings.</p>
         {!locationSaved ? <p>Select and save a Square location to manage mappings.</p> : data.services.length === 0 ? <p>No active Maia services are configured. Add services under Services &amp; Pricing first.</p> : data.services.map(service => {
           const mapping = data.mappings.find(item => item.serviceId === service.id && item.locationId === locationId);
