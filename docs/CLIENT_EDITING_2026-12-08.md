@@ -1,0 +1,11 @@
+# Client directory editing
+
+The Clients dashboard now offers Edit for each accessible client. A modal edits first/last name, phone, email, and notes on the same record. GET/PATCH `/api/clients/[id]` use authenticated organization context; owners access their studio, other artists require an existing client association through artist_clients, appointments, non-test conversations, or invoices. Supervised artist restrictions continue to use the auth wrapper.
+
+Only the four requested profile fields are accepted (name is represented by first/last). Unknown fields, including consent flags, are rejected. Phone/email may be cleared; numbers normalize using the existing client validator. Duplicate studio phone numbers and stale edits return 409. A shared system walk-in client cannot be edited here.
+
+When the phone stays the same, consent flags/timestamp remain unchanged. A number change clears current SMS/marketing permission and sets SMS status to NOT_REQUESTED; new consent must be collected independently. Consent evidence and linked appointment/conversation/payment records are not deleted or reassigned. No provider calls or messages occur on edit. Existing provider/customer IDs and social identities remain untouched.
+
+No database migration. Rollback by deploying the prior application commit; saved profile corrections remain. AI draft mode and Meta routing are unrelated and unchanged.
+
+Validation: synthetic local PostgreSQL route integration verifies tenant and artist scope, unauthenticated/cross-origin rejection, consent-field rejection, contact normalization, duplicate/stale protection, unchanged-number consent preservation, new-number reset, and preserved conversation/message references. No external requests are allowed in that test. The production UI is verified by opening and cancelling the editor; do not change real client records solely for smoke testing.

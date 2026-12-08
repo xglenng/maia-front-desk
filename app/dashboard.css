@@ -18,3 +18,12 @@
 .clients-panel .client-add-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;flex-shrink:0;line-height:1}
 .client-add-icon{font-size:22px;font-weight:400;line-height:1}
 @media(max-width:700px){.clients-panel .client-add-button{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:50%;gap:0}.client-add-button .client-add-label{display:none}.client-add-button .client-add-icon{font-size:28px}}
+
+.client-edit-button { padding: 8px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: inherit; cursor: pointer; }
+.client-edit-dialog { width: min(520px, calc(100vw - 32px)); max-height: 90dvh; overflow: auto; border: 1px solid #514a43; border-radius: 18px; padding: 24px; background: var(--paper); color: var(--ink); }
+.client-edit-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.client-edit-dialog label { display: grid; gap: 6px; margin-top: 14px; }
+.client-edit-dialog input, .client-edit-dialog textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #70665d; border-radius: 8px; color: inherit; background: transparent; font: inherit; }
+.client-edit-dialog p { font-size: 14px; line-height: 1.5; }
+.client-edit-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; }
+.client-edit-actions button { padding: 10px 18px; border-radius: 10px; cursor: pointer; }
