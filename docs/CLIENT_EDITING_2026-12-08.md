@@ -9,3 +9,7 @@ When the phone stays the same, consent flags/timestamp remain unchanged. A numbe
 No database migration. Rollback by deploying the prior application commit; saved profile corrections remain. AI draft mode and Meta routing are unrelated and unchanged.
 
 Validation: synthetic local PostgreSQL route integration verifies tenant and artist scope, unauthenticated/cross-origin rejection, consent-field rejection, contact normalization, duplicate/stale protection, unchanged-number consent preservation, new-number reset, and preserved conversation/message references. No external requests are allowed in that test. The production UI is verified by opening and cancelling the editor; do not change real client records solely for smoke testing.
+
+## Mobile layout
+
+At 700px and below the directory uses vertically stacked cards instead of a minimum-width table. Phone, email, created date, status, and Edit stack beneath the client name; long values wrap. Desktop retains the table and now includes email. This is a presentation-only follow-up; editing and consent behavior are unchanged.

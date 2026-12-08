@@ -27,3 +27,19 @@
 .client-edit-dialog p { font-size: 14px; line-height: 1.5; }
 .client-edit-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; }
 .client-edit-actions button { padding: 10px 18px; border-radius: 10px; cursor: pointer; }
+
+@media (max-width: 700px) {
+  .clients-panel { min-width: 0; overflow: visible; }
+  .clients-panel .client-search { min-width: 0; width: 100%; }
+  .clients-panel .client-search input { min-width: 0; width: 100%; font-size: 16px; }
+  .clients-panel table, .clients-panel tbody { display: block; width: 100%; min-width: 0; }
+  .clients-panel thead { display: none; }
+  .clients-panel tbody { display: grid; gap: 14px; }
+  .clients-panel tbody tr { display: block; padding: 16px; border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+  .clients-panel tbody td { display: block; padding: 8px 0; border: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .clients-panel tbody td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  .clients-panel .table-client { align-items: flex-start; font-size: 16px; }
+  .clients-panel .avatar { flex-shrink: 0; }
+  .clients-panel .client-row-actions { margin-top: 8px; }
+  .clients-panel .client-edit-button { width: 100%; min-height: 44px; font-size: 15px; }
+}
