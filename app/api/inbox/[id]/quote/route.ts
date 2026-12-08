@@ -7,6 +7,7 @@ import { accessibleConversation } from '@/packages/inbox/server';
 import { getConversationQuote } from '@/packages/inbox/quote-state.server';
 import { approvedQuoteDeposit, matchesQuoteBooking, quoteActionSchema } from '@/packages/inbox/quote-policy';
 import { squareClientForConnection } from '@/packages/scheduling/square/resources';
+import { usesInternalScheduling } from '@/packages/scheduling/service';
 import { squareSafeNumber } from '@/packages/scheduling/square/client';
 import { cancelUndeliveredAiResponses, enqueueAiResponse } from '@/packages/automations/queue.server';
 
@@ -32,8 +33,10 @@ async function handlePOST(request: NextRequest, { params }: Context) {
   } else if (action.action === 'AI_SCHEDULE' || action.action === 'MANUAL_SCHEDULE') {
     const quote = await getConversationQuote(org, id);
     if (!quote || !['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(quote.action)) return NextResponse.json({ error: 'Save an approved quote before choosing how to schedule.' }, { status: 409 });
+    const [quotedService] = await db.select({ id: services.id }).from(services).where(and(eq(services.id, quote.serviceId), eq(services.organizationId, org), eq(services.artistId, artistId), eq(services.active, true))).limit(1);
+    if (!quotedService) return NextResponse.json({ error: 'Choose an active Maia service for this artist and save the estimate again.' }, { status: 409 });
     if (action.action === 'AI_SCHEDULE' && quote.action === 'QUOTE_AI_SCHEDULING') return NextResponse.json({ ok: true });
-    if (action.action === 'AI_SCHEDULE') {
+    if (action.action === 'AI_SCHEDULE' && !await usesInternalScheduling(org, artistId)) {
       const [connection] = await db.select().from(schedulingConnections).where(and(eq(schedulingConnections.organizationId, org), eq(schedulingConnections.artistId, artistId), eq(schedulingConnections.provider, 'SQUARE'), eq(schedulingConnections.status, 'CONNECTED'))).limit(1);
       const [mapping] = connection?.locationId ? await db.select().from(serviceProviderMappings).where(and(eq(serviceProviderMappings.organizationId, org), eq(serviceProviderMappings.artistId, artistId), eq(serviceProviderMappings.serviceId, quote.serviceId), eq(serviceProviderMappings.schedulingConnectionId, connection.id), eq(serviceProviderMappings.locationId, connection.locationId))).limit(1) : [];
       if (!connection || !mapping) return NextResponse.json({ error: 'Map this tattoo service to Square in Settings → Scheduling first.' }, { status: 409 });

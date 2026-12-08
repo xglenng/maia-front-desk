@@ -1,3 +1,4 @@
+import { approvedQuoteWindow } from './approved-scheduling-policy';
 import {processorChoiceEnabled} from '@/packages/payments/artist-settings.server';
 import {depositSquareContext,newAppointmentProcessor} from '@/packages/payments/square-deposits.server';
 import {assertSquarePaymentsEnabled,requireSquarePaymentScopes} from '@/packages/payments/square-policy';
@@ -150,6 +151,17 @@ async function createApprovedQuoteBooking(ctx: AgentContext, input: { serviceId:
     if (!Number.isFinite(selectedStart.getTime()) || selectedStart.getTime() <= Date.now()) return { status: 'SLOT_UNAVAILABLE' as const, message: 'Choose a future available time.' };
     const canonicalStart = selectedStart.toISOString();
     const idempotencyKey = crypto.createHash('sha256').update([ctx.organizationId, ctx.conversationId, event.id, canonicalStart].join(':')).digest('hex');
+    if (await usesInternalScheduling(ctx.organizationId, ctx.artistId)) {
+      const window = approvedQuoteWindow(canonicalStart, quote.durationMinutes);
+      if (!window) return { status: 'SLOT_UNAVAILABLE' as const, message: 'Choose a future available time.' };
+      const { endsAt } = window;
+      await lockArtistCalendar(tx, ctx.organizationId, ctx.artistId);
+      if (!await nativeSlotAvailable(tx, ctx.organizationId, ctx.artistId, selectedStart, endsAt)) return { status: 'SLOT_UNAVAILABLE' as const, message: 'That appointment time is no longer available.' };
+      const depositCents = approvedQuoteDeposit(quote.priceCents, service);
+      const [appointment] = await tx.insert(appointments).values({ organizationId: ctx.organizationId, artistId: ctx.artistId, clientId: ctx.clientId, conversationId: ctx.conversationId, serviceId: service.id, startsAt: selectedStart, endsAt, status: depositCents ? 'PAYMENT_PENDING' : 'CONFIRMED', priceCents: quote.priceCents, depositCents: depositCents || null, depositStatus: depositCents ? 'PENDING' : 'WAIVED', paymentProvider: await newAppointmentProcessor(ctx.organizationId, ctx.artistId, service.paymentProvider), schedulingProvider: 'INTERNAL', providerBookingId: null, notes: 'Artist-approved custom quote scheduled in Maia.' }).returning();
+      await tx.insert(conversationEvents).values({ organizationId: ctx.organizationId, conversationId: ctx.conversationId, action: 'QUOTE_BOOKING_LINKED', details: { ...quote, bookingId: appointment.id, appointmentId: appointment.id, startsAt: selectedStart.toISOString(), endsAt: endsAt.toISOString() }, fromMode: 'AI', toMode: 'AI' });
+      return { status: appointment.status, appointmentId: appointment.id, start: selectedStart.toISOString(), end: endsAt.toISOString(), depositRequired: Boolean(depositCents), message: 'The selected slot is recorded. Confirm the price and date with the client before requesting a deposit.' };
+    }
     const result = await createSchedulingBooking(ctx.organizationId, ctx.artistId, { serviceId: service.id, clientId: ctx.clientId, conversationId: ctx.conversationId, start: canonicalStart, idempotencyKey });
     if (result.status !== 'BOOKED') return result;
     const depositCents = approvedQuoteDeposit(quote.priceCents, service);

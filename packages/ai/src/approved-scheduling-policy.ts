@@ -8,3 +8,10 @@ export function isRecordedBooking(result: unknown): result is { appointmentId: s
   const value = result as Record<string, unknown>;
   return typeof value.appointmentId === 'string' && ['CONFIRMED', 'PAYMENT_PENDING', 'HELD'].includes(String(value.status));
 }
+
+/** Native quote bookings use approved duration, not the catalog default or model input. */
+export function approvedQuoteWindow(start: string, durationMinutes: number, now = new Date()) {
+  const startsAt = new Date(start);
+  if (!Number.isFinite(startsAt.getTime()) || startsAt <= now || !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440) return null;
+  return { startsAt, endsAt: new Date(startsAt.getTime() + durationMinutes * 60000) };
+}
