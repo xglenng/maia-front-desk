@@ -10,6 +10,7 @@ import { digest, token } from '@/packages/auth/crypto';
 import { squareBaseUrl, squareOAuthSession, squareReadScopes, squareRedirectUri } from '@/packages/scheduling/square/config';
 
 async function handleGET(request: NextRequest) {
+  if (request.nextUrl.searchParams.get('payments') !== '1') return NextResponse.json({ error: 'Scheduling is managed in Maia. Connect Square for payments in Settings → Payment processing.' }, { status: 410 });
   const parsed = z.object({ organizationId: z.string().uuid(), artistId: z.string().uuid() })
     .safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });

@@ -35,7 +35,7 @@ export default function SettingsPage() {
         <p>Open your studio’s request forms, contact details, and frequently asked questions.</p>
       </a>}
       <a href="/settings/services" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="services" />Services &amp; Pricing</strong><p>Configure the services, durations, and prices Maia can share with clients.</p></a>
-      <a href="/settings/scheduling" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="calendar" />Scheduling</strong><p>Use Maia’s native calendar and availability, or optionally connect an existing Square account.</p></a>
+      <a href="/settings/scheduling" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="calendar" />Scheduling</strong><p>Manage Maia’s calendar, artist availability, and services. Payment processing is separate.</p></a>
 
 
       <a href="/help" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="help" />Help &amp; support</strong><p>Search setup guides and common questions, or contact Maia support.</p></a>
