@@ -1,5 +1,7 @@
-.client-edit-surface { background: var(--app-bg, #0d0d0d); color: var(--app-text, #efeeeb); }
+/* Maia applies dark mode by inverting the light palette at the root. */
+.client-edit-surface { background: #fff; color: var(--maia-ink, #111); }
+.client-edit-surface .maia-flow { color: inherit; }
 .client-edit-surface fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.client-edit-surface .maia-flow label { border-color: var(--app-border, #4c4741); background: var(--app-surface, transparent); }
+.client-edit-surface .maia-flow label { border-color: #aaa; background: transparent; }
 .client-edit-surface textarea { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; color: inherit; background: transparent; border: 0; font: inherit; font-size: 18px; outline-offset: 6px; }
-.client-edit-surface .flow-secondary { border: 1px solid var(--app-border, #4c4741); }
+.client-edit-surface .flow-secondary { border: 1px solid #aaa; }

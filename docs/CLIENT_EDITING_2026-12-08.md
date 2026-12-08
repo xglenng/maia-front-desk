@@ -17,3 +17,9 @@ At 700px and below the directory uses vertically stacked cards instead of a mini
 ## Dedicated edit page
 
 Edit links now open `/clients/[id]/edit` instead of a dialog. The page reuses mobile-flow styling with app theme variables, a styled Save client button, and Return to clients navigation. The API and consent/history rules are unchanged. Live smoke verification opens the populated form and returns without saving client data.
+
+## Compact reference layout and theme correction
+
+Replaced the card/table directory with alphabetized contact rows: initials avatar, name, formatted phone/email, search, and a pink Add button. Entire rows open the edit page. Existing app navigation remains; no promotional campaign content or synthetic customer records were added.
+
+Maia's current dark theme uses root inversion, not `--app-*` palette variables. The edit surface therefore uses a light base palette and inherits the existing inversion. Brand-colored controls opt out with the existing `data-keep-colors` convention.

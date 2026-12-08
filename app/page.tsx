@@ -135,7 +135,7 @@ export default function Home() {
         </div>
       </aside>
 
-      <main className="main">
+      <main className={`main${view === "Clients" ? " clients-view" : ""}`}>
         <header className="topbar">
           <div><div className="eyebrow">{view==="Calendar"?"Maia calendar":data ? formatDate(data.date) : "Loading…"}</div><h1>{view === "Overview" ? data?.signedInArtist?.displayName.trim() ? `Hello, ${data.signedInArtist.displayName.trim().split(/\s+/)[0]}` : 'Hello' : view}</h1></div>
           <BusinessManagerLauncher 

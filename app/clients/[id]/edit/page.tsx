@@ -22,7 +22,7 @@ export default function EditClient(){
  <label>Email<input type="email" maxLength={254} autoComplete="email" value={client.email||''} onChange={e=>change('email',e.target.value)}/></label>
  <label>Notes<textarea rows={5} maxLength={10000} value={client.notes||''} onChange={e=>change('notes',e.target.value)}/></label>
  <p>SMS consent is managed separately. Changing the phone number requires new consent before texting that number.</p>
- <footer><button className="flow-primary" type="submit">{busy?'Saving…':'Save client'}</button><a className="flow-secondary" href="/?view=Clients">Return to clients</a></footer>
+ <footer><button className="flow-primary" data-keep-colors type="submit">{busy?'Saving…':'Save client'}</button><a className="flow-secondary" href="/?view=Clients">Return to clients</a></footer>
  </fieldset></form>}
  </main></div>;
 }
