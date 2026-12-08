@@ -68,3 +68,44 @@ test("malformed and repeated pagination fails closed", async () => {
     await assert.rejects(listMetaPages("private-user-token"), /pagination cursor/);
   });
 });
+
+test("resolves only explicit Page targets for the same app when collections are empty", async () => {
+  const previous = globalThis.fetch;
+  const appId = process.env.META_APP_ID, secret = process.env.META_APP_SECRET;
+  process.env.META_APP_ID = "test-app"; process.env.META_APP_SECRET = "test-secret";
+  const calls: string[] = [];
+  globalThis.fetch = (async input => {
+    const url = new URL(String(input));
+    const path = url.pathname.replace(/^\/v[\d.]+\//, ""); calls.push(path);
+    const data = path === "debug_token" ? { data: { is_valid: true, app_id: "test-app", granular_scopes: [{ scope: "pages_show_list", target_ids: ["123", "invalid/path"] }, { scope: "business_management", target_ids: ["999"] }] } }
+      : path === "123" ? page("123") : { data: [] };
+    return new Response(JSON.stringify(data));
+  }) as typeof fetch;
+  try {
+    assert.deepEqual((await listMetaPages("private-user-token")).map(p => p.id), ["123"]);
+    assert.equal(calls.includes("999"), false);
+    assert.equal(calls.includes("invalid/path"), false);
+  } finally {
+    globalThis.fetch = previous;
+    if (appId === undefined) delete process.env.META_APP_ID; else process.env.META_APP_ID = appId;
+    if (secret === undefined) delete process.env.META_APP_SECRET; else process.env.META_APP_SECRET = secret;
+  }
+});
+
+test("rejects a granular grant from another app before querying any Page", async () => {
+  const previous = globalThis.fetch;
+  const appId = process.env.META_APP_ID, secret = process.env.META_APP_SECRET;
+  process.env.META_APP_ID = "expected"; process.env.META_APP_SECRET = "test-secret";
+  globalThis.fetch = (async input => {
+    const url = new URL(String(input));
+    const path = url.pathname.replace(/^\/v[\d.]+\//, "");
+    assert.ok(["me/accounts", "me/permissions", "debug_token"].includes(path));
+    return new Response(JSON.stringify(path === "debug_token" ? { data: { is_valid: true, app_id: "different", granular_scopes: [{ scope: "pages_show_list", target_ids: ["123"] }] } } : { data: [] }));
+  }) as typeof fetch;
+  try { await assert.rejects(listMetaPages("private-user-token"), /invalid for this app/); }
+  finally {
+    globalThis.fetch = previous;
+    if (appId === undefined) delete process.env.META_APP_ID; else process.env.META_APP_ID = appId;
+    if (secret === undefined) delete process.env.META_APP_SECRET; else process.env.META_APP_SECRET = secret;
+  }
+});

@@ -160,8 +160,8 @@ export async function listMetaPages(userToken: string) {
   };
   add(direct);
   const permissions = await metaCollection<{ permission: string; status: string }>("me/permissions", userToken, "permission,status");
-  if (!permissions.some(item => item.permission === "business_management" && item.status === "granted")) return [...pages.values()];
-  const businesses = await metaCollection<{ id: string }>("me/businesses", userToken, "id");
+  const businesses = permissions.some(item => item.permission === "business_management" && item.status === "granted")
+    ? await metaCollection<{ id: string }>("me/businesses", userToken, "id") : [];
   for (const business of businesses) {
     if (!/^\d+$/.test(business.id)) throw new MetaApiError("Invalid Meta business ID.", 502);
     for (const edge of ["owned_pages", "client_pages"]) {
@@ -173,6 +173,25 @@ export async function listMetaPages(userToken: string) {
         if (!(error instanceof MetaApiError) || ![10, 200].includes(error.code ?? 0)) throw error;
       }
     }
+  }
+  if (!pages.size) {
+    // Meta can omit a specifically authorized Page from collection edges.
+    // Resolve only Page IDs explicitly present in this app's token grant.
+    const debug = (await debugMetaToken(userToken)).data;
+    if (!debug?.is_valid || debug.app_id !== process.env.META_APP_ID) throw new MetaApiError("Meta token is invalid for this app.", 401);
+    const ids = new Set((debug.granular_scopes ?? []).filter(item => item.scope === "pages_show_list").flatMap(item => item.target_ids ?? []));
+    for (const id of ids) {
+      if (typeof id !== "string" || !/^\d+$/.test(id)) continue;
+      const url = new URL(`${graphBase()}/${id}`);
+      url.searchParams.set("fields", fields);
+      try {
+        const page = await graphJson<MetaPage>(url, { headers: { Authorization: `Bearer ${userToken}` } });
+        if (page.id === id) add([page]);
+      } catch (error) {
+        if (!(error instanceof MetaApiError) || ![10, 100, 200].includes(error.code ?? 0)) throw error;
+      }
+    }
+    console.info("Meta Page discovery summary", { directPages: direct.length, authorizedPageTargets: ids.size, eligiblePages: pages.size });
   }
   return [...pages.values()];
 }
@@ -203,7 +222,7 @@ async function debugMetaToken(accessToken: string) {
 
   url.searchParams.set("access_token", `${appId}|${appSecret}`);
 
-  return graphJson<{ data?: { is_valid?: boolean; scopes?: string[]; expires_at?: number; data_access_expires_at?: number } }>(url);
+  return graphJson<{ data?: { is_valid?: boolean; app_id?: string; granular_scopes?: Array<{ scope: string; target_ids?: string[] }>; scopes?: string[]; expires_at?: number; data_access_expires_at?: number } }>(url);
 
 }
 

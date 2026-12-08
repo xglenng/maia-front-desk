@@ -30,3 +30,9 @@ Rollback: redeploy the prior application commit; existing stored connections are
 - Production build passed (includes Next.js lint/type validation); there is no separate lint script.
 - Full suite: 521 passed, 9 failed, 36 skipped. The unchanged checkout reproduces the same 9 failures (516 passed before adding five discovery tests). Failures include unavailable `server-only`/database dependencies and existing source-policy assertions; the full suite is not green.
 - Live business discovery and connection remain unverified until deployment and reauthorization.
+
+## Selected-Page fallback
+
+The saved Embellished-only grant still returned no eligible Pages after a fresh OAuth request. Added a final fallback for empty discovery: inspect the token's `granular_scopes.pages_show_list.target_ids`, verify the token is valid for this app, and resolve those Page IDs directly. Never accept portfolio/Instagram IDs from other scopes, arbitrary caller input, or Pages without a Page token. Permission/unsupported-object failures are skipped per target; other failures surface. Only aggregate counts are logged, without tokens, names, or account IDs. No additional OAuth permissions, database changes, subscriptions, or messages are introduced by this fallback.
+
+17 focused channel tests pass, including same-app target restrictions, malformed IDs, and foreign-app rejection; typecheck passes. A live connection still needs verification after deploying the fallback.
