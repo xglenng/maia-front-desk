@@ -49,3 +49,14 @@
 .inbox-page{background:#fff}.inbox-page h1{font-family:Arial,sans-serif!important;letter-spacing:-.04em}.search-box{border-radius:999px!important;background:#fff!important}.thread-artist{display:flex;align-items:center;gap:6px}.thread-button{border-radius:0}.thread-artist .artist-dot{width:8px;height:8px}.message-stream{background:#fff!important}
 @media(max-width:700px){.inbox-grid{height:calc(100dvh - 260px)!important;min-height:360px}.inbox-page{padding-bottom:12px!important}.inbox-page h1{font-size:32px!important}}
 @media(max-width:700px){body:has(.conversation-open) .mobile-nav{display:none}body:has(.conversation-open){padding-bottom:0}.conversation-open .inbox-grid{height:auto!important;min-height:0}.conversation-open{padding-bottom:env(safe-area-inset-bottom)!important}}
+
+/* Setup notices must never consume the conversation's flexible height. */
+.inbox-page > .inbox-setup-shortcut, .inbox-page > .inbox-setup-shortcuts { flex: 0 0 auto; }
+.inbox-number-banner { min-height: 0; padding: 4px 8px 4px 12px; }
+.inbox-number-banner > a { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.inbox-number-banner > a span { margin: 0; font-variant-numeric: tabular-nums; }
+.inbox-number-banner .inbox-setup-dismiss { width: 40px; height: 40px; min-width: 40px; padding: 0; font-size: 24px; }
+@media(max-width:900px) {
+ .inbox-setup-shortcut { flex: 0 0 auto; }
+ .conversation-open > .inbox-number-banner, .conversation-open > .inbox-setup-shortcuts { display: none; }
+}

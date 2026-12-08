@@ -50,7 +50,7 @@ type SmsSetupStatus = {
     phoneNumber: SmsNumberRecord;
   }>;
 };
-type DismissedSetupShortcuts = { sms: boolean; social: boolean };
+type DismissedSetupShortcuts = { sms: boolean; social: boolean; smsNumber: boolean };
 
 async function json<T>(response: Response): Promise<T> {
   const data = await response.json();
@@ -101,7 +101,7 @@ export default function InboxPage() {
   const [error, setError] = useState<string | null>(null);
   const [schedulingNotice, setSchedulingNotice] = useState<string | null>(null);
   const [setupShortcuts, setSetupShortcuts] = useState<SetupShortcuts | null>(null);
-  const [dismissedSetupShortcuts, setDismissedSetupShortcuts] = useState<DismissedSetupShortcuts>({ sms: false, social: false });
+  const [dismissedSetupShortcuts, setDismissedSetupShortcuts] = useState<DismissedSetupShortcuts>({ sms: false, social: false, smsNumber: false });
   const messageStreamRef = useRef<HTMLDivElement | null>(null);
 
   const loadList = useCallback(async () => {
@@ -137,10 +137,13 @@ export default function InboxPage() {
     const userId = session?.id ?? "";
     if (!organizationId || !userId) return;
     const dismissedKey = (channel: keyof DismissedSetupShortcuts) => `maia:inbox-setup-shortcut-dismissed:${channel}:${organizationId}:${userId}`;
-    setDismissedSetupShortcuts({
-      sms: window.localStorage.getItem(dismissedKey("sms")) === "true",
-      social: window.localStorage.getItem(dismissedKey("social")) === "true",
-    });
+    try {
+      setDismissedSetupShortcuts({
+        sms: window.localStorage.getItem(dismissedKey("sms")) === "true",
+        social: window.localStorage.getItem(dismissedKey("social")) === "true",
+        smsNumber: window.localStorage.getItem(dismissedKey("smsNumber")) === "true",
+      });
+    } catch { setDismissedSetupShortcuts({ sms: false, social: false, smsNumber: false }); }
     let active = true;
     async function loadSetupStatus() {
       try {
@@ -167,7 +170,7 @@ export default function InboxPage() {
   }, [session?.organization_id, session?.id]);
   function dismissSetupShortcut(channel: keyof DismissedSetupShortcuts) {
     if (!session?.organization_id || !session.id) return;
-    window.localStorage.setItem(`maia:inbox-setup-shortcut-dismissed:${channel}:${session.organization_id}:${session.id}`, "true");
+    try { window.localStorage.setItem(`maia:inbox-setup-shortcut-dismissed:${channel}:${session.organization_id}:${session.id}`, "true"); } catch { /* Dismiss for this visit when storage is unavailable. */ }
     setDismissedSetupShortcuts(current => ({ ...current, [channel]: true }));
   }
   useEffect(() => {
@@ -311,8 +314,9 @@ export default function InboxPage() {
 
     {schedulingNotice && <div className="inbox-alert" role="status">{schedulingNotice}</div>}
     {error && <div className="inbox-alert" role="alert">{error}<button onClick={() => setError(null)}>×</button></div>}
-    {setupShortcuts?.smsNumber && <div className="inbox-setup-shortcut">
+    {setupShortcuts?.smsNumber && !dismissedSetupShortcuts.smsNumber && <div className="inbox-setup-shortcut inbox-number-banner">
       <a href="/settings/sms?tab=phone"><strong>Your SMS number</strong><span>{setupShortcuts.smsNumber}</span></a>
+      <button type="button" className="inbox-setup-dismiss" onClick={() => dismissSetupShortcut("smsNumber")} aria-label="Dismiss SMS number banner" title="Dismiss on this device">×</button>
     </div>}
     {setupShortcuts && ((setupShortcuts.sms && !dismissedSetupShortcuts.sms) || (setupShortcuts.social && !dismissedSetupShortcuts.social)) && <section className="inbox-setup-shortcuts" aria-label="Messaging setup shortcuts">
       {setupShortcuts.sms && !dismissedSetupShortcuts.sms && <div className="inbox-setup-shortcut">
