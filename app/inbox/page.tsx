@@ -1,4 +1,5 @@
 "use client";
+import { approvedEstimateReply, stripInternalReplyLabel } from '@/packages/ai/src/reply-format';
 
 import { liveSmsNumber, type SmsNumberRecord } from '@/packages/onboarding/sms-number';
 import { CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -93,6 +94,7 @@ export default function InboxPage() {
   const [manualComposerOpen, setManualComposerOpen] = useState(false);
   useEffect(() => { setManualComposerOpen(false); setInlineDraft(null); }, [selectedId]);
   const [quoteService, setQuoteService] = useState("");
+  const manualReplyRef = useRef<HTMLTextAreaElement>(null);
   const [quotePrice, setQuotePrice] = useState("");
   const [quoteDuration, setQuoteDuration] = useState("");
   const [squareBookingId, setSquareBookingId] = useState("");
@@ -255,6 +257,14 @@ export default function InboxPage() {
     setQuoteDuration(saved ? String(saved.durationMinutes) : service?.durationMinutes ? String(service.durationMinutes) : "");
   }
 
+  function prepareEstimateReply() {
+    if (!detail?.quote || detail.quote.action !== 'QUOTE_APPROVED') return;
+    const service = detail.quoteServices.find(item => item.id === detail.quote!.serviceId);
+    setDraft(approvedEstimateReply(service?.name || '', detail.quote.priceCents, detail.quote.durationMinutes));
+    setManualComposerOpen(true);
+    window.requestAnimationFrame(() => { manualReplyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); manualReplyRef.current?.focus({ preventScroll: true }); });
+  }
+
   async function saveQuote(event: FormEvent, link = false) {
     event.preventDefault();
     if (!selectedId) return;
@@ -374,7 +384,7 @@ export default function InboxPage() {
               const client = message.senderType === "CLIENT";
               const system = message.senderType === "SYSTEM";
               return <div key={message.id} className={`message-row ${client ? "incoming" : system ? "system" : "outgoing"}`}>
-                <div className="message-bubble"><p>{message.content}</p>{message.metadata?.attachments?.map((attachment, index) => attachment.url && attachment.type === "image" && attachment.url.startsWith("https://") ? <a key={index} href={message.metadata?.provider === "twilio" ? `/api/inbox/${detail.conversation.id}/media/${message.id}/${index}` : attachment.url} target="_blank" rel="noreferrer"><img src={message.metadata?.provider === "twilio" ? `/api/inbox/${detail.conversation.id}/media/${message.id}/${index}` : attachment.url} alt="Client reference image" loading="lazy" referrerPolicy="no-referrer" style={{ display: "block", maxWidth: "100%", maxHeight: 300, borderRadius: 8, marginTop: 8 }} /></a> : attachment.url ? <a key={index} href={attachment.url} target="_blank" rel="noreferrer">View {attachment.type} attachment</a> : <span key={index}>{attachment.type} attachment</span>)}<small>{client ? detail.client.name : system ? "System" : message.senderType === "AI" ? "AI receptionist" : session?.name ?? "Studio"} · {new Date(message.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</small></div>
+                <div className="message-bubble"><p>{client ? message.content : stripInternalReplyLabel(message.content)}</p>{message.metadata?.attachments?.map((attachment, index) => attachment.url && attachment.type === "image" && attachment.url.startsWith("https://") ? <a key={index} href={message.metadata?.provider === "twilio" ? `/api/inbox/${detail.conversation.id}/media/${message.id}/${index}` : attachment.url} target="_blank" rel="noreferrer"><img src={message.metadata?.provider === "twilio" ? `/api/inbox/${detail.conversation.id}/media/${message.id}/${index}` : attachment.url} alt="Client reference image" loading="lazy" referrerPolicy="no-referrer" style={{ display: "block", maxWidth: "100%", maxHeight: 300, borderRadius: 8, marginTop: 8 }} /></a> : attachment.url ? <a key={index} href={attachment.url} target="_blank" rel="noreferrer">View {attachment.type} attachment</a> : <span key={index}>{attachment.type} attachment</span>)}<small>{client ? detail.client.name : system ? "System" : message.senderType === "AI" ? "AI receptionist" : session?.name ?? "Studio"} · {new Date(message.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</small></div>
               </div>;
             })}
           </div>
@@ -393,14 +403,15 @@ export default function InboxPage() {
                 <label>Service <select required value={quoteService} onChange={event => chooseQuoteService(event.target.value)}><option value="">Select service</option>{detail.quoteServices.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
                 <label>Estimate (USD) <input required type="number" min="0" max="100000" step="0.01" value={quotePrice} onChange={event => setQuotePrice(event.target.value)} /></label>
                 <label>Duration (minutes) <input required type="number" min="1" max="1440" step="1" value={quoteDuration} onChange={event => setQuoteDuration(event.target.value)} /></label>
-                <button disabled={working}>Save approved estimate</button><span>This records the quote and pauses Maia. Send the estimate using the reply box.</span>
+                <button disabled={working}>Save approved estimate</button><span>Saves the estimate without sending. Then choose Write estimate reply to review and send it.</span>
               </form>}
+              {detail.quote?.action === 'QUOTE_APPROVED' && !requiresReview && <><button type="button" className="prepare-estimate-reply" disabled={working || Boolean(detail.smsReplyBlockReason)} onClick={prepareEstimateReply}>Write estimate reply</button><span>Opens a ready-to-edit reply below. Nothing is sent until you press Send.</span></>}
               {detail.quote?.action === 'QUOTE_APPROVED' && <><button disabled={working} onClick={() => quoteScheduling('AI_SCHEDULE')}>{detail.conversation.replyMode === 'DRAFT' ? 'Draft available dates' : 'Let Maia schedule'}</button><span>{detail.conversation.replyMode === 'DRAFT' ? 'Maia will draft available dates for review. Create the appointment manually after the client chooses.' : 'Maia will send the next available dates using this approved duration. Manual booking remains available below.'}</span></>}
               {detail.quote?.action === 'QUOTE_APPROVED' && <form onSubmit={event => saveQuote(event, true)}><label>Square booking ID <input required value={squareBookingId} onChange={event => setSquareBookingId(event.target.value)} /></label><button disabled={working}>Link existing appointment</button><span>Verifies the client, artist, location, and duration. Does not create an appointment.</span></form>}
             </div></details>}
 
             {requiresReview ? <p className="draft-mode-note">A studio owner must approve and send client replies. Save your edits in the draft above.</p> : detail.conversation.mode === "CLOSED" ? <div className="composer-lock"><strong>Conversation closed</strong><span>Reopen it before sending or generating a draft.</span><button type="button" className="plain-btn" disabled={working} onClick={() => action("REOPEN")}>Reopen conversation</button></div> : detail.conversation.replyMode === 'DRAFT' && detail.draft && !manualComposerOpen ? <button type="button" className="manual-reply-toggle" onClick={() => setManualComposerOpen(true)}>Write your own reply</button> : <form onSubmit={send} className="composer">
-              <textarea aria-label="Reply as the studio" value={draft} onChange={event => setDraft(event.target.value)} placeholder="Reply as the studio…" maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason)} />
+              <textarea ref={manualReplyRef} aria-label="Reply as the studio" value={draft} onChange={event => setDraft(event.target.value)} placeholder="Reply as the studio…" maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason)} />
 
               <div><span>{detail.smsReplyBlockReason ?? `${draft.length}/1600`}</span><button disabled={working || !draft.trim() || Boolean(detail.smsReplyBlockReason)}>{working ? "Sending…" : `Send ${detail.conversation.channel === "SMS" ? "SMS" : "reply"}`}</button></div>
             </form>}

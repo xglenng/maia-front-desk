@@ -1,3 +1,4 @@
+import { stripInternalReplyLabel } from '@/packages/ai/src/reply-format';
 import { cancelUndeliveredAiResponses } from '@/packages/automations/queue.server';
 import { claimReplyDraft, finishReplyDraft } from '@/packages/inbox/drafts.server';
 import { protectedRoute } from "@/packages/auth/server";
@@ -14,7 +15,7 @@ import { smsReplyBlockReason } from "@/packages/inbox/sms-reply";
 import { hasScopedSmsConsent } from "@/packages/consent/server";
 
 type Context = { params: Promise<{ id: string }> };
-const bodySchema = z.object({ body: z.string().trim().min(1).max(1600), draftId: z.string().uuid().optional() });
+const bodySchema = z.object({ body: z.string().trim().max(1600).transform(stripInternalReplyLabel).pipe(z.string().min(1).max(1600)), draftId: z.string().uuid().optional() });
 
 async function handlePOST(request: NextRequest, { params }: Context) {
   const { id } = await params;

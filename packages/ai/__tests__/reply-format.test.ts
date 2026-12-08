@@ -15,3 +15,18 @@ test('An explicit offered time selection continues booking, availability inquiri
   assert.equal(selectsOfferedTime('I can do 9:00 on the 13th'), true);
   assert.equal(selectsOfferedTime('What dates are available?'), false);
 });
+
+test('internal human reply labels never appear in client-facing reply formatting', async () => {
+ const {stripInternalReplyLabel}=await import('../src/reply-format');
+ assert.equal(plainArtistReply('[Human artist reply] I’ll get back to you with a price.', 'Val'),'I’ll get back to you with a price.');
+ assert.equal(stripInternalReplyLabel(' **[Human artist reply]**: Hello'),'Hello');
+ assert.equal(stripInternalReplyLabel('[Human artist reply] [Human artist reply] Hello'),'Hello');
+ assert.equal(stripInternalReplyLabel('The client mentioned [Human artist reply] in a question.'),'The client mentioned [Human artist reply] in a question.');
+ assert.equal(stripInternalReplyLabel('[Human artist reply]'),'');
+});
+test('estimate replies use saved amounts and duration without claiming a booking', async () => {
+ const {approvedEstimateReply}=await import('../src/reply-format');
+ assert.equal(approvedEstimateReply('Small Tattoo',12500,90),'The estimate for Small Tattoo is $125.00, with an estimated duration of 90 minutes.');
+ assert.throws(()=>approvedEstimateReply('Tattoo',NaN,90));
+ assert.throws(()=>approvedEstimateReply('Tattoo',12500,0));
+});
