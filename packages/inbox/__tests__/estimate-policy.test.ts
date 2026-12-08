@@ -44,3 +44,10 @@ test('explicit estimate acceptance can follow clarification, and later rejection
   const rejection = { ...reply, id: 'rejection', content: 'No thanks', createdAt: new Date('2026-12-08T18:02:00Z') };
   assert.equal(estimateProgress(quote, [sent, reply, rejection]).status, 'AWAITING_ACCEPTANCE');
 });
+test('review drafts retain estimate revision metadata for stale-send protection', async () => {
+  const { draftDetailsSchema, reviewableDraft } = await import('../draft-policy');
+  const revisionId = '11111111-1111-4111-8111-111111111111';
+  const details = draftDetailsSchema.parse({ body: 'Available dates', sourceMessageId: '22222222-2222-4222-8222-222222222222', inboundVersion: 3, status: 'PENDING', estimateRevisionId: revisionId });
+  assert.equal(reviewableDraft({ id: 'draft', details }, 3, 'DRAFT')?.estimateRevisionId, revisionId);
+  assert.equal(reviewableDraft({ id: 'draft', details }, 4, 'DRAFT'), null);
+});
