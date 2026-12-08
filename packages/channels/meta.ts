@@ -64,7 +64,7 @@ export function metaOAuthUrl(state: string) {
 
   url.searchParams.set("state", state);
 
-  url.searchParams.set("scope", "pages_show_list,pages_read_engagement,pages_manage_metadata,pages_messaging,instagram_basic,instagram_manage_messages");
+  url.searchParams.set("scope", "pages_show_list,pages_read_engagement,pages_manage_metadata,pages_messaging,instagram_basic,instagram_manage_messages,business_management");
 
   return url.toString();
 
@@ -124,21 +124,58 @@ export async function exchangeLongLivedMetaToken(shortLivedToken: string) {
 
 export type MetaPage = { id: string; name: string; access_token: string; instagram_business_account?: { id: string; username?: string; name?: string } };
 
-export async function listMetaPages(userToken: string) {
+type MetaCollection<T> = { data?: T[]; paging?: { next?: string; cursors?: { after?: string } } };
 
-  const url = new URL(`${graphBase()}/me/accounts`);
-
-  url.searchParams.set("fields", "id,name,access_token,instagram_business_account{id,username,name}");
-
-  url.searchParams.set("access_token", userToken);
-
-  const data = await graphJson<{ data?: MetaPage[] }>(url);
-
-  return data.data ?? [];
-
+// Follow cursors on our own fixed Graph origin, never provider-supplied next URLs.
+async function metaCollection<T>(path: string, userToken: string, fields: string): Promise<T[]> {
+  const items: T[] = [];
+  const seen = new Set<string>();
+  let after: string | undefined;
+  for (let page = 0; page < 100; page++) {
+    const url = new URL(`${graphBase()}/${path}`);
+    url.searchParams.set("fields", fields);
+    url.searchParams.set("limit", "100");
+    if (after) url.searchParams.set("after", after);
+    const result = await graphJson<MetaCollection<T>>(url, { headers: { Authorization: `Bearer ${userToken}` } });
+    if (!Array.isArray(result.data)) throw new MetaApiError("Invalid Meta collection response.", 502);
+    items.push(...result.data);
+    if (!result.paging?.next) return items;
+    after = result.paging.cursors?.after;
+    if (!after || seen.has(after)) throw new MetaApiError("Invalid Meta pagination cursor.", 502);
+    seen.add(after);
+  }
+  throw new MetaApiError("Meta discovery exceeded its pagination limit.", 502);
 }
 
-
+export async function listMetaPages(userToken: string) {
+  const fields = "id,name,access_token,instagram_business_account{id,username,name}";
+  const direct = await metaCollection<MetaPage>("me/accounts", userToken, fields);
+  const pages = new Map<string, MetaPage>();
+  const add = (items: MetaPage[]) => {
+    for (const item of items) {
+      // A business can list assets for which this user cannot obtain a Page token.
+      // Those assets must never become selectable connection candidates.
+      if (/^\d+$/.test(item.id) && item.name && item.access_token && !pages.has(item.id)) pages.set(item.id, item);
+    }
+  };
+  add(direct);
+  const permissions = await metaCollection<{ permission: string; status: string }>("me/permissions", userToken, "permission,status");
+  if (!permissions.some(item => item.permission === "business_management" && item.status === "granted")) return [...pages.values()];
+  const businesses = await metaCollection<{ id: string }>("me/businesses", userToken, "id");
+  for (const business of businesses) {
+    if (!/^\d+$/.test(business.id)) throw new MetaApiError("Invalid Meta business ID.", 502);
+    for (const edge of ["owned_pages", "client_pages"]) {
+      try {
+        add(await metaCollection<MetaPage>(`${business.id}/${edge}`, userToken, fields));
+      } catch (error) {
+        // A user can access one portfolio edge without access to the other.
+        // Skip only explicit permission denials; outages and token failures surface.
+        if (!(error instanceof MetaApiError) || ![10, 200].includes(error.code ?? 0)) throw error;
+      }
+    }
+  }
+  return [...pages.values()];
+}
 
 export async function subscribeMetaPage(pageId: string, pageToken: string) {
 

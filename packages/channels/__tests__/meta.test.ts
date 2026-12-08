@@ -31,14 +31,14 @@ test("social replies are limited to the active 24-hour conversation window", () 
   assert.equal(withinSocialReplyWindow(null, now), false);
 });
 
-test("Meta OAuth requests only the messaging permissions used by the app", () => {
+test("Meta OAuth requests messaging and business portfolio discovery permissions", () => {
   const priorId = process.env.META_APP_ID, priorRedirect = process.env.META_REDIRECT_URI;
   process.env.META_APP_ID = "123";
   process.env.META_REDIRECT_URI = "https://app.example/api/integrations/meta/callback";
   const url = new URL(metaOAuthUrl("state-token"));
   const scopes = new Set((url.searchParams.get("scope") || "").split(","));
   assert.equal(url.searchParams.get("state"), "state-token");
-  assert.deepEqual(scopes, new Set(["pages_show_list", "pages_read_engagement", "pages_manage_metadata", "pages_messaging", "instagram_basic", "instagram_manage_messages"]));
+  assert.deepEqual(scopes, new Set(["pages_show_list", "pages_read_engagement", "pages_manage_metadata", "pages_messaging", "instagram_basic", "instagram_manage_messages", "business_management"]));
   if (priorId === undefined) delete process.env.META_APP_ID; else process.env.META_APP_ID = priorId;
   if (priorRedirect === undefined) delete process.env.META_REDIRECT_URI; else process.env.META_REDIRECT_URI = priorRedirect;
 });
