@@ -1,3 +1,4 @@
+import { buildConsentStarter } from '@/packages/waivers/consent-starters';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -57,6 +58,10 @@ test('consent scheduling and AI links preserve scope and avoid duplicate jobs',{
   assert.equal((await processAppointmentAutomationJob(claimed)).status,'CANCELLED');
   assert.equal((await jobs())[0].last_error_code,'HUMAN_TAKEOVER');
   const form=randomUUID();await local.query("INSERT INTO external_waiver_forms(id,organization_id,artist_id,provider,name,form_url,active) VALUES($1,$2,$3,'MAIA','Consent','/waiver',true)",[form,org,artist]);
+  const template=randomUUID(), definition=buildConsentStarter('TATTOO','Synthetic studio','Synthetic artist').definition;
+  definition.fields=definition.fields?.filter(field=>field.type!=='PHOTO_ID');
+  await local.query('INSERT INTO waiver_templates(id,organization_id,name,body) VALUES($1,$2,$3,$4)',[template,org,'Consent',definition.body]);
+  await local.query('UPDATE external_waiver_forms SET metadata=$2 WHERE id=$1',[form,JSON.stringify({templateId:template,definition})]);
   const ctx={organizationId:org,artistId:artist,clientId:client,conversationId:randomUUID(),channel:'SMS'};
   const before=process.env.NEXT_PUBLIC_APP_URL;
   try{

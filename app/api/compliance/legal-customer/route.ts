@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { identity, protectedSettingsRoute as protectedRoute } from '@/packages/auth/server';
+import { identity, protectedRoute, protectedSettingsRoute } from '@/packages/auth/server';
 import { bindLegalCustomerAccount, createLegalCustomer, LegalCustomerConflict, resolveLegalCustomerAccount } from '@/packages/compliance/legal-customer.server';
 const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('CREATE'), organizationId: z.string().uuid(), legalName: z.string().trim().min(1).max(200), customerType: z.enum(['STUDIO', 'INDEPENDENT_BUSINESS']) }).strict(),
@@ -23,4 +23,4 @@ async function handleGET(request: NextRequest) {
   catch (error) { return NextResponse.json({ error: error instanceof LegalCustomerConflict ? error.message : 'Unable to resolve legal-customer account.' }, { status: error instanceof LegalCustomerConflict ? 409 : 500 }); }
 }
 export const POST = protectedRoute(handlePOST, true);
-export const GET = protectedRoute(handleGET, true);
+export const GET = protectedSettingsRoute(handleGET, true);

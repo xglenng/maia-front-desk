@@ -38,14 +38,14 @@ test('checkout migration and routes isolate artists, enforce catalog prices, and
   const createdService=await createService(req('/api/services',serviceBody),undefined);assert.equal(createdService.status,201);const service=(await createdService.json()).service;
   assert.equal((await editService(req('/api/services/'+service.id,{name:'My consultation'},'PATCH'),{params:Promise.resolve({id:service.id})})).status,200);
   await local.query('UPDATE services SET artist_id=$1 WHERE id=$2',[peer,service.id]);
-  assert.equal((await editService(req('/api/services/'+service.id,{name:'Wrong artist'},'PATCH'),{params:Promise.resolve({id:service.id})})).status,404);
+  assert.equal((await editService(req('/api/services/'+service.id,{name:'Shared studio edit'},'PATCH'),{params:Promise.resolve({id:service.id})})).status,200);
   await local.query('UPDATE services SET artist_id=$1 WHERE id=$2',[artist,service.id]);
-  assert.equal((await createService(req('/api/services',{...serviceBody,artistId:peer}),undefined)).status,404);
+  assert.equal((await createService(req('/api/services',{...serviceBody,artistId:foreign}),undefined)).status,404);
   const itemBody={artistId:artist,name:'Aftercare',priceCents:1000,taxBasisPoints:500};
-  assert.equal((await saveItem(req('/api/items',{...itemBody,artistId:peer}),undefined)).status,404);
+  assert.equal((await saveItem(req('/api/items',{...itemBody,artistId:foreign}),undefined)).status,404);
   assert.equal((await saveItem(req('/api/items',{...itemBody,artistId:foreign}),undefined)).status,404);
   const itemResponse=await saveItem(req('/api/items',itemBody),undefined);assert.equal(itemResponse.status,200);const item=(await itemResponse.json()).item;
-  assert.equal((await items(req('/api/items?artistId='+peer),undefined)).status,404);
+  assert.equal((await items(req('/api/items?artistId='+peer),undefined)).status,200);
   assert.equal((await items(req('/api/items?artistId='+artist),undefined)).status,200);
   assert.equal((await saveItem(req('/api/items',{...itemBody,artistId:peer,id:item.id}),undefined)).status,404);
   assert.equal((await catalog(req('/api/checkout/catalog?artistId='+foreign),undefined)).status,404);
@@ -102,7 +102,7 @@ test('checkout migration and routes isolate artists, enforce catalog prices, and
   assert.equal((await webhook(hook({type:'checkout.session.completed',livemode:true,account:'acct_studio',data:{object:{}}}))).status,400);
   assert.equal((await webhook(hook({type:'checkout.session.completed',livemode:false,account:'acct_studio',data:{object:{metadata:{flow:'OTHER'}}}}))).status,200);
   await local.query('UPDATE artists SET requires_supervisor_approval=true WHERE id=$1',[artist]);
-  assert.equal((await saveItem(req('/api/items',itemBody),undefined)).status,403);
+  assert.equal((await saveItem(req('/api/items',itemBody),undefined)).status,200,'Shared catalog settings remain editable; taking payments still requires approval');
   assert.equal((await sale(req('/api/checkout/sales',{...body,requestId:randomUUID()}),undefined)).status,403);
   await local.query("UPDATE users SET role='OWNER' WHERE id=$1",[user]);
   assert.equal((await saveItem(req('/api/items',{...itemBody,artistId:peer}),undefined)).status,200);

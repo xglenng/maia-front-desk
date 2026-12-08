@@ -107,6 +107,10 @@ test('passkeys verify real signatures, enforce isolation, and preserve password 
   assert.equal(url.hostname, '127.0.0.1');
   assert.equal(`${url.hostname}:${url.port}`, port);
   assert.equal(url.pathname, '/maia_passkey_test');
+  const flags = ['MAIA_PASSKEY_ENABLED','MAIA_PASSKEY_LOCAL_ORIGIN'];
+  const priorFlags = flags.map(key => process.env[key]);
+  process.env.MAIA_PASSKEY_ENABLED = '1'; process.env.MAIA_PASSKEY_LOCAL_ORIGIN = origin;
+  t.after(() => flags.forEach((key, index) => { if (priorFlags[index] === undefined) delete process.env[key]; else process.env[key] = priorFlags[index]; }));
   const schema = `passkeys_${randomUUID().replaceAll('-', '')}`;
   const root = new Pool({ connectionString: databaseUrl });
   const db = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });

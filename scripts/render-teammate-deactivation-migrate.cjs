@@ -1,6 +1,6 @@
 // Additive release migration: never deactivates production teammates.
 const {readFileSync}=require('node:fs');const {createHash}=require('node:crypto');
-const entries=JSON.parse(readFileSync('packages/db/drizzle/meta/_journal.json','utf8')).entries;
+const entries=JSON.parse(readFileSync('packages/db/drizzle/meta/_journal.json','utf8')).entries.slice(0,44);
 const hash=e=>createHash('sha256').update(readFileSync('packages/db/drizzle/'+e.tag+'.sql')).digest('hex');
 function verifyTarget(){const u=new URL(process.env.DATABASE_URL||'');if(process.env.MAIA_APPROVED_TEAM_DEACTIVATION_RELEASE!=='1'||process.env.RENDER_SERVICE_ID!=='srv-dbd4k6qvcj2c73es2n30'||u.pathname!=='/maia_render_production'||!u.hostname.startsWith('dpg-dbd69j7b9u1s73dgmev0-a'))throw Error('Approved teammate-deactivation production target required.');}
 async function apply(client){

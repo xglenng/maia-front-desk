@@ -238,7 +238,7 @@ test("registration API is authoritative and the client only renders its campaign
   assert.match(api, /messageFlow: campaign\?\.messageFlow.*campaign \}/);
   assert.match(api, /campaignUseCase: campaign\.useCase/);
   assert.match(api, /registrationReadiness\(profile, consentForms\.rows\[0\]\?\.campaign, consentForms\.ready\)/);
-  assert.match(page, /const campaign = item\.campaign/);
+  assert.match(page, /setProfile\(data\.profile\)/);
   assert.doesNotMatch(page, /campaignPreview|packages\/compliance\/campaign|packages\/consent/);
   assert.match(page, /sample1: data\.profile\.sampleMessages\?\.\[0\]/);
   assert.match(live, /campaignPreview\(profile/);
@@ -263,7 +263,10 @@ test("HELP is handled before AI and hosted checkbox evidence is recorded directl
   assert.match(booking, /ipAddress: request\.headers/);
   assert.match(booking, /userAgent: request\.headers/);
   const studioSms = readFileSync("packages/integrations/studio-sms.ts", "utf8");
-  assert.match(studioSms, /!client\?\.smsOptIn/);
+  assert.match(studioSms, /hasScopedSmsConsent\(scope\)/);
+  assert.match(studioSms, /client\?\.smsConsentStatus!=='OPTED_OUT'/);
+  assert.match(studioSms, /if\(!permitted\)throw new StudioSmsUnavailableError/);
+  assert.match(studioSms, /hasInvoiceSmsPermission\(\{\.\.\.scope,invoiceId:input\.invoiceId\}\)/);
 });
 
 test("inbound routing accepts mapped pending temporary Twilio numbers without enabling outbound", () => {

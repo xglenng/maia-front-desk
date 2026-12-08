@@ -75,9 +75,10 @@ test('service-only Square OAuth and import isolate tenants and never change sche
   const upgraded=await callback(request(`/api/integrations/square/callback?state=${financialState}&code=fake`,'a'),undefined);assert.match(upgraded.headers.get('location')!,/square=connected/);
   assert.equal((await local.query('SELECT square_payments_authorized FROM scheduling_connections WHERE artist_id=$1',[artist])).rows[0].square_payments_authorized,true);
   const replayCalls=exchangeCalls;await callback(request(`/api/integrations/square/callback?state=${financialState}&code=fake`,'a'),undefined);assert.equal(exchangeCalls,replayCalls);
-  // A normal scheduling reconnect cannot implicitly retain financial approval.
-  const downgrade=await paymentConnect(request(paymentPath.replace('&payments=1',''),'a'),undefined);const downgradeState=new URL(downgrade.headers.get('location')!).searchParams.get('state')!;
-  await callback(request(`/api/integrations/square/callback?state=${downgradeState}&code=fake`,'a'),undefined);
-  assert.equal((await local.query('SELECT square_payments_authorized FROM scheduling_connections WHERE artist_id=$1',[artist])).rows[0].square_payments_authorized,false);
+  // Scheduling OAuth is retired; service/payment connections stay unchanged.
+  const downgrade=await paymentConnect(request(paymentPath.replace('&payments=1',''),'a'),undefined);
+  assert.equal(downgrade.status,410);assert.equal(downgrade.headers.get('location'),null);
+  assert.equal((await local.query('SELECT square_payments_authorized FROM scheduling_connections WHERE artist_id=$1',[artist])).rows[0].square_payments_authorized,true);
+
  }finally{await local.end();for(const [key,value] of Object.entries({MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:previous.paymentSandbox,SQUARE_ENVIRONMENT:previous.environment,COMPLIANCE_ENCRYPTION_KEY:previous.key,SQUARE_APPLICATION_ID:previous.id,SQUARE_APPLICATION_SECRET:previous.secret,MAIA_STAGING_ISOLATED:previous.isolated})){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 });

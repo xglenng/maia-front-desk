@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { identity } from '@/packages/auth/server';
+import { identity, protectedRoute } from '@/packages/auth/server';
 import { db } from '@/packages/db/src';
 import { appointments, artists, waiverSubmissions, waiverTemplates } from '@/packages/db/src/schema';
 import { canAccessArtist } from '@/packages/inbox/state';
@@ -65,4 +65,4 @@ async function handleGET(request: NextRequest, { params }: { params: Promise<{ i
   }, { headers });
 }
 
-export const GET = async (request: NextRequest, { params }: { params: Promise<{ id: string }> }) => handleGET(request, { params });
+export const GET = protectedRoute(handleGET);

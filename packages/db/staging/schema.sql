@@ -1,5 +1,5 @@
 -- Synthetic staging bootstrap only; not a production migration.
--- schema-source-sha256: 82c30c36ff89e5fcc82cca1b41b2ee5234daf16a21ce95178628dd8d5a195658
+-- schema-source-sha256: 5317babd08276bb879da032fbae660c780693ad42b23bf85721e70a9cfc09155
 CREATE TABLE "a2p_campaigns" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -111,6 +111,7 @@ CREATE TABLE "artists" (
 	"display_name" text NOT NULL,
 	"bio" text,
 	"calendar_color" text,
+	"deactivated_at" timestamp with time zone,
 	"booking_enabled" boolean DEFAULT true NOT NULL,
 	"requires_supervisor_approval" boolean DEFAULT false NOT NULL,
 	"minimum_price_cents" integer DEFAULT 15000 NOT NULL,
@@ -1952,6 +1953,30 @@ ALTER TABLE "waiver_submissions" ADD CONSTRAINT "waiver_submissions_waiver_templ
 --> statement-breakpoint
 ALTER TABLE "waiver_templates" ADD CONSTRAINT "waiver_templates_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
+CREATE FUNCTION maia_guard_deactivated_artist() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NEW.deactivated_at IS NOT NULL AND (NEW.booking_enabled OR NEW.receptionist_enabled) THEN
+  RAISE EXCEPTION 'Deactivated teammates cannot accept bookings or enable Maia' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER artists_deactivation_guard BEFORE INSERT OR UPDATE ON artists FOR EACH ROW EXECUTE FUNCTION maia_guard_deactivated_artist();
+--> statement-breakpoint
+CREATE FUNCTION maia_guard_deactivated_booking() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE disabled_at timestamptz;
+BEGIN
+ IF TG_OP='UPDATE' THEN
+  IF NEW.artist_id IS NOT DISTINCT FROM OLD.artist_id AND NEW.organization_id IS NOT DISTINCT FROM OLD.organization_id
+    AND NEW.starts_at IS NOT DISTINCT FROM OLD.starts_at AND NEW.ends_at IS NOT DISTINCT FROM OLD.ends_at THEN RETURN NEW; END IF;
+ END IF;
+ SELECT deactivated_at INTO disabled_at FROM artists WHERE id=NEW.artist_id AND organization_id=NEW.organization_id FOR SHARE;
+ IF disabled_at IS NOT NULL THEN RAISE EXCEPTION 'Booking is disabled for this teammate' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER appointments_deactivation_guard BEFORE INSERT OR UPDATE ON appointments FOR EACH ROW EXECUTE FUNCTION maia_guard_deactivated_booking();
+--> statement-breakpoint
 CREATE FUNCTION protect_signed_consent_evidence() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -2044,29 +2069,3 @@ $$;
 --> statement-breakpoint
 CREATE TRIGGER consent_assignment_version_retention BEFORE UPDATE ON external_waiver_assignments
 FOR EACH ROW EXECUTE FUNCTION protect_consent_assignment_version();
-
-ALTER TABLE artists ADD COLUMN deactivated_at timestamptz;
---> statement-breakpoint
-CREATE FUNCTION maia_guard_deactivated_artist() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
- IF NEW.deactivated_at IS NOT NULL AND (NEW.booking_enabled OR NEW.receptionist_enabled) THEN
-  RAISE EXCEPTION 'Deactivated teammates cannot accept bookings or enable Maia' USING ERRCODE='23514';
- END IF;
- RETURN NEW;
-END $$;
---> statement-breakpoint
-CREATE TRIGGER artists_deactivation_guard BEFORE INSERT OR UPDATE ON artists FOR EACH ROW EXECUTE FUNCTION maia_guard_deactivated_artist();
---> statement-breakpoint
-CREATE FUNCTION maia_guard_deactivated_booking() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE disabled_at timestamptz;
-BEGIN
- IF TG_OP='UPDATE' THEN
-  IF NEW.artist_id IS NOT DISTINCT FROM OLD.artist_id AND NEW.organization_id IS NOT DISTINCT FROM OLD.organization_id
-    AND NEW.starts_at IS NOT DISTINCT FROM OLD.starts_at AND NEW.ends_at IS NOT DISTINCT FROM OLD.ends_at THEN RETURN NEW; END IF;
- END IF;
- SELECT deactivated_at INTO disabled_at FROM artists WHERE id=NEW.artist_id AND organization_id=NEW.organization_id FOR SHARE;
- IF disabled_at IS NOT NULL THEN RAISE EXCEPTION 'Booking is disabled for this teammate' USING ERRCODE='23514'; END IF;
- RETURN NEW;
-END $$;
---> statement-breakpoint
-CREATE TRIGGER appointments_deactivation_guard BEFORE INSERT OR UPDATE ON appointments FOR EACH ROW EXECUTE FUNCTION maia_guard_deactivated_booking();

@@ -54,3 +54,20 @@ test('actual appointment, hold, and direct SMS endpoints deny peer artists befor
     assert.equal((await route(new NextRequest(`http://localhost${path}`,{method:'POST',headers,body:JSON.stringify({artistId:other,clientId:own,body:'Synthetic'})}),undefined)).status,404,path);
   }
 });
+
+import {POST as updateAppointmentClient} from '../../../app/api/appointment-client/route';
+import {GET as viewSignedForm} from '../../../app/api/waivers/[id]/view/route';
+test('appointment-client and signed-form routes enforce session, origin and artist scope before reading records', async t => {
+  t.mock.method(db, 'select', (() => { throw new Error('Guard must reject before reading client or consent records'); }) as never);
+  t.mock.method(db, 'update', (() => { throw new Error('Guard must reject before client changes'); }) as never);
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('No provider actions are permitted'); });
+  let authenticated = false;
+  t.mock.method(pool, 'query', async (sql: string) => sql.includes('FROM auth_sessions') ? { rows: authenticated ? [artistUser] : [], rowCount: authenticated ? 1 : 0 } : { rows: [], rowCount: 0 });
+  const request = (origin = 'http://localhost') => new NextRequest('http://localhost/api/appointment-client', { method: 'POST', headers: { ...headers, origin }, body: JSON.stringify({ appointmentId: other, firstName: 'Synthetic' }) });
+  assert.equal((await updateAppointmentClient(request(), undefined)).status, 401);
+  authenticated = true;
+  assert.equal((await updateAppointmentClient(request('https://untrusted.example'), undefined)).status, 403);
+  assert.equal((await updateAppointmentClient(request(), undefined)).status, 404);
+  const formRequest = new NextRequest(`http://localhost/api/waivers/${other}/view?appointmentId=${other}`, { headers });
+  assert.equal((await viewSignedForm(formRequest, { params: Promise.resolve({ id: other }) })).status, 404);
+});

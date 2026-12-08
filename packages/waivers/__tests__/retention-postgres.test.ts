@@ -13,9 +13,9 @@ test('retention migration protects existing evidence and blocks cleanup at and b
   assert.equal((await pool.query('SHOW data_directory')).rows[0].data_directory,`${socket}/data`);
   const migration=readFileSync('packages/db/drizzle/0026_signed_consent_retention.sql','utf8').trim();
   const bootstrap=readFileSync('packages/db/staging/schema.sql','utf8');
-  assert.ok(bootstrap.trimEnd().endsWith(migration));
+  assert.ok(bootstrap.includes(migration));
   await pool.query(`CREATE SCHEMA ${schema}`);
-  await pool.query(bootstrap.slice(0,bootstrap.lastIndexOf(migration)).replaceAll('"public".',`"${schema}".`));
+  await pool.query(bootstrap.replace(migration,'').replaceAll('"public".',`"${schema}".`));
   const org=randomUUID(),artist=randomUUID(),client=randomUUID(),appointment=randomUUID(),template=randomUUID();
   await pool.query("INSERT INTO organizations(id,name,slug) VALUES($1,'Synthetic studio','retention-test')",[org]);
   await pool.query("INSERT INTO artists(id,organization_id,display_name) VALUES($1,$2,'Synthetic artist')",[artist,org]);

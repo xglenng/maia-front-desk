@@ -30,3 +30,9 @@ test('estimate replies use saved amounts and duration without claiming a booking
  assert.throws(()=>approvedEstimateReply('Tattoo',NaN,90));
  assert.throws(()=>approvedEstimateReply('Tattoo',12500,0));
 });
+
+test('prepared estimate replies use natural wording without requiring a scripted acceptance phrase', async () => {
+ const {preparedEstimateReply}=await import('../src/reply-format');
+ assert.equal(preparedEstimateReply('Small Tattoo',12500,90),'The estimate for Small Tattoo is $125.00, with an estimated duration of 90 minutes. If you would like to proceed, I’ll share available dates.');
+ assert.doesNotMatch(preparedEstimateReply('Small Tattoo',12500,90),/Please reply|I accept the estimate/);
+});

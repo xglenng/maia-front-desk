@@ -33,6 +33,10 @@ test('real PostgreSQL refuses dirty tenant migration and rejects all 65 cross-te
     // Legacy fixture: current snapshot minus exactly this migration's additions.
     const additions=[...manifest.parents.map(p=>p.index),...manifest.relations.map(r=>r.name)];
     const baseline=readFileSync('packages/db/staging/schema.sql','utf8').split('--> statement-breakpoint')
+      // Later immutable-evidence triggers are tested separately. This fixture
+      // isolates rejection by the tenant foreign keys themselves.
+      .filter(part=>!/^CREATE TRIGGER /.test(part.trim()))
+      .filter(part=>!(/FOREIGN KEY \([^)]*,[^)]*\)/.test(part) && manifest.parents.some(parent=>part.includes(`REFERENCES \"public\".\"${parent.table}\"`))))
       .filter(part=>!additions.some(name=>part.includes(`"${name}"`)) && !part.includes('"legal_customers"') && !part.includes('"legal_customer_accounts"') && !part.includes('"twilio_provision_operations"') && !part.includes('"twilio_account_creation_intents"')).join(';\n').replaceAll('"public".',`"${fixture}".`);
     await local.query(baseline);
     const orgA=randomUUID(),orgB=randomUUID();

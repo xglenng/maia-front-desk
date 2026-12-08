@@ -9,6 +9,8 @@ test('staging bootstrap snapshot matches source and contains no data inserts',()
   assert.equal(hash.length,64);
   assert.equal((sql.match(/CREATE TABLE /g)||[]).length,77);
   assert.match(sql,/users_normalized_email_uidx/);
+  assert.match(sql,/CREATE TRIGGER artists_deactivation_guard/);
+  assert.match(sql,/CREATE TRIGGER appointments_deactivation_guard/);
   assert.equal(/^\s*(?:INSERT|DELETE|TRUNCATE|DROP)\b/im.test(sql),false);
 });
 const socket=process.env.MAIA_BOOTSTRAP_TEST_SOCKET;

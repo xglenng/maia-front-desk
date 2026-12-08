@@ -8,6 +8,10 @@ export function approvedEstimateReply(serviceName: string, priceCents: number, d
   return `The estimate${serviceName ? ` for ${serviceName}` : ''} is ${price}, with an estimated duration of ${durationMinutes} minutes.`;
 }
 
+export function preparedEstimateReply(serviceName: string, priceCents: number, durationMinutes: number) {
+  return approvedEstimateReply(serviceName, priceCents, durationMinutes) + ' If you would like to proceed, I’ll share available dates.';
+}
+
 export function plainArtistReply(text: string, artistName: string) {
   const name = artistName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return stripInternalReplyLabel(text).replace(/\*\*/g, '').replace(new RegExp(`\\s+with ${name}(?=[.!:,\\n]|$)`, 'gi'), '').trim();

@@ -27,8 +27,8 @@ test('artist can save an existing form using tenant-scoped waiver setup',{skip:!
   await local.query(`CREATE SCHEMA ${schema}`);
   const migration=readFileSync('packages/db/drizzle/0026_signed_consent_retention.sql','utf8').trim();
   const bootstrap=readFileSync('packages/db/staging/schema.sql','utf8');
-  assert.ok(bootstrap.trimEnd().endsWith(migration));
-  await local.query(bootstrap.slice(0,bootstrap.lastIndexOf(migration)).replaceAll('"public".',`"${schema}".`));
+  assert.ok(bootstrap.includes(migration));
+  await local.query(bootstrap.replace(migration,'').replaceAll('"public".',`"${schema}".`));
   await local.query(migration);
   t.mock.method(pool,'query',local.query.bind(local));t.mock.method(pool,'connect',local.connect.bind(local));
   t.mock.method(globalThis,'fetch',async()=>{throw Error('Provider calls are forbidden in this test.');});
@@ -166,8 +166,8 @@ test('artist can save an existing form using tenant-scoped waiver setup',{skip:!
   await assert.rejects(local.query('DELETE FROM waiver_submissions WHERE id=$1',[submission.id]),/retained and cannot be changed or deleted/);
   await assert.rejects(local.query("UPDATE waiver_submissions SET signature_data=NULL, signed_at=now() WHERE id=$1",[submission.id]),/retained and cannot be changed or deleted/);
   await assert.rejects(local.query('TRUNCATE waiver_submissions CASCADE'),/retained and cannot be changed or deleted/);
-  await assert.rejects(local.query('UPDATE waiver_templates SET body=$1 WHERE id=$2',['Altered text',nativeResult.form.metadata.templateId]),/template referenced by signed consent evidence/);
-  await assert.rejects(local.query('DELETE FROM waiver_templates WHERE id=$1',[nativeResult.form.metadata.templateId]),/foreign key constraint/);
+  await assert.rejects(local.query('UPDATE waiver_templates SET body=$1 WHERE id=$2',['Altered text',nativeResult.form.metadata.templateId]),/template referenced by signed consent evidence|Published consent templates cannot be changed or deleted/);
+  await assert.rejects(local.query('DELETE FROM waiver_templates WHERE id=$1',[nativeResult.form.metadata.templateId]),/foreign key constraint|Published consent templates cannot be changed or deleted/);
   await assert.rejects(local.query('DELETE FROM studio_logo_assets WHERE id=$1',[logoData.assetId]),/retained for signed consent evidence/);
   assert.equal(Number((await local.query('SELECT count(*) FROM waiver_submissions')).rows[0].count),protectedCount);
   const replacementUpload=new FormData();replacementUpload.set('logo',new File([logoBytes],'replacement.png',{type:'image/png'}));

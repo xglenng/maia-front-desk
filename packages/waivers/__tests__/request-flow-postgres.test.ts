@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -27,6 +29,12 @@ test('request migration and routes support isolated forms, uploads, retries and 
   const previousFallback=process.env.TWILIO_ENCRYPTION_KEY;
   process.env.COMPLIANCE_ENCRYPTION_KEY=testKey;
   delete process.env.TWILIO_ENCRYPTION_KEY;
+  const migrationFolder=mkdtempSync(join(tmpdir(),'maia-request-journal-'));
+  const journal=JSON.parse(readFileSync('packages/db/drizzle/meta/_journal.json','utf8'));
+  journal.entries=journal.entries.filter((entry:{idx:number})=>entry.idx<=38);
+  mkdirSync(join(migrationFolder,'meta'));
+  writeFileSync(join(migrationFolder,'meta/_journal.json'),JSON.stringify(journal));
+  for(const entry of journal.entries)writeFileSync(join(migrationFolder,entry.tag+'.sql'),readFileSync('packages/db/drizzle/'+entry.tag+'.sql','utf8'));
   let createdSchema=false,createdJournal=false;
   try {
     assert.equal((await local.query('SELECT current_database() AS name')).rows[0].name,'maia_request_test');
@@ -43,8 +51,8 @@ test('request migration and routes support isolated forms, uploads, retries and 
     await local.query(`CREATE TABLE ${journalSchema}.__drizzle_migrations (id serial PRIMARY KEY, hash text NOT NULL, created_at bigint)`);
     const previousHash=createHash('sha256').update(readFileSync('packages/db/drizzle/0033_appointment_location.sql')).digest('hex');
     await local.query(`INSERT INTO ${journalSchema}.__drizzle_migrations(hash,created_at) VALUES($1,$2)`,[previousHash,1795460400000]);
-    await migrate(drizzle(local),{migrationsFolder:'packages/db/drizzle',migrationsSchema:journalSchema});
-    await migrate(drizzle(local),{migrationsFolder:'packages/db/drizzle',migrationsSchema:journalSchema});
+    await migrate(drizzle(local),{migrationsFolder:migrationFolder,migrationsSchema:journalSchema});
+    await migrate(drizzle(local),{migrationsFolder:migrationFolder,migrationsSchema:journalSchema});
     assert.equal((await local.query(`SELECT count(*)::int AS n FROM ${journalSchema}.__drizzle_migrations`)).rows[0].n,6);
     assert.deepEqual((await local.query("SELECT table_name,column_name,data_type,is_nullable,column_default FROM information_schema.columns WHERE table_schema=$1 AND table_name IN ('request_forms','request_submissions','request_attachments','request_notifications') ORDER BY table_name,ordinal_position",[schema])).rows,snapshotColumns);
     t.mock.method(pool,'query',local.query.bind(local));
@@ -299,6 +307,7 @@ test('request migration and routes support isolated forms, uploads, retries and 
     if(createdSchema)await local.query(`DROP SCHEMA ${schema} CASCADE`);
     if(createdJournal)await local.query(`DROP SCHEMA ${journalSchema} CASCADE`);
     await local.end();
+    rmSync(migrationFolder,{recursive:true,force:true});
     if(previousKey===undefined)delete process.env.COMPLIANCE_ENCRYPTION_KEY;else process.env.COMPLIANCE_ENCRYPTION_KEY=previousKey;
     if(previousFallback===undefined)delete process.env.TWILIO_ENCRYPTION_KEY;else process.env.TWILIO_ENCRYPTION_KEY=previousFallback;
   }

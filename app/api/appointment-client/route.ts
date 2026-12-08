@@ -13,7 +13,7 @@ const schema = z.object({
   email: z.string().email().nullable().optional(),
 });
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const user = await identity(request);
   if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
 
@@ -74,3 +74,5 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ client: updated });
 }
+
+export const POST = protectedRoute(handlePOST);

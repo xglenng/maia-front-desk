@@ -1,6 +1,6 @@
 // Authorized payment release only. Existing customer and payment records are preserved.
 const {readFileSync}=require('node:fs');const {createHash}=require('node:crypto');
-const entries=JSON.parse(readFileSync('packages/db/drizzle/meta/_journal.json','utf8')).entries;
+const entries=JSON.parse(readFileSync('packages/db/drizzle/meta/_journal.json','utf8')).entries.slice(0,43);
 const hash=e=>createHash('sha256').update(readFileSync('packages/db/drizzle/'+e.tag+'.sql')).digest('hex');
 function verifyTarget(env=process.env){const u=new URL(env.DATABASE_URL||'');if(env.MAIA_APPROVED_SQUARE_PRODUCTION_RELEASE!=='1'||env.RENDER_SERVICE_ID!=='srv-dbd4k6qvcj2c73es2n30'||u.pathname!=='/maia_render_production'||!u.hostname.startsWith('dpg-dbd69j7b9u1s73dgmev0-a'))throw Error('Approved production payment target required.');}
 async function apply(client){

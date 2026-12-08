@@ -23,8 +23,10 @@ test('payment link uses sandbox endpoint, integer USD amount and stable idempote
 });
 
 test('Square webhook rejects unsigned and incorrectly signed requests before database access',async t=>{
- const previous=process.env.SQUARE_WEBHOOK_SIGNATURE_KEY;process.env.SQUARE_WEBHOOK_SIGNATURE_KEY='synthetic-signature-key';
- t.after(()=>{if(previous===undefined)delete process.env.SQUARE_WEBHOOK_SIGNATURE_KEY;else process.env.SQUARE_WEBHOOK_SIGNATURE_KEY=previous;});
+ const vars = ['SQUARE_WEBHOOK_SIGNATURE_KEY','SQUARE_WEBHOOK_NOTIFICATION_URL'];
+ const previous = vars.map(key => process.env[key]);
+ Object.assign(process.env,{SQUARE_WEBHOOK_SIGNATURE_KEY:'synthetic-signature-key',SQUARE_WEBHOOK_NOTIFICATION_URL:'https://sandbox.example/api/payments/square/webhook'});
+ t.after(()=>vars.forEach((key,index)=>{if(previous[index]===undefined)delete process.env[key];else process.env[key]=previous[index];}));
  t.mock.method(pool,'query',async()=>{throw Error('Untrusted webhook must not read the database');});
  assert.equal((await paymentWebhook(new NextRequest('http://localhost/api/payments/square/webhook',{method:'POST',body:'{}'}))).status,400);
  const response=await paymentWebhook(new NextRequest('http://localhost/api/payments/square/webhook',{method:'POST',headers:{'x-square-hmacsha256-signature':'incorrect'},body:'{}'}));

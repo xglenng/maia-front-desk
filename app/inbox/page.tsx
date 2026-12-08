@@ -1,5 +1,5 @@
 "use client";
-import { approvedEstimateReply, stripInternalReplyLabel } from '@/packages/ai/src/reply-format';
+import { preparedEstimateReply, stripInternalReplyLabel } from '@/packages/ai/src/reply-format';
 
 import { liveSmsNumber, type SmsNumberRecord } from '@/packages/onboarding/sms-number';
 import { CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -266,7 +266,7 @@ export default function InboxPage() {
     if (!detail?.quote || !['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(detail.quote.action)) return;
     setEstimateRevisionId(detail.quote.revisionId || null);
     const service = detail.quoteServices.find(item => item.id === detail.quote!.serviceId);
-    setDraft(approvedEstimateReply(service?.name || '', detail.quote.priceCents, detail.quote.durationMinutes) + ' Please reply “I accept the estimate” if you would like to proceed, and I’ll share available dates.');
+    setDraft(preparedEstimateReply(service?.name || '', detail.quote.priceCents, detail.quote.durationMinutes));
     setManualComposerOpen(true);
     window.requestAnimationFrame(() => { manualReplyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); manualReplyRef.current?.focus({ preventScroll: true }); });
   }
