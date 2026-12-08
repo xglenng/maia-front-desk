@@ -13,3 +13,7 @@ Validation: synthetic local PostgreSQL route integration verifies tenant and art
 ## Mobile layout
 
 At 700px and below the directory uses vertically stacked cards instead of a minimum-width table. Phone, email, created date, status, and Edit stack beneath the client name; long values wrap. Desktop retains the table and now includes email. This is a presentation-only follow-up; editing and consent behavior are unchanged.
+
+## Dedicated edit page
+
+Edit links now open `/clients/[id]/edit` instead of a dialog. The page reuses mobile-flow styling with app theme variables, a styled Save client button, and Return to clients navigation. The API and consent/history rules are unchanged. Live smoke verification opens the populated form and returns without saving client data.
