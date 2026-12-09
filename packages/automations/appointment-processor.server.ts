@@ -1,3 +1,4 @@
+import {preparedConsentToken} from '@/packages/waivers/prepare-paid.server';
 import {consentShareUrl} from '@/packages/waivers/share-link';
 import {createConsentAssignment} from '@/packages/waivers/versions.server';
 import 'server-only';
@@ -41,7 +42,7 @@ async function fail(job: ClaimedAutomationJob, error: unknown) {
       const assignmentId = typeof metadata.waiverAssignmentId === 'string' ? metadata.waiverAssignmentId : null;
       if (assignmentId) {
         const assignmentStatus = status === 'DELIVERY_UNKNOWN' ? 'DELIVERY_UNKNOWN' : status === 'RETRY' ? 'PENDING' : 'DELIVERY_FAILED';
-        await db.update(externalWaiverAssignments).set({ status: assignmentStatus, providerMetadata: { automationJobId: job.id, lastErrorCode: failure.code }, updatedAt: new Date() }).where(and(eq(externalWaiverAssignments.id, assignmentId), eq(externalWaiverAssignments.organizationId, job.organizationId)));
+        await db.update(externalWaiverAssignments).set({ status: assignmentStatus, providerMetadata: sql`COALESCE(${externalWaiverAssignments.providerMetadata}, '{}'::jsonb) || jsonb_build_object('automationJobId'::text, ${job.id}::text, 'lastErrorCode'::text, ${failure.code}::text)`, updatedAt: new Date() }).where(and(eq(externalWaiverAssignments.id, assignmentId), eq(externalWaiverAssignments.organizationId, job.organizationId)));
         if (assignmentStatus !== 'PENDING') await db.insert(externalWaiverEvents).values({ organizationId: job.organizationId, assignmentId, action: assignmentStatus, details: { automationJobId: job.id, errorCode: failure.code } });
       }
     }
@@ -183,15 +184,19 @@ async function processAppointmentWaiver(job: ClaimedAutomationJob, payload: Reco
   let assignmentId: string | null = resultMessage?.metadata && typeof resultMessage.metadata === 'object' ? String((resultMessage.metadata as Record<string, unknown>).waiverAssignmentId || '') || null : null;
   if (!resultMessage) {
     const existingAssignments = await db.select().from(externalWaiverAssignments).where(and(eq(externalWaiverAssignments.organizationId, job.organizationId), eq(externalWaiverAssignments.appointmentId, row.appointment.id))).orderBy(asc(externalWaiverAssignments.createdAt));
-    if (existingAssignments.length) return cancel(job, existingAssignments.some(item => item.status === 'COMPLETED' || item.status === 'REVIEWED') ? 'WAIVER_ALREADY_COMPLETED' : 'WAIVER_ALREADY_ISSUED');
+    if(existingAssignments.some(item=>['COMPLETED','REVIEWED'].includes(item.status)))return cancel(job,'WAIVER_ALREADY_COMPLETED');
+    const prepared=existingAssignments.find(item=>preparedConsentToken(item));
+    if(prepared&&existingAssignments.some(item=>item.id!==prepared.id&&item.status!=='VOID'))return cancel(job,'WAIVER_ALREADY_ISSUED');
+    if (existingAssignments.length&&!prepared) return cancel(job, existingAssignments.some(item => item.status === 'COMPLETED' || item.status === 'REVIEWED') ? 'WAIVER_ALREADY_COMPLETED' : 'WAIVER_ALREADY_ISSUED');
     const forms = await db.select().from(externalWaiverForms).where(and(eq(externalWaiverForms.organizationId, job.organizationId), eq(externalWaiverForms.active, true)));
     const age = ageOn(row.client.dateOfBirth, row.appointment.startsAt);
-    const externalForm = selectWaiverForm(forms, { artistId: job.artistId, serviceId: row.appointment.serviceId, serviceType:row.service?.serviceType, isMinor: age == null ? null : age < 18 });
+    const externalForm = prepared ? forms.find(form=>form.id===prepared.waiverFormId) : selectWaiverForm(forms, { artistId: job.artistId, serviceId: row.appointment.serviceId, serviceType:row.service?.serviceType, isMinor: age == null ? null : age < 18 });
+    if(prepared&&(!externalForm||!selectWaiverForm([externalForm],{artistId:job.artistId,serviceId:row.appointment.serviceId,serviceType:row.service?.serviceType,isMinor:age==null?null:age<18})))return cancel(job,'CONSENT_FORM_NOT_MATCHED');
     if(!externalForm&&forms.length)return cancel(job,'CONSENT_FORM_NOT_MATCHED');
     const [template] = externalForm ? [] : await db.select().from(waiverTemplates).where(and(eq(waiverTemplates.organizationId, job.organizationId), eq(waiverTemplates.active, true))).orderBy(sql`${waiverTemplates.version} DESC`).limit(1);
     if (!externalForm && !template) return cancel(job, 'WAIVER_NOT_CONFIGURED');
     const now = new Date();
-    const externalToken = externalForm ? crypto.randomBytes(24).toString('hex') : null;
+    const externalToken = prepared ? preparedConsentToken(prepared) : externalForm ? crypto.randomBytes(24).toString('hex') : null;
     const link = externalForm
       ? externalForm.provider==='MAIA'&&!process.env.NEXT_PUBLIC_APP_URL?'':assignedFormUrl(externalForm,externalToken!,process.env.NEXT_PUBLIC_APP_URL||'')
       : process.env.NEXT_PUBLIC_APP_URL
@@ -204,9 +209,9 @@ async function processAppointmentWaiver(job: ClaimedAutomationJob, payload: Reco
     const created = await db.transaction(async tx => {
       await tx.execute(sql`SELECT id FROM appointments WHERE id = ${row.appointment.id} AND organization_id = ${job.organizationId} FOR UPDATE`);
       const [existing] = await tx.select({ id: externalWaiverAssignments.id }).from(externalWaiverAssignments).where(and(eq(externalWaiverAssignments.organizationId, job.organizationId), eq(externalWaiverAssignments.appointmentId, row.appointment.id))).limit(1);
-      if (existing) return { duplicate: true as const };
-      let createdAssignmentId: string | null = null;
-      if (externalForm && externalToken) {
+      if (existing && existing.id!==prepared?.id) return { duplicate: true as const };
+      let createdAssignmentId: string | null = prepared?.id??null;
+      if (externalForm && externalToken && !prepared) {
         const assignment = await createConsentAssignment(tx,{
           organizationId: job.organizationId, waiverFormId: externalForm.id, appointmentId: row.appointment.id, clientId: job.clientId,
           trackingTokenHash: crypto.createHash('sha256').update(externalToken).digest('hex'), status: 'PENDING', deliveryChannel: 'SMS', dueAt: row.appointment.startsAt,

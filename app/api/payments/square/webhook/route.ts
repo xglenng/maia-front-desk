@@ -1,3 +1,4 @@
+import {preparePaidAppointmentConsent} from '@/packages/waivers/prepare-paid.server';
 import {handleSquareFinancialEvent} from '@/packages/payments/square-events.server';
 import {depositSquareContext,SquareDepositBindingError} from '@/packages/payments/square-deposits.server';
 import {assertSquarePaymentsEnabled,requireSquarePaymentScopes,squarePaymentMatches,type SquareVerifiedPayment} from '@/packages/payments/square-policy';
@@ -178,7 +179,13 @@ async function handleWebhook(request: NextRequest) {
     if(!squarePaymentMatches({orderId:localPayment.providerCheckoutSessionId!,locationId:localPayment.squareLocationId,amountCents:localPayment.amountCents,currency:localPayment.currency},remote,payment.id)||
       (localPayment.providerPaymentIntentId&&localPayment.providerPaymentIntentId!==remote.id))return NextResponse.json({error:'Square payment reference or amount mismatch.'},{status:409});
     // Never downgrade a settled/refunded ledger for duplicate or delayed events.
-    if(localPayment.status==='PAID'||localPayment.status.startsWith('REFUND'))return NextResponse.json({received:true});
+    if(localPayment.status==='PAID'||localPayment.status.startsWith('REFUND')){
+      if(localPayment.status==='PAID'&&appointment.status==='CONFIRMED'){
+        await db.transaction(tx=>preparePaidAppointmentConsent(tx,localPayment.organizationId,appointment.id));
+        await scheduleConfirmedAppointmentAutomations(appointment.id);
+      }
+      return NextResponse.json({received:true});
+    }
     if(localPayment.status!=='PENDING')return NextResponse.json({received:true});
     return await applyVerifiedPayment(remote,localPayment,event);
   }finally{
@@ -269,7 +276,7 @@ async function applyVerifiedPayment(payment:SquareVerifiedPayment,localPayment:t
         ));
       }
 
-      return tx.update(appointments).set({
+      const confirmed = await tx.update(appointments).set({
         status: 'CONFIRMED',
         depositStatus: 'PAID',
         holdExpiresAt: null,
@@ -282,6 +289,7 @@ async function applyVerifiedPayment(payment:SquareVerifiedPayment,localPayment:t
         eq(appointments.organizationId, localPayment.organizationId),
         eq(appointments.status, 'PAYMENT_PENDING'),
       )).returning();
+      return confirmed;
     }) : [];
 
     if (!confirmedAppointment) {
@@ -311,7 +319,6 @@ async function applyVerifiedPayment(payment:SquareVerifiedPayment,localPayment:t
     );
 
     if (confirmedAppointment) {
-      await scheduleConfirmedAppointmentAutomations(confirmedAppointment.id);
       // This client won the slot. Cancel all other unpaid intents that overlap
       // it, and disable their Square payment links so they cannot pay later.
       const competing = await db.select({
@@ -451,6 +458,10 @@ async function applyVerifiedPayment(payment:SquareVerifiedPayment,localPayment:t
           }
         }
       }
+
+      // Keep payment accounting committed if consent preparation needs a retry.
+      await db.transaction(tx=>preparePaidAppointmentConsent(tx,localPayment.organizationId,confirmedAppointment.id));
+      await scheduleConfirmedAppointmentAutomations(confirmedAppointment.id);
 
       if (confirmedAppointment.notes?.startsWith(MANUAL_CALENDAR_NOTE_PREFIX)) {
         await schedulePaymentConfirmation(confirmedAppointment.id);

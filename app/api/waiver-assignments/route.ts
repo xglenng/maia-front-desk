@@ -1,3 +1,4 @@
+import {preparedConsentToken} from '@/packages/waivers/prepare-paid.server';
 import {consentShareUrl} from '@/packages/waivers/share-link';
 import {createConsentAssignment,ConsentVersionError} from '@/packages/waivers/versions.server';
 import crypto from "node:crypto";
@@ -38,7 +39,7 @@ async function handleGET(request: NextRequest) {
   const assignmentRows = appointmentIds.length ? await db.select({ assignment: externalWaiverAssignments, formName: externalWaiverForms.name, provider: externalWaiverForms.provider, hasPhotoId:sql<boolean>`EXISTS (SELECT 1 FROM ${waiverIdentityDocuments} WHERE ${waiverIdentityDocuments.assignmentId} = ${externalWaiverAssignments.id} AND ${waiverIdentityDocuments.organizationId} = ${externalWaiverAssignments.organizationId})` }).from(externalWaiverAssignments).innerJoin(externalWaiverForms, and(eq(externalWaiverAssignments.waiverFormId, externalWaiverForms.id),eq(externalWaiverAssignments.organizationId,externalWaiverForms.organizationId))).where(and(eq(externalWaiverAssignments.organizationId,user.organization_id),inArray(externalWaiverAssignments.appointmentId, appointmentIds))).orderBy(desc(externalWaiverAssignments.createdAt)) : [];
   const byAppointment = new Map<string, typeof assignmentRows>();
   for (const assignment of assignmentRows) byAppointment.set(assignment.assignment.appointmentId, [...(byAppointment.get(assignment.assignment.appointmentId) ?? []), assignment]);
-  return NextResponse.json({ appointments: rows.map(row => ({ ...row, clientName: row.clientName && row.clientLastName ? `${row.clientName} ${row.clientLastName}` : row.clientName || "", assignments: byAppointment.get(row.appointment.id) ?? [] })) });
+  return NextResponse.json({ appointments: rows.map(row => ({ ...row, clientName: row.clientName && row.clientLastName ? `${row.clientName} ${row.clientLastName}` : row.clientName || "", assignments: (byAppointment.get(row.appointment.id) ?? []).map(item=>({...item,hasPreparedLink:["PENDING","DELIVERY_FAILED"].includes(item.assignment.status)&&typeof (item.assignment.providerMetadata as {preparedTokenEncrypted?:unknown}|null)?.preparedTokenEncrypted==="string"})) })) });
 }
 
 async function handlePOST(request: NextRequest) {
@@ -72,12 +73,14 @@ async function handlePOST(request: NextRequest) {
   if(selected&&!consentFormMatchesService(selected,appointment.serviceId,service?.serviceType))return NextResponse.json({error:'This form does not apply to the appointment service type.'},{status:409});
   if (!selected) return NextResponse.json({ error: age == null ? "No universal waiver matches this appointment. Add the client's birth date or choose a form manually." : "No active waiver form matches this appointment." }, { status: 409 });
   
-  const rawToken = crypto.randomBytes(24).toString("hex");
+  const previousAssignments=await db.select().from(externalWaiverAssignments).where(and(eq(externalWaiverAssignments.organizationId,user.organization_id),eq(externalWaiverAssignments.appointmentId,appointment.id),eq(externalWaiverAssignments.waiverFormId,selected.id)));
+  const prepared=previousAssignments.find(item=>preparedConsentToken(item));
+  const rawToken = prepared ? preparedConsentToken(prepared)! : crypto.randomBytes(24).toString("hex");
   const trackingTokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
   const waiverUrl=assignedFormUrl(selected,rawToken,new URL(process.env.NEXT_PUBLIC_APP_URL||request.url).origin);
   const dueAt = new Date(Math.max(Date.now(), appointment.startsAt.getTime() - 24 * 60 * 60 * 1000));
   let assignment;
-  try{assignment=await db.transaction(tx=>createConsentAssignment(tx,{ organizationId: user.organization_id, waiverFormId: selected.id, appointmentId: appointment.id, clientId: client?.id || null, trackingTokenHash, dueAt, status: "PENDING" },selected));}
+  try{assignment=prepared??await db.transaction(tx=>createConsentAssignment(tx,{ organizationId: user.organization_id, waiverFormId: selected.id, appointmentId: appointment.id, clientId: client?.id || null, trackingTokenHash, dueAt, status: "PENDING" },selected));}
   catch(error){return NextResponse.json({error:error instanceof ConsentVersionError?error.message:'Unable to create the consent request.'},{status:409});}
   if(parsed.data.action==='CREATE_LINK'){
     await db.insert(externalWaiverEvents).values({organizationId:user.organization_id,assignmentId:assignment.id,userId:user.id,action:'LINK_CREATED'});
@@ -110,7 +113,7 @@ async function handlePOST(request: NextRequest) {
     }).onConflictDoNothing({ target: [automationJobs.organizationId, automationJobs.dedupeKey] });
     return NextResponse.json({ assignment: { ...assignment, status: "SENT", sentAt: now }, form: selected, provider: { sid: sent.sid, status: sent.status } }, { status: 201 });
   } catch (error) {
-    await db.update(externalWaiverAssignments).set({ status: "DELIVERY_FAILED", updatedAt: new Date(), providerMetadata: { error: error instanceof Error ? error.message : "SMS delivery failed" } }).where(eq(externalWaiverAssignments.id, assignment.id));
+    await db.update(externalWaiverAssignments).set({ status: "DELIVERY_FAILED", updatedAt: new Date(), providerMetadata: { ...(assignment.providerMetadata && typeof assignment.providerMetadata === "object" ? assignment.providerMetadata : {}), error: error instanceof Error ? error.message : "SMS delivery failed" } }).where(eq(externalWaiverAssignments.id, assignment.id));
     await db.insert(externalWaiverEvents).values({ organizationId: user.organization_id, assignmentId: assignment.id, userId: user.id, action: "DELIVERY_FAILED" });
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to send waiver" }, { status: 409 });
   }

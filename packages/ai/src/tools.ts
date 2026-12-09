@@ -1,3 +1,4 @@
+import {preparedConsentToken} from '@/packages/waivers/prepare-paid.server';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
 import { approvedQuoteWindow } from './approved-scheduling-policy';
 import {processorChoiceEnabled} from '@/packages/payments/artist-settings.server';
@@ -469,9 +470,11 @@ export async function getWaiverLink(ctx: AgentContext, appointmentId: string) {
   const external = selectWaiverForm(externalForms, { artistId: ctx.artistId, serviceId: appointment.serviceId, serviceType:consentService?.serviceType, isMinor: age == null ? null : age < 18 });
   if (external) {
     if (external.provider==='MAIA'&&!process.env.NEXT_PUBLIC_APP_URL) throw new Error('Public form URL is not configured.');
-    const token = crypto.randomBytes(24).toString('hex');
+    const previousAssignments=await db.select().from(externalWaiverAssignments).where(and(eq(externalWaiverAssignments.organizationId,ctx.organizationId),eq(externalWaiverAssignments.appointmentId,appointmentId),eq(externalWaiverAssignments.waiverFormId,external.id)));
+    const prepared=previousAssignments.find(item=>preparedConsentToken(item));
+    const token = prepared ? preparedConsentToken(prepared)! : crypto.randomBytes(24).toString('hex');
     const waiverUrl=assignedFormUrl(external,token,process.env.NEXT_PUBLIC_APP_URL||'');
-    const assignment = await db.transaction(tx=>createConsentAssignment(tx,{ organizationId: ctx.organizationId, waiverFormId: external.id, appointmentId, clientId: ctx.clientId, trackingTokenHash: crypto.createHash('sha256').update(token).digest('hex'), status: 'LINK_CREATED', dueAt: new Date(Math.max(Date.now(), appointment.startsAt.getTime() - 24 * 60 * 60 * 1000)) },external));
+    const assignment = prepared??await db.transaction(tx=>createConsentAssignment(tx,{ organizationId: ctx.organizationId, waiverFormId: external.id, appointmentId, clientId: ctx.clientId, trackingTokenHash: crypto.createHash('sha256').update(token).digest('hex'), status: 'LINK_CREATED', dueAt: new Date(Math.max(Date.now(), appointment.startsAt.getTime() - 24 * 60 * 60 * 1000)) },external));
     return { waiverUrl, externalWaiverFormId: external.id, assignmentId: assignment.id, provider: external.provider };
   }
   if(externalForms.length)throw new Error('No consent form matches this service and client age.');

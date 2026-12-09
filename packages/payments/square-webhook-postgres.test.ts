@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID,randomBytes,createHmac} from 'node:crypto';
+import {randomUUID,randomBytes,createHmac,createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {Pool} from 'pg';
@@ -14,8 +14,8 @@ test('Square webhook binds authoritative payments and preserves tenant and settl
  const mapping=execFileSync('docker',['port',container!,'5432/tcp'],{encoding:'utf8'}).trim();assert.match(mapping,/^127\.0\.0\.1:\d+$/);
  const config={host:'127.0.0.1',port:Number(mapping.split(':')[1]),user:'postgres',password:'synthetic-local-only'};
  const database='square_webhook_'+randomUUID().replaceAll('-','');const admin=new Pool({...config,database:'postgres'});await admin.query(`CREATE DATABASE ${database}`);const local=new Pool({...config,database});
- const vars=['SQUARE_ENVIRONMENT','SQUARE_APPLICATION_ID','MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED','COMPLIANCE_ENCRYPTION_KEY','SQUARE_WEBHOOK_NOTIFICATION_URL','SQUARE_WEBHOOK_SIGNATURE_KEY'];const previous=vars.map(k=>process.env[k]);
- Object.assign(process.env,{SQUARE_ENVIRONMENT:'sandbox',SQUARE_APPLICATION_ID:'sandbox-synthetic',MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:'true',COMPLIANCE_ENCRYPTION_KEY:randomBytes(32).toString('base64'),SQUARE_WEBHOOK_NOTIFICATION_URL:'https://sandbox.example/api/payments/square/webhook',SQUARE_WEBHOOK_SIGNATURE_KEY:'synthetic'});
+ const vars=['SQUARE_ENVIRONMENT','SQUARE_APPLICATION_ID','MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED','COMPLIANCE_ENCRYPTION_KEY','SQUARE_WEBHOOK_NOTIFICATION_URL','SQUARE_WEBHOOK_SIGNATURE_KEY','NEXT_PUBLIC_APP_URL','MAIA_INVOICE_PUBLIC_URL'];const previous=vars.map(k=>process.env[k]);
+ Object.assign(process.env,{SQUARE_ENVIRONMENT:'sandbox',SQUARE_APPLICATION_ID:'sandbox-synthetic',MAIA_SQUARE_PAYMENTS_SANDBOX_ENABLED:'true',COMPLIANCE_ENCRYPTION_KEY:randomBytes(32).toString('base64'),SQUARE_WEBHOOK_NOTIFICATION_URL:'https://sandbox.example/api/payments/square/webhook',SQUARE_WEBHOOK_SIGNATURE_KEY:'synthetic',NEXT_PUBLIC_APP_URL:'https://sandbox.example',MAIA_INVOICE_PUBLIC_URL:'https://sandbox.example'});
  try{
  const migrationClient=await local.connect();
  try{
@@ -66,22 +66,42 @@ test('Square webhook binds authoritative payments and preserves tenant and settl
   await local.query("UPDATE clients SET phone='+15555550123',sms_opt_in=true,date_of_birth='1990-01-01' WHERE id=$1",[client]);
   await local.query("INSERT INTO services(id,organization_id,artist_id,name,service_type,duration_minutes,pricing_type,base_price_cents) VALUES($1,$2,$3,'Synthetic consent routing','TATTOO',90,'FLAT',12500)",[service,org,artist]);
   const form={id:randomUUID(),artistId:artist,serviceId:null,audience:'ADULT',priority:100,active:true,metadata:{serviceTypeScope:'TATTOO'}};
+  const {buildConsentStarter}=await import('@/packages/waivers/consent-starters');
+  const {preparedConsentToken,preparePaidAppointmentConsent}=await import('@/packages/waivers/prepare-paid.server');
+  const {db}=await import('@/packages/db/src');
+  const definition=buildConsentStarter('TATTOO','Synthetic studio','Synthetic artist').definition;
+  definition.fields=definition.fields?.filter(field=>field.type!=='PHOTO_ID');
+  const template=randomUUID();
+  await local.query('INSERT INTO waiver_templates(id,organization_id,name,body) VALUES($1,$2,$3,$4)',[template,org,'Adult tattoo',definition.body]);
+  await local.query("INSERT INTO external_waiver_forms(id,organization_id,artist_id,provider,name,form_url,audience,active,metadata) VALUES($1,$2,$3,'MAIA','Adult tattoo','/waiver','ADULT',true,$4)",[form.id,org,artist,JSON.stringify({templateId:template,definition,serviceTypeScope:'TATTOO'})]);
   for(const type of ['TATTOO','PIERCING','BARBER','NAILS','HAIR','MASSAGE','ESTHETICS','OTHER']){
+   await local.query('DELETE FROM external_waiver_assignments WHERE appointment_id=$1',[appointment]);
    await local.query('DELETE FROM automation_jobs WHERE appointment_id=$1',[appointment]);
    await local.query('UPDATE services SET service_type=$2 WHERE id=$1',[service,type]);
    await local.query("UPDATE appointments SET service_id=$2,status='PAYMENT_PENDING',deposit_status='PENDING',starts_at='2035-06-01T18:00:00Z',ends_at='2035-06-01T19:30:00Z' WHERE id=$1",[appointment,service]);
    await local.query("UPDATE payments SET status='PENDING',provider_payment_intent_id=null WHERE id=$1",[ledger]);
+   if(type==='TATTOO'){
+    const metadata=(await local.query('SELECT metadata FROM external_waiver_forms WHERE id=$1',[form.id])).rows[0].metadata;
+    await local.query("UPDATE external_waiver_forms SET metadata=jsonb_set(metadata,'{definition}','null') WHERE id=$1",[form.id]);
+    assert.equal((await deliver()).status,503,'Preparation failure must request a webhook retry');
+    assert.equal((await status()).status,'PAID','Settled payment accounting must survive preparation failure');
+    await local.query('UPDATE external_waiver_forms SET metadata=$2 WHERE id=$1',[form.id,JSON.stringify(metadata)]);
+   }
    assert.equal((await deliver()).status,200);
    assert.deepEqual((await local.query('SELECT status,deposit_status FROM appointments WHERE id=$1',[appointment])).rows[0],{status:'CONFIRMED',deposit_status:'PAID'});
    const jobs=async()=>(await local.query("SELECT run_at,status,attempt_count FROM automation_jobs WHERE appointment_id=$1 AND type='APPOINTMENT_WAIVER_SEND'",[appointment])).rows;
    const rows=await jobs();assert.equal(rows.length,['TATTOO','PIERCING'].includes(type)?1:0,type);
    if(rows.length){assert.equal(rows[0].run_at.toISOString(),'2035-06-01T16:00:00.000Z');assert.equal(rows[0].status,'PENDING');assert.equal(rows[0].attempt_count,0);}
+   const assignments=(await local.query('SELECT * FROM external_waiver_assignments WHERE appointment_id=$1',[appointment])).rows;
+   assert.equal(assignments.length,type==='TATTOO'?1:0,type);
+   if(assignments.length){assert.equal(assignments[0].status,'PENDING');assert.equal(assignments[0].sent_at,null);assert.ok(assignments[0].native_version_id);}
    assert.equal(selectWaiverForm([form],{artistId:artist,serviceId:service,serviceType:type,isMinor:false})?.id??null,type==='TATTOO'?form.id:null,type);
    assert.equal((await deliver()).status,200);assert.equal((await jobs()).length,rows.length,'Duplicate webhook must not duplicate consent');
   }
   await t.test('short-notice paid deposits schedule immediately inside five minutes and never after appointment start',async()=>{
    await local.query("UPDATE services SET service_type='TATTOO' WHERE id=$1",[service]);
    for(const remainingMinutes of [119,90,30,10,4,1,0,-10]){
+    await local.query('DELETE FROM external_waiver_assignments WHERE appointment_id=$1',[appointment]);
     await local.query('DELETE FROM automation_jobs WHERE appointment_id=$1',[appointment]);
     const startsAt=new Date(Date.now()+remainingMinutes*60_000),endsAt=new Date(startsAt.getTime()+90*60_000);
     await local.query("UPDATE appointments SET status='PAYMENT_PENDING',deposit_status='PENDING',starts_at=$2,ends_at=$3 WHERE id=$1",[appointment,startsAt,endsAt]);
@@ -95,7 +115,46 @@ test('Square webhook binds authoritative payments and preserves tenant and settl
      assert.ok(rows[0].run_at.getTime()>=before+delay);assert.ok(rows[0].run_at.getTime()<=after+delay);
      assert.ok(rows[0].run_at.getTime()<startsAt.getTime());assert.equal(rows[0].status,'PENDING');assert.equal(rows[0].attempt_count,0);
     }
+    const saved=await db.query.externalWaiverAssignments.findFirst({where:(a,{eq})=>eq(a.appointmentId,appointment)});
+    assert.equal((await local.query('SELECT count(*)::int n FROM messages')).rows[0].n,0,'Preparing consent must not create a message');
+    assert.ok(saved);assert.equal(saved.status,'PENDING');assert.equal(saved.sentAt,null);assert.ok(saved.nativeVersionId);
+    const token=preparedConsentToken(saved);assert.ok(token);assert.equal(JSON.stringify(saved.providerMetadata).includes(token),false);
     assert.equal((await deliver()).status,200);assert.equal((await jobs()).length,rows.length);
+    assert.equal((await local.query('SELECT count(*)::int n FROM external_waiver_assignments WHERE appointment_id=$1',[appointment])).rows[0].n,1);
+    if(remainingMinutes===4){
+     const {processAppointmentAutomationJob}=await import('@/packages/automations/appointment-processor.server');
+     const {automationJobs}=await import('@/packages/db/src/schema');const {eq}=await import('drizzle-orm');
+     const lock=randomUUID();await local.query("UPDATE automation_jobs SET status='PROCESSING',lock_token=$2 WHERE appointment_id=$1 AND type='APPOINTMENT_WAIVER_SEND'",[appointment,lock]);
+     const [job]=await db.select().from(automationJobs).where(eq(automationJobs.appointmentId,appointment));
+     const result=await processAppointmentAutomationJob(job);
+     assert.notEqual(result.status,'COMPLETED','No provider send is configured in this synthetic test');
+     const [kept]=await db.select().from((await import('@/packages/db/src/schema')).externalWaiverAssignments).where(eq((await import('@/packages/db/src/schema')).externalWaiverAssignments.id,saved.id));
+     assert.equal(preparedConsentToken(kept),token,'Delivery failure must retain prepared form access');
+     assert.equal((await local.query('SELECT count(*)::int n FROM external_waiver_assignments WHERE appointment_id=$1',[appointment])).rows[0].n,1);
+     const generated=(await local.query('SELECT metadata,external_message_id FROM messages')).rows;
+     assert.equal(generated.length,1);assert.equal(generated[0].metadata.waiverAssignmentId,saved.id);assert.equal(generated[0].external_message_id,null);
+     await local.query('UPDATE automation_jobs SET result_message_id=null WHERE appointment_id=$1',[appointment]);
+     await local.query('DELETE FROM messages');
+    }
+    if(remainingMinutes===1){
+     await local.query("UPDATE appointments SET starts_at=now()-interval '1 minute' WHERE id=$1",[appointment]);
+     const {getWaiverLink}=await import('@/packages/ai/src/tools');
+     assert.equal((await getWaiverLink({organizationId:org,artistId:artist,clientId:client,conversationId:randomUUID(),channel:'SMS'},appointment)).assignmentId,saved.id);
+     const {GET:openPrepared}=await import('@/app/api/waiver-assignments/[id]/link/route');
+     const owner=randomUUID(),foreignOwner=randomUUID(),ownerCookie='c'.repeat(64),foreignCookie='d'.repeat(64);
+     await local.query("INSERT INTO users(id,organization_id,email,name,role) VALUES($1,$2,'prepared@example.test','Synthetic owner','OWNER'),($3,$4,'foreign@example.test','Foreign owner','OWNER')",[owner,org,foreignOwner,foreign]);
+     await local.query("INSERT INTO auth_credentials(user_id,password_hash) VALUES($1,'synthetic'),($2,'synthetic')",[owner,foreignOwner]);
+     for(const [user,cookie] of [[owner,ownerCookie],[foreignOwner,foreignCookie]])await local.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash('sha256').update(cookie).digest('hex'),user]);
+     const open=(cookie:string)=>openPrepared(new NextRequest('https://sandbox.example/api/waiver-assignments/'+saved.id+'/link',{headers:{cookie:'inkflow_session='+cookie}}),{params:Promise.resolve({id:saved.id})});
+     assert.equal((await open(foreignCookie)).status,404);
+     await local.query("UPDATE users SET role='ARTIST' WHERE id=$1",[owner]);assert.equal((await open(ownerCookie)).status,404);
+     await local.query("UPDATE users SET role='OWNER' WHERE id=$1",[owner]);
+     const redirect=await open(ownerCookie);assert.equal(redirect.status,307);assert.match(redirect.headers.get('cache-control')||'',/no-store/);assert.ok(redirect.headers.get('location')?.includes('/waiver/s/'));
+     const {GET:readForm}=await import('@/app/api/public/waivers/native/route');
+     const response=await readForm(new NextRequest('http://localhost/api/public/waivers/native?token='+token));
+     assert.equal(response.status,200,'Prepared form remains accessible after appointment start');
+     assert.equal(await db.transaction(tx=>preparePaidAppointmentConsent(tx,foreign,appointment)),null);
+    }
    }
   });
   assert.equal((await local.query('SELECT ai_mode FROM artists WHERE id=$1',[artist])).rows[0].ai_mode,'DRAFT');
