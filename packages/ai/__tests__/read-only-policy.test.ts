@@ -260,3 +260,29 @@ test('one-dollar fixed deposit exposes formatted dollars without raw cents', () 
   assert.equal('amountCents' in pricing, false);
   assert.equal('amountCents' in pricing.deposit, false);
 });
+
+test('unbookable Thursday returns the next verified 90-minute openings without booking', async () => {
+  const { readOnlyAvailabilityWithAlternatives } = await import('../src/read-only-policy');
+  const calls: unknown[] = [];
+  const input = { organizationId: orgA, artistId: artistB, serviceId: 'tattoo', durationMinutes: 90, from: '2026-12-10T07:00:00.000Z', to: '2026-12-11T07:00:00.000Z', now: new Date('2026-12-08T20:00:00Z'), timeZone: 'America/Denver', artistName: 'Val' };
+  const result = await readOnlyAvailabilityWithAlternatives(input, async (org, artist, request) => {
+    assert.equal(org, orgA); assert.equal(artist, artistB); assert.equal(request.durationMinutes, 90); assert.equal(request.serviceId, 'tattoo');
+    calls.push(request);
+    if (calls.length === 1) return { status: 'NO_AVAILABILITY', slots: [] };
+    assert.equal(request.from, input.to);
+    assert.equal(request.to, '2026-12-25T07:00:00.000Z');
+    return { status: 'AVAILABLE', slots: [{ start: '2026-12-11T17:00:00Z', end: '2026-12-11T18:30:00Z' }, { start: '2026-12-11T18:00:00Z', end: '2026-12-11T19:30:00Z' }, { start: '2026-12-16T19:00:00Z', end: '2026-12-16T20:30:00Z' }] };
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(result.status, 'AVAILABLE');
+  assert.equal('requestedWindowStatus' in result && result.requestedWindowStatus, 'NO_AVAILABILITY');
+  assert.deepEqual(result.slots.map(slot => slot.startsAt), ['2026-12-11T17:00:00Z', '2026-12-16T19:00:00Z']);
+});
+test('availability fallback never treats provider failures as a closed day or retries successful lookups', async () => {
+  const { readOnlyAvailabilityWithAlternatives } = await import('../src/read-only-policy');
+  for (const status of ['PROVIDER_ERROR', 'NOT_CONFIGURED', 'ARTIST_QUOTE_REQUIRED'] as const) {
+    let calls = 0;
+    const result = await readOnlyAvailabilityWithAlternatives({ organizationId: orgA, artistId: artistB, serviceId: 'tattoo', durationMinutes: 90, from: '2026-12-10T07:00:00Z', to: '2026-12-11T07:00:00Z', now: new Date('2026-12-08'), timeZone: 'America/Denver', artistName: 'Val' }, async () => { calls++; return { status, slots: [], message: 'unavailable' }; });
+    assert.equal(calls, 1); assert.equal(result.status, status); assert.deepEqual(result.slots, []);
+  }
+});

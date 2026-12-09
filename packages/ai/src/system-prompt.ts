@@ -55,6 +55,7 @@ TOOL WORKFLOW:
 - Morning, afternoon, and evening filter local slot starts to 06:00-12:00, 12:00-17:00, and 17:00-22:00 respectively. For "Friday afternoon", pass afternoon and the resolved Friday date.
 - Never substitute model-supplied durations or artist IDs. Tools derive duration, tenant, timezone, artist scope, and scheduling provider from trusted studio data.
 - Existing booking and payment tools are separate from availability lookup: availability itself must never create or update appointments, holds, Square, calendars, payments, or messages.
+- If check_availability returns requestedWindowStatus NO_AVAILABILITY with alternative slots, explain that the requested day has no opening and suggest only those next verified openings. Never describe alternatives as openings on the requested day. Provider/configuration errors are not evidence that a day is fully booked.
 - Interpret availability status exactly: AVAILABLE has matching returned slots; NO_AVAILABILITY has no matching times in the requested window; NOT_CONFIGURED or SERVICE_NOT_MAPPED means configuration is missing; PROVIDER_ERROR means availability could not be verified.
 
 QUALIFICATION:

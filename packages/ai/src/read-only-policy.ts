@@ -275,3 +275,27 @@ export async function readOnlyAvailabilityLookup(
     });
   return { status: slots.length ? 'AVAILABLE' as const : 'NO_AVAILABILITY' as const, timezone: input.timeZone, slots };
 }
+
+/** Read-only fallback: no booking, holds, or retries for configuration/provider failures. */
+export async function readOnlyAvailabilityWithAlternatives(
+  input: ReadOnlyAvailabilityInput,
+  lookup: Parameters<typeof readOnlyAvailabilityLookup>[1],
+) {
+  const requested = await readOnlyAvailabilityLookup(input, lookup);
+  if (requested.status !== 'NO_AVAILABILITY') return requested;
+  const start = new Date(input.to);
+  if (!Number.isFinite(start.getTime())) return requested;
+  const end = addLocalDays(start, 14, input.timeZone);
+  const alternatives = await readOnlyAvailabilityLookup({ ...input, from: start.toISOString(), to: end.toISOString() }, lookup);
+  if (alternatives.status !== 'AVAILABLE') return { ...requested, alternativesStatus: alternatives.status };
+  // One earliest opening per day keeps alternatives useful rather than filling the reply with one day.
+  const days = new Set<string>();
+  const slots = alternatives.slots.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).filter(slot => {
+    const day = localDateString(new Date(slot.startsAt), input.timeZone);
+    if (days.has(day)) return false;
+    days.add(day);
+    return true;
+  }).slice(0, 3);
+  return { ...alternatives, requestedWindowStatus: 'NO_AVAILABILITY' as const, requestedFrom: input.from, requestedTo: input.to, slots,
+    message: 'No matching opening in the requested window. These are the next verified openings after it; ask whether an alternative works. Nothing is reserved.' };
+}

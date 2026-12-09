@@ -34,3 +34,8 @@ export function approvedQuoteDeposit(priceCents: number, service: { depositType:
   if (service.depositType === 'PERCENT' && service.depositPercent && service.depositPercent >= 1 && service.depositPercent <= 100) return Math.round(priceCents * service.depositPercent / 100);
   return 0;
 }
+
+/** Availability is read-only; an approved estimate never authorizes a booking by itself. */
+export function quoteAllowsScheduling(action: string | undefined, purpose: 'BOOKING' | 'AVAILABILITY') {
+  return action === 'QUOTE_AI_SCHEDULING' || (purpose === 'AVAILABILITY' && action === 'QUOTE_APPROVED');
+}

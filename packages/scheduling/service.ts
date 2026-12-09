@@ -68,7 +68,7 @@ export async function getSchedulingAvailability(
   try {
     if (input.serviceId) {
       const [service] = await db.select().from(services).where(and(eq(services.id, input.serviceId), eq(services.organizationId, organizationId), eq(services.artistId, artistId), eq(services.active, true))).limit(1);
-      if (service && needsServiceQuote(service) && !await schedulingQuote(organizationId, artistId, input.serviceId, input.conversationId)) return { status: 'ARTIST_QUOTE_REQUIRED', slots: [], message: 'The artist must approve the duration and quote before scheduling.' };
+      if (service && needsServiceQuote(service) && !await schedulingQuote(organizationId, artistId, input.serviceId, input.conversationId, undefined, 'AVAILABILITY')) return { status: 'ARTIST_QUOTE_REQUIRED', slots: [], message: 'The artist must approve the duration and quote before scheduling.' };
     }
     return await resolveSchedulingAvailability(organizationId, artistId, input);
   } catch {
@@ -213,7 +213,7 @@ async function createSchedulingBookingForActiveArtist(organizationId:string,arti
   }
 }
 
-async function schedulingQuote(organizationId: string, artistId: string, serviceId?: string, conversationId?: string, clientId?: string) {
+async function schedulingQuote(organizationId: string, artistId: string, serviceId?: string, conversationId?: string, clientId?: string, purpose: 'BOOKING' | 'AVAILABILITY' = 'BOOKING') {
   if (!conversationId) return null;
-  return (await import('./approved-quote.server')).schedulingQuote(organizationId, artistId, serviceId, conversationId, clientId);
+  return (await import('./approved-quote.server')).schedulingQuote(organizationId, artistId, serviceId, conversationId, clientId, purpose);
 }

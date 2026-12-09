@@ -51,3 +51,25 @@ test('review drafts retain estimate revision metadata for stale-send protection'
   assert.equal(reviewableDraft({ id: 'draft', details }, 3, 'DRAFT')?.estimateRevisionId, revisionId);
   assert.equal(reviewableDraft({ id: 'draft', details }, 4, 'DRAFT'), null);
 });
+
+test('a direct estimate agreement followed by a timing question unlocks dates without scripted wording', () => {
+  for (const content of ['That sounds good. Do you have any opening on Thursday?', 'Sounds good! Are you available Thursday?', 'Yes. What dates are available?', 'That sounds good.']) {
+    assert.equal(estimateProgress(quote, [sent, { ...reply, content }]).status, 'ACCEPTED', content);
+  }
+  for (const content of ['Do you have any opening on Thursday?', 'That sounds good. But can you lower the price?', 'That sounds good. Can we book if it costs $50?', 'That sounds good. Can we book for only 30 minutes?', 'That sounds good. Is a cheaper price available?']) {
+    assert.equal(estimateProgress(quote, [sent, { ...reply, content }]).status, 'AWAITING_ACCEPTANCE', content);
+  }
+  const question = { ...sent, id: 'question', createdAt: new Date('2026-12-08T18:00:30Z'), content: 'Do you want color?', metadata: {} };
+  assert.equal(estimateProgress(quote, [sent, question, { ...reply, content: 'That sounds good. Do you have any opening on Thursday?' }]).status, 'AWAITING_ACCEPTANCE');
+});
+
+test('accepted saved estimates allow availability reads without granting booking authority', async () => {
+  const { quoteAllowsScheduling } = await import('../quote-policy');
+  assert.equal(quoteAllowsScheduling('QUOTE_APPROVED', 'AVAILABILITY'), true);
+  assert.equal(quoteAllowsScheduling('QUOTE_APPROVED', 'BOOKING'), false);
+  assert.equal(quoteAllowsScheduling('QUOTE_AI_SCHEDULING', 'BOOKING'), true);
+  for (const action of [undefined, 'QUOTE_REQUESTED', 'QUOTE_ACCEPTED', 'QUOTE_BOOKING_LINKED']) {
+    assert.equal(quoteAllowsScheduling(action, 'AVAILABILITY'), false);
+    assert.equal(quoteAllowsScheduling(action, 'BOOKING'), false);
+  }
+});
