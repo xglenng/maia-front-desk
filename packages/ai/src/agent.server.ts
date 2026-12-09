@@ -1,3 +1,4 @@
+import { acceptsOfferedBooking } from '@/packages/inbox/booking-approval-policy';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
 import { asksForArtworkPreview, artworkPreviewReply } from './artwork-preview-policy';
 import { estimateBeforeAvailability, plainArtistReply, selectsOfferedTime } from './reply-format';
@@ -116,7 +117,8 @@ export async function runMaiaAgent(context: MaiaAgentContext, input: { message: 
     if (!draftMode) return sendMessage(context, reply, input.automationJobId, input.automationInboundVersion);
     const [source] = await db.select({ id: messages.id }).from(messages).where(and(eq(messages.conversationId, conversation.id), eq(messages.role, 'user'))).orderBy(desc(messages.createdAt)).limit(1);
     if (!source) throw new Error('No client message is available to draft a reply.');
-    return saveReplyDraft(context, reply, inboundVersion, source.id, input.automationJobId, manualDraft);
+    const currentQuote = await getConversationQuote(context.organizationId, context.conversationId);
+    return saveReplyDraft(context, reply, inboundVersion, source.id, input.automationJobId, manualDraft, currentQuote?.action === 'QUOTE_BOOKING_LINKED' ? undefined : currentQuote?.revisionId, currentQuote?.action === 'QUOTE_ACCEPTED' ? currentQuote.appointmentId : undefined);
   };
 
   try {
@@ -164,6 +166,11 @@ export async function runMaiaAgent(context: MaiaAgentContext, input: { message: 
     }
     history = currentTattooIntake(history, intakeMessageId);
     const estimateStatus = approvedQuote ? (await getEstimateProgress(context.organizationId, context.conversationId, approvedQuote)).status : 'UNSENT';
+    if (draftMode && approvedQuote?.action === 'QUOTE_APPROVED' && estimateStatus === 'ACCEPTED' && acceptsOfferedBooking(input.message)) {
+      const message = await deliverReply('I’ve noted your selected time. I’ll confirm the booking shortly.');
+      await updateRun(runId, { success: true, latencyMs: Date.now() - startedAt });
+      return { reply: 'I’ve noted your selected time. I’ll confirm the booking shortly.', conversationId: conversation.id, messageId: message.id, mode: 'live', draft: true };
+    }
     const system = buildSystemPrompt({
       artistName: artist.displayName,
       currentDateTime,
@@ -175,7 +182,7 @@ export async function runMaiaAgent(context: MaiaAgentContext, input: { message: 
       receptionistGuidance: studioConfiguration.receptionistGuidance,
       testMode: context.channel === 'WEB_TEST',
       draftMode,
-    }) + (approvedQuote ? `\nTRUSTED REQUEST STATE:\n${JSON.stringify({ ...approvedQuote, estimateStatus, priceLabel: new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(approvedQuote.priceCents / 100) })}\nThis request already has an artist-approved estimate. Do not request another estimate. If QUOTE_BOOKING_LINKED, this request is already booked: never create another booking for it. If QUOTE_AI_SCHEDULING, the artist authorized you to schedule this approved quote: ask for timing if needed, call check_availability with the approved service ID, and createBookingHold only after the client selects an offered slot. Use the approved duration and price. The booking tool records and presents price/date confirmation automatically; do not ask a second time. On client agreement, call accept_quote_terms. If ACCEPTED and depositRequired is true, call create_deposit_request using its appointmentId and send the link. If ACCEPTED and no deposit is required, send a short final acknowledgment rather than asking again. If QUOTE_APPROVED and estimateStatus is ACCEPTED, use check_availability with this service and approved duration to answer timing questions, including in draft mode. If acceptance is missing, ask whether the existing estimate works; never restart pricing or intake. Scheduling is still manual: do not create a booking or claim it is confirmed. For a linked appointment, call accept_quote_terms if the client agrees; if confirmation is missing, call confirm_quote_terms and wait. After ACCEPTED, check the appointment deposit requirement and call create_deposit_request only if required. Never book it again.` : '');
+    }) + (approvedQuote ? `\nTRUSTED REQUEST STATE:\n${JSON.stringify({ ...approvedQuote, estimateStatus, priceLabel: new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(approvedQuote.priceCents / 100) })}\nThis request already has an artist-approved estimate. Do not request another estimate. If QUOTE_BOOKING_LINKED, this request is already booked: never create another booking for it. If QUOTE_AI_SCHEDULING, the artist authorized you to schedule this approved quote: ask for timing if needed, call check_availability with the approved service ID, and createBookingHold only after the client selects an offered slot. Use the approved duration and price. The booking tool records and presents price/date confirmation automatically; do not ask a second time. On client agreement, call accept_quote_terms. If ACCEPTED and depositRequired is true, call create_deposit_request using its appointmentId and send the link. If ACCEPTED and no deposit is required, send a short final acknowledgment rather than asking again. If QUOTE_APPROVED and estimateStatus is ACCEPTED, use check_availability with this service and approved duration to answer timing questions, including in draft mode. If acceptance is missing, ask whether the existing estimate works; never restart pricing or intake. Scheduling is still manual: the artist uses Review booking to approve the client-selected time. Never say the chosen slot is unavailable without verifying a conflict; never create a booking or claim it is confirmed. In draft mode, if an appointment is already linked, call get_client_appointments before any availability lookup. An existing confirmed appointment is not an unavailable slot; with no deposit required, simply say "See you then." Do not create payment or waiver links in draft mode; the approval action prepares payment and schedules consent. For a linked appointment, call accept_quote_terms if the client agrees; if confirmation is missing, call confirm_quote_terms and wait. After ACCEPTED, check the appointment deposit requirement and call create_deposit_request only if required. Never book it again.` : '');
 
     const [quoteService] = await db.select({ id: services.id }).from(services).where(and(eq(services.organizationId, context.organizationId), eq(services.artistId, context.artistId), eq(services.active, true), eq(services.serviceType, 'TATTOO'))).limit(1);
     const latestAttachments = (history.at(-1)?.metadata as { attachments?: Array<{ type?: string }> } | null)?.attachments || [];
@@ -334,7 +341,7 @@ export async function runMaiaAgent(context: MaiaAgentContext, input: { message: 
       system,
       messages: conversationMessages,
       maxSteps: 10,
-      experimental_prepareStep: async ({ stepNumber }) => draftMode ? {} : stepNumber === 0 && !input.availabilityOnly && context.channel !== 'WEB_TEST' && approvedQuote?.appointmentId && /deposit|payment|pay\b/i.test(input.message)
+      experimental_prepareStep: async ({ stepNumber }) => draftMode ? (stepNumber === 0 && approvedQuote?.appointmentId ? { toolChoice: { type: 'tool' as const, toolName: 'get_client_appointments' } } : {}) : stepNumber === 0 && !input.availabilityOnly && context.channel !== 'WEB_TEST' && approvedQuote?.appointmentId && /deposit|payment|pay\b/i.test(input.message)
         ? { toolChoice: { type: 'tool', toolName: approvedQuote.action === 'QUOTE_ACCEPTED' ? 'create_deposit_request' : 'confirm_quote_terms' } }
         : !input.availabilityOnly && approvedQuote?.action === 'QUOTE_AI_SCHEDULING' && checkedQuoteSlots && !createdQuoteBooking && Boolean(selectedTimeMessage)
         ? { toolChoice: { type: 'tool', toolName: 'createBookingHold' } }

@@ -85,3 +85,11 @@
 @media(max-width:900px){.reply-panel-heading{padding:9px 12px}.reply-estimate{padding:8px 12px}.reply-panel-heading>span{font-size:10px}.reply-composer textarea{min-height:82px;max-height:132px}.reply-tools{padding:7px 10px;gap:5px}.reply-tools button,.reply-estimate button{min-height:38px;font-size:11px;padding:7px 9px}.reply-estimate-status{font-size:10px}.reply-estimate>div{gap:3px 8px}.reply-estimate-editor{padding:0 12px 10px}.reply-estimate-fields{gap:8px}}
 .reply-tools:empty{display:none}
 .reply-help button,.reply-panel .composer-lock button{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:7px 10px;min-height:36px;cursor:pointer;margin-top:8px}
+
+.booking-approval{padding:12px 16px;border-top:1px solid var(--line,#ddd)}
+.booking-approval-form{display:grid;gap:12px;padding-top:14px}
+.booking-approval-form label{display:grid;gap:7px;font-size:14px}
+.booking-approval-form input[type=datetime-local]{width:100%;min-width:0;box-sizing:border-box;padding:12px;border:1px solid var(--line,#ddd);border-radius:12px;background:#fff;color:var(--ink,#111);font:inherit}
+.booking-approval-form .booking-acceptance{display:flex;align-items:flex-start;gap:9px}
+.booking-approval-form .booking-acceptance input{width:20px;height:20px;flex:none}
+.booking-approval-form p{font-size:13px;color:var(--muted,#666);line-height:1.5;margin:0}

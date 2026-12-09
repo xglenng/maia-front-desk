@@ -29,6 +29,7 @@ type InboxItem = {
 };
 
 type Detail = {
+  timezone: string;
   estimateProgress: { status: string };
   schedulingProvider: string;
   smsReplyBlockReason: string | null;
@@ -96,6 +97,9 @@ export default function InboxPage() {
   const [estimateRevisionId, setEstimateRevisionId] = useState<string | null>(null);
   const [manualComposerOpen, setManualComposerOpen] = useState(false);
   const [estimateEditorOpen, setEstimateEditorOpen] = useState(false);
+  const [bookingEditorOpen, setBookingEditorOpen] = useState(false);
+  const [bookingStart, setBookingStart] = useState('');
+  const [bookingAccepted, setBookingAccepted] = useState(false);
   useEffect(() => { setManualComposerOpen(false); setInlineDraft(null); setEstimateEditorOpen(false); }, [selectedId]);
   const [quoteService, setQuoteService] = useState("");
   const manualReplyRef = useRef<HTMLTextAreaElement>(null);
@@ -243,6 +247,23 @@ export default function InboxPage() {
     finally { setWorking(false); setDraftAction(null); }
   }
 
+  async function approveBooking(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedId || !detail?.quote?.revisionId || working) return;
+    const source = detail.messages.filter(message => message.senderType === 'CLIENT').at(-1);
+    if (!source) return;
+    setWorking(true);
+    try {
+      const data = await json<{ warning?: string; scheduled?: string[] }>(await fetch(`/api/inbox/${selectedId}/booking`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revisionId: detail.quote.revisionId, sourceMessageId: source.id, localStart: bookingStart, clientAccepted: bookingAccepted }) }));
+      setInlineDraft(null); setManualComposerOpen(false); setBookingEditorOpen(false);
+      setSchedulingNotice(data.warning || `Booking saved and reply prepared. Nothing sent.${data.scheduled?.includes('APPOINTMENT_WAIVER_SEND') ? ' Consent form scheduled under your automation settings.' : ' Consent follows your automation settings after confirmation.'}`);
+      await Promise.all([loadDetail(selectedId, false), loadList()]); setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to approve booking');
+      await loadDetail(selectedId, false);
+    } finally { setWorking(false); }
+  }
+
   async function quoteScheduling(action: 'AI_SCHEDULE' | 'MANUAL_SCHEDULE') {
     if (!selectedId || working) return;
     setWorking(true);
@@ -255,7 +276,7 @@ export default function InboxPage() {
     finally { setWorking(false); }
   }
 
-  useEffect(() => { setEstimateRevisionId(null); }, [selectedId]);
+  useEffect(() => { setEstimateRevisionId(null); setBookingEditorOpen(false); setBookingStart(''); setBookingAccepted(false); }, [selectedId]);
 
   function chooseQuoteService(id: string) {
     const service = detail?.quoteServices.find(item => item.id === id);
@@ -436,13 +457,28 @@ export default function InboxPage() {
                   {hasUnbookedEstimate && !requiresReview && detail.estimateProgress.status !== 'ACCEPTED' && <button type="button" disabled={working || Boolean(detail.smsReplyBlockReason)} onClick={prepareEstimateReply}>Prepare estimate</button>}
                   {hasUnbookedEstimate && detail.estimateProgress.status !== 'UNSENT' && <button type="button" disabled={working || detail.estimateProgress.status !== 'ACCEPTED' || detail.conversation.replyMode !== 'DRAFT'} onClick={() => quoteScheduling('AI_SCHEDULE')}>{working && !draftAction ? 'Checking…' : 'Draft available dates'}</button>}
                 </div>
+                {!requiresReview && detail.conversation.replyMode === 'DRAFT' && detail.schedulingProvider === 'INTERNAL' && detail.quote && (detail.estimateProgress.status === 'ACCEPTED' || Boolean(detail.quote.startsAt)) && <div className="booking-approval">
+                  <button type="button" disabled={working} aria-expanded={bookingEditorOpen} onClick={() => {
+                    if (!bookingEditorOpen && detail.quote?.startsAt) {
+                      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: detail.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(detail.quote.startsAt)).map(part => [part.type, part.value]));
+                      setBookingStart(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`);
+                    }
+                    setBookingEditorOpen(open => !open);
+                  }}>{detail.quote.startsAt ? 'Prepare booking reply' : 'Review booking'}</button>
+                  {bookingEditorOpen && <form onSubmit={approveBooking} className="booking-approval-form">
+                    <label>Client-selected date and time ({detail.timezone})<input type="datetime-local" required value={bookingStart} disabled={working || Boolean(detail.quote.startsAt)} onChange={event => setBookingStart(event.target.value)} /></label>
+                    <label className="booking-acceptance"><input type="checkbox" checked={bookingAccepted} required onChange={event => setBookingAccepted(event.target.checked)} />I verified that the client accepted this date and time.</label>
+                    <p>This saves the booking, checks the service deposit and prepares an unsent reply. Consent and reminders follow your automation settings after confirmation. Deposit bookings await payment.</p>
+                    <button disabled={working || !bookingAccepted || !bookingStart}>{working ? 'Preparing…' : detail.quote.startsAt ? 'Prepare reply again' : 'Approve booking & prepare reply'}</button>
+                  </form>}
+                </div>}
                 <form onSubmit={send} className="composer reply-composer">
                   <label className="reply-editor-label" htmlFor="reply-editor">{reviewingDraft ? 'Maia draft · Review before sending' : estimateRevisionId ? 'Estimate reply · Review before sending' : 'Write a reply'}</label>
                   <textarea id="reply-editor" ref={manualReplyRef} aria-label={reviewingDraft ? 'Edit Maia draft' : 'Reply as the studio'} value={replyBody} onChange={event => { if (reviewingDraft && detail.draft) setInlineDraft({ id: detail.draft.id, body: event.target.value }); else { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); } }} placeholder={requiresReview ? 'Generate a draft to submit for owner review…' : 'Reply as the studio…'} maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason) || (requiresReview && !reviewingDraft)} />
                   <div><span>{detail.smsReplyBlockReason ?? `${replyBody.length}/1600`}</span><button disabled={working || !replyBody.trim() || Boolean(detail.smsReplyBlockReason) || (requiresReview && (!reviewingDraft || inlineDraft?.id !== detail.draft?.id))}>{working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`}</button></div>
                 </form>
                 {requiresReview && <p className="reply-notice">A studio owner must approve and send your draft.</p>}
-                <details className="reply-help"><summary>How replies work</summary><p>{detail.conversation.replyMode === 'DRAFT' ? 'Maia suggestions stay unsent until reviewed. ' : ''}Send the estimate and wait for client acceptance before drafting dates. Dates are not reserved; create the appointment after the client chooses.</p>{reviewingDraft && <button type="button" disabled={working} onClick={() => manageDraft(true)}>Discard Maia draft</button>}</details>
+                <details className="reply-help"><summary>How replies work</summary><p>{detail.conversation.replyMode === 'DRAFT' ? 'Maia suggestions stay unsent until reviewed. ' : ''}Send the estimate and wait for client acceptance before drafting dates. Dates are not reserved. After the client chooses, use Review booking to approve the time and prepare the deposit or confirmation reply.</p>{reviewingDraft && <button type="button" disabled={working} onClick={() => manageDraft(true)}>Discard Maia draft</button>}</details>
               </>}
             </section>
             <details className="audit-log"><summary>Activity and takeover history ({detail.events.length})</summary>{detail.events.length === 0 ? <p>No control changes yet.</p> : detail.events.map(event => <p key={event.id}><strong>{event.action.replaceAll("_", " ")}</strong> · {event.userName ?? "System"} · {new Date(event.createdAt).toLocaleString()}</p>)}</details>

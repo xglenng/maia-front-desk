@@ -13,7 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@db/index";
-import { artists, automationJobs, conversationEvents, conversations, messages, users } from "@db/schema";
+import { organizations, artists, automationJobs, conversationEvents, conversations, messages, users } from "@db/schema";
 import { cancelUndeliveredAiResponses } from "@/packages/automations/queue.server";
 
 type Context = { params: Promise<{ id: string }> };
@@ -40,7 +40,9 @@ async function handleGET(request: NextRequest, { params }: Context) {
   const replyMode = effectiveReplyMode(conversation.aiReplyMode, artist.aiMode, artist.requiresSupervisorApproval);
   const quote = await getConversationQuote(access.user.organization_id, id);
   const estimateProgress = await getEstimateProgress(access.user.organization_id, id, quote);
+  const [organization] = await db.select({ timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, access.user.organization_id));
   return NextResponse.json({
+    timezone: organization?.timezone || 'UTC',
     estimateProgress,
     conversation: { ...conversation, replyMode, mode: conversationMode(conversation) },
     quote,

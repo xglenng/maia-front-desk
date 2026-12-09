@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { Pool } from 'pg';
+import { pool } from '@/packages/db/src';
+const socket = process.env.MAIA_BOOKING_APPROVAL_TEST_SOCKET;
+test('draft booking approval isolates tenants, applies deposits, deduplicates booking and schedules short-notice consent without sending', { skip: !socket }, async t => {
+  assert.match(socket!, /^\/private\/tmp\/maia-forms-[A-Za-z0-9]+$/);
+  const local = new Pool({ host: socket, port: 55449, database: 'maia_booking_test', user: process.env.USER });
+  try {
+    assert.equal((await local.query('SHOW data_directory')).rows[0].data_directory, `${socket}/data`);
+    await local.query(readFileSync('packages/db/staging/schema.sql', 'utf8'));
+    t.mock.method(pool, 'query', local.query.bind(local)); t.mock.method(pool, 'connect', local.connect.bind(local));
+    t.mock.method(globalThis, 'fetch', async () => { throw Error('No provider requests permitted'); });
+    const { approveDraftBooking } = await import('../booking-approval.server');
+    const { scheduleConfirmedAppointmentAutomations } = await import('@/packages/automations/lifecycle.server');
+    const { createDepositRequest } = await import('@/packages/ai/src/tools');
+    const { saveReplyDraft, claimReplyDraft, latestDraft } = await import('../drafts.server');
+    const org=randomUUID(), other=randomUUID(), owner=randomUUID(), artist=randomUUID(), peer=randomUUID(), client=randomUUID(), service=randomUUID();
+    await local.query("INSERT INTO organizations(id,name,slug,timezone,consent_forms_enabled) VALUES($1,'Synthetic','approval-test','UTC',true),($2,'Other','approval-other','UTC',true)",[org,other]);
+    await local.query("INSERT INTO users(id,organization_id,email,name,role) VALUES($1,$2,'owner@example.test','Synthetic owner','OWNER')",[owner,org]);
+    await local.query("INSERT INTO artists(id,organization_id,display_name,user_id,ai_mode,receptionist_enabled,appointment_waiver_send_enabled,appointment_waiver_send_minutes) VALUES($1,$2,'Artist',$3,'DRAFT',true,true,720),($4,$2,'Peer',null,'DRAFT',true,true,720)",[artist,org,owner,peer]);
+    await local.query("INSERT INTO clients(id,organization_id,first_name,phone,sms_opt_in) VALUES($1,$2,'Synthetic','+15555550123',true)",[client,org]);
+    await local.query("INSERT INTO services(id,organization_id,artist_id,name,service_type,duration_minutes,pricing_type,base_price_cents,payment_provider) VALUES($1,$2,$3,'Small tattoo','TATTOO',30,'FLAT',12500,'SQUARE')",[service,org,artist]);
+    for(let day=0;day<7;day++) await local.query('INSERT INTO availability_rules(organization_id,artist_id,day_of_week,start_minute,end_minute,active) VALUES($1,$2,$3,0,1440,true)',[org,artist,day]);
+    async function fixture(hour=12) {
+      const conversation=randomUUID(), revisionId=randomUUID(), sourceMessageId=randomUUID();
+      const quote={revisionId,serviceId:service,priceCents:12500,durationMinutes:90};
+      await local.query("INSERT INTO conversations(id,organization_id,artist_id,client_id,channel,status,ai_enabled,inbound_version) VALUES($1,$2,$3,$4,'SMS','OPEN',true,1)",[conversation,org,artist,client]);
+      await local.query("INSERT INTO conversation_events(organization_id,conversation_id,action,details) VALUES($1,$2,'QUOTE_APPROVED',$3)",[org,conversation,JSON.stringify(quote)]);
+      await local.query("INSERT INTO messages(conversation_id,sender_type,role,content,metadata,created_at) VALUES($1,'ARTIST','assistant','Estimate',$2,'2034-01-01T00:00:00Z')",[conversation,JSON.stringify({estimate:quote,status:'sent'})]);
+      await local.query("INSERT INTO messages(id,conversation_id,sender_type,role,content,created_at) VALUES($1,$2,'CLIENT','user','I accept the estimate','2034-01-01T00:00:01Z')",[sourceMessageId,conversation]);
+      return { ctx:{organizationId:org,artistId:artist,clientId:client,conversationId:conversation,channel:'SMS'}, input:{revisionId,sourceMessageId,localStart:`2035-01-09T${hour}:00`,clientAccepted:true as const} };
+    }
+    const f=await fixture();
+    await assert.rejects(approveDraftBooking({...f.ctx,organizationId:other},{id:owner,role:'OWNER'},f.input));
+    await assert.rejects(approveDraftBooking({...f.ctx,artistId:peer},{id:owner,role:'OWNER'},f.input));
+    await assert.rejects(approveDraftBooking(f.ctx,{id:randomUUID(),role:'ARTIST'},f.input));
+    await assert.rejects(approveDraftBooking(f.ctx,{id:owner,role:'OWNER'},{...f.input,revisionId:randomUUID()}));
+    await assert.rejects(approveDraftBooking(f.ctx,{id:owner,role:'OWNER'},{...f.input,sourceMessageId:randomUUID()}));
+    await local.query('UPDATE artists SET requires_supervisor_approval=true WHERE id=$1',[artist]);
+    await assert.rejects(approveDraftBooking(f.ctx,{id:owner,role:'ARTIST'},f.input));
+    await local.query('UPDATE artists SET requires_supervisor_approval=false WHERE id=$1',[artist]);
+    const results=await Promise.all([approveDraftBooking(f.ctx,{id:owner,role:'OWNER'},f.input),approveDraftBooking(f.ctx,{id:owner,role:'OWNER'},f.input)]);
+    assert.equal(results[0].appointment.id,results[1].appointment.id);
+    const appointment=results[0].appointment;
+    assert.equal(appointment.status,'CONFIRMED'); assert.equal(appointment.depositStatus,'WAIVED');
+    assert.equal((appointment.endsAt.getTime()-appointment.startsAt.getTime())/60000,90);
+    assert.equal((await local.query('SELECT count(*) n FROM appointments')).rows[0].n,'1');
+    await saveReplyDraft(f.ctx,'See you then.',1,f.input.sourceMessageId,undefined,true,f.input.revisionId,appointment.id);
+    await assert.rejects(saveReplyDraft(f.ctx,'Old dates',1,f.input.sourceMessageId,undefined,true,f.input.revisionId),/Estimate changed/);
+    const currentDraft = await latestDraft(org,f.ctx.conversationId,1,'DRAFT');
+    assert.equal(currentDraft?.bookingAppointmentId,appointment.id);
+    await local.query("UPDATE appointments SET status='CANCELLED' WHERE id=$1",[appointment.id]);
+    assert.equal(await latestDraft(org,f.ctx.conversationId,1,'DRAFT'),null);
+    assert.equal(await claimReplyDraft(org,f.ctx.conversationId,currentDraft!.id),false);
+    await local.query("UPDATE appointments SET status='CONFIRMED' WHERE id=$1",[appointment.id]);
+    const now=new Date('2035-01-09T10:00:00Z');
+    await scheduleConfirmedAppointmentAutomations(appointment.id,now); await scheduleConfirmedAppointmentAutomations(appointment.id,now);
+    const jobs=(await local.query("SELECT * FROM automation_jobs WHERE appointment_id=$1 AND type='APPOINTMENT_WAIVER_SEND'",[appointment.id])).rows;
+    assert.equal(jobs.length,1); assert.equal(jobs[0].run_at.toISOString(),'2035-01-09T10:05:00.000Z');
+    for (const [type,amount,percent,expected,hour] of [['FIXED',2500,null,2500,14],['PERCENT',null,20,2500,16]] as const) {
+      await local.query('UPDATE services SET deposit_type=$2,deposit_amount_cents=$3,deposit_percent=$4 WHERE id=$1',[service,type,amount,percent]);
+      const d=await fixture(hour); const booked=await approveDraftBooking(d.ctx,{id:owner,role:'OWNER'},d.input);
+      assert.equal(booked.appointment.depositCents,expected); assert.equal(booked.appointment.status,'PAYMENT_PENDING');
+      assert.deepEqual((await scheduleConfirmedAppointmentAutomations(booked.appointment.id,now)).scheduled,[]);
+    }
+    await local.query("UPDATE services SET deposit_type='FIXED',deposit_amount_cents=2500,deposit_percent=null,payment_provider='VENMO_MANUAL' WHERE id=$1",[service]);
+    await local.query("UPDATE artists SET venmo_enabled=true,venmo_username='synthetic-studio',venmo_payment_instructions='Use your appointment reference' WHERE id=$1",[artist]);
+    const manual = await fixture(18);
+    const manualBooking = await approveDraftBooking(manual.ctx,{id:owner,role:'OWNER'},manual.input);
+    const deposit = await createDepositRequest(manual.ctx, manualBooking.appointment.id);
+    assert.equal(deposit.provider,'VENMO_MANUAL'); assert.equal(deposit.amountCents,2500);
+    await createDepositRequest(manual.ctx, manualBooking.appointment.id);
+    assert.equal((await local.query('SELECT count(*) n FROM payments WHERE appointment_id=$1',[manualBooking.appointment.id])).rows[0].n,'1');
+    const conflict=await fixture(); await assert.rejects(approveDraftBooking(conflict.ctx,{id:owner,role:'OWNER'},conflict.input),/no longer available/);
+    assert.equal((await local.query("SELECT count(*) n FROM messages WHERE external_message_id IS NOT NULL")).rows[0].n,'0');
+    assert.equal((await local.query("SELECT count(*) n FROM payments WHERE provider <> 'venmo_manual'")).rows[0].n,'0');
+  } finally { await local.end(); }
+});

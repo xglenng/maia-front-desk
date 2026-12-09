@@ -50,7 +50,7 @@ async function handlePATCH(request: NextRequest, { params }: Context) {
   if (!message || message.role !== 'user') return NextResponse.json({ error: 'This client message has already been answered.' }, { status: 409 });
   const { context } = await resolveAuthenticatedMaiaAgentContext(request, { organizationId: access.user.organization_id, artistId: access.row.artist.id, clientId: access.row.client.id, conversationId: id });
   try {
-    const saved = await saveReplyDraft(context, parsed.data.body, access.row.conversation.inboundVersion, message.id, undefined, true, previous.estimateRevisionId);
+    const saved = await saveReplyDraft(context, parsed.data.body, access.row.conversation.inboundVersion, message.id, undefined, true, previous.estimateRevisionId, previous.bookingAppointmentId);
     await db.insert(conversationEvents).values({ organizationId: access.user.organization_id, conversationId: id, userId: access.user.id, action: 'DRAFT_SUBMITTED_FOR_REVIEW', details: { draftId: saved.id } });
     return NextResponse.json({ draftId: saved.id });
   } catch { return NextResponse.json({ error: 'This draft changed or is being sent. Refresh before saving.' }, { status: 409 }); }
