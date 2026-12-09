@@ -1,3 +1,4 @@
+import { conversationBookingSuggestion } from '@/packages/inbox/booking-selection-policy';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
 import { usesInternalScheduling } from '@/packages/scheduling/service';
 import { smsReplyBlockReason } from "@/packages/inbox/sms-reply";
@@ -42,6 +43,7 @@ async function handleGET(request: NextRequest, { params }: Context) {
   const estimateProgress = await getEstimateProgress(access.user.organization_id, id, quote);
   const [organization] = await db.select({ timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, access.user.organization_id));
   return NextResponse.json({
+    bookingSuggestion: quote && !quote.appointmentId && estimateProgress.status === 'ACCEPTED' ? conversationBookingSuggestion(messageRows, organization?.timezone || 'UTC', new Date(), eventRows.find(event => event.action === 'QUOTE_APPROVED' && ((event.details as { revisionId?: string } | null)?.revisionId === quote.revisionId || event.id === quote.revisionId))?.createdAt) : null,
     timezone: organization?.timezone || 'UTC',
     estimateProgress,
     conversation: { ...conversation, replyMode, mode: conversationMode(conversation) },

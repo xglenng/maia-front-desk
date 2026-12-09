@@ -30,6 +30,7 @@ type InboxItem = {
 
 type Detail = {
   timezone: string;
+  bookingSuggestion?: { localStart: string; sourceMessageId: string; evidenceMessageId: string } | null;
   estimateProgress: { status: string };
   schedulingProvider: string;
   smsReplyBlockReason: string | null;
@@ -247,6 +248,8 @@ export default function InboxPage() {
     finally { setWorking(false); setDraftAction(null); }
   }
 
+  useEffect(() => { setBookingEditorOpen(false); setBookingStart(''); setBookingAccepted(false); }, [selectedId, detail?.messages.at(-1)?.id, detail?.quote?.revisionId]);
+
   async function approveBooking(event: FormEvent) {
     event.preventDefault();
     if (!selectedId || !detail?.quote?.revisionId || working) return;
@@ -462,10 +465,14 @@ export default function InboxPage() {
                     if (!bookingEditorOpen && detail.quote?.startsAt) {
                       const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: detail.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(detail.quote.startsAt)).map(part => [part.type, part.value]));
                       setBookingStart(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`);
+                    } else if (!bookingEditorOpen) {
+                      setBookingStart(detail.bookingSuggestion?.localStart || '');
+                      setBookingAccepted(false);
                     }
                     setBookingEditorOpen(open => !open);
                   }}>{detail.quote.startsAt ? 'Prepare booking reply' : 'Review booking'}</button>
                   {bookingEditorOpen && <form onSubmit={approveBooking} className="booking-approval-form">
+                    {!detail.quote.startsAt && <p>{detail.bookingSuggestion ? 'Date and time pulled from the conversation. Review them before approving; you can correct them below.' : 'No clear, future date and time could be identified. Review the conversation and enter the agreed time below.'}</p>}
                     <label>Client-selected date and time ({detail.timezone})<input type="datetime-local" required value={bookingStart} disabled={working || Boolean(detail.quote.startsAt)} onChange={event => setBookingStart(event.target.value)} /></label>
                     <label className="booking-acceptance"><input type="checkbox" checked={bookingAccepted} required onChange={event => setBookingAccepted(event.target.checked)} />I verified that the client accepted this date and time.</label>
                     <p>This saves the booking, checks the service deposit and prepares an unsent reply. Consent and reminders follow your automation settings after confirmation. Deposit bookings await payment.</p>
