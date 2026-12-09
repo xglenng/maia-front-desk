@@ -1,7 +1,7 @@
 import 'server-only';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@db/index';
-import { appointments, artists, automationJobs, clients, organizations, services } from '@db/schema';
+import { appointments, artists, automationJobs, clients, conversationEvents, organizations, services } from '@db/schema';
 import { appointmentCompletionDedupeKey, appointmentLifecycleDedupeKey, appointmentReminderPlan } from './lifecycle-policy';
 import { assertStudioSmsReady, StudioSmsUnavailableError } from '@integrations/studio-sms';
 
@@ -48,6 +48,13 @@ export async function scheduleConfirmedAppointmentAutomations(appointmentId: str
     .leftJoin(services, and(eq(appointments.serviceId, services.id), eq(services.organizationId, appointments.organizationId)))
     .where(eq(appointments.id, appointmentId)).limit(1);
   if (!row || row.appointment.status !== 'CONFIRMED' || !row.client.phone || !row.client.smsOptIn) return { scheduled: [] as string[] };
+  const [suppressed] = await db.select({ id: conversationEvents.id }).from(conversationEvents).where(and(
+    eq(conversationEvents.organizationId, row.appointment.organizationId),
+    eq(conversationEvents.action, 'QUOTE_ACCEPTED'),
+    sql`${conversationEvents.details}->>'appointmentId' = ${appointmentId}`,
+    sql`${conversationEvents.details}->>'suppressAutomatedMessages' = 'true'`,
+  )).limit(1);
+  if (suppressed) return { scheduled: [] as string[] };
   const scheduled: string[] = [];
   const revision = row.appointment.scheduleRevision;
 

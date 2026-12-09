@@ -5,6 +5,7 @@ export const bookingApprovalSchema = z.object({
   sourceMessageId: z.string().uuid(),
   localStart: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
   clientAccepted: z.literal(true),
+  scheduleAutomations: z.boolean().default(true),
 }).strict();
 export function bookingApprovalReply(depositCents: number, payment?: { url?: string | null; provider?: string; handle?: string; instructions?: string }) {
   if (!depositCents) return 'See you then.';

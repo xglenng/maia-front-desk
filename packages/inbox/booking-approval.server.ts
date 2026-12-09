@@ -13,7 +13,7 @@ import type { MaiaAgentContext } from '@/packages/ai/src/context-policy';
 import type { z } from 'zod';
 import type { bookingApprovalSchema } from './booking-approval-policy';
 
-export async function approveDraftBooking(context: MaiaAgentContext, user: { id: string; role: string }, input: z.infer<typeof bookingApprovalSchema>) {
+export async function approveDraftBooking(context: MaiaAgentContext, user: { id: string; role: string }, input: z.input<typeof bookingApprovalSchema>) {
   return db.transaction(async tx => {
     // Same artist-first lock order as draft creation and native calendar writes.
     await lockArtistCalendar(tx, context.organizationId, context.artistId);
@@ -35,7 +35,9 @@ export async function approveDraftBooking(context: MaiaAgentContext, user: { id:
       if (!bookingApprovalMatches({ ...input, start: start.toISOString() }, event.details as Parameters<typeof bookingApprovalMatches>[1])) throw new Error('This estimate already has a different booking.');
       const [existing] = await tx.select().from(appointments).where(and(eq(appointments.id, quote.appointmentId), eq(appointments.organizationId, context.organizationId), eq(appointments.artistId, context.artistId), eq(appointments.clientId, context.clientId), eq(appointments.conversationId, context.conversationId)));
       if (!existing || !['CONFIRMED','PAYMENT_PENDING'].includes(existing.status)) throw new Error('Review the linked appointment before continuing.');
-      return { appointment: existing, duplicate: true };
+      const suppressed = (event.details as { suppressAutomatedMessages?: boolean }).suppressAutomatedMessages === true;
+      if (suppressed !== (input.scheduleAutomations === false)) throw new Error('This booking already has a different automation preference. Review its existing settings.');
+      return { appointment: existing, duplicate: true, suppressAutomatedMessages: suppressed };
     }
     if (!['QUOTE_APPROVED','QUOTE_AI_SCHEDULING'].includes(quote.action)) throw new Error('Save an estimate before approving a booking.');
     const evidence = await tx.select().from(messages).where(eq(messages.conversationId, context.conversationId)).orderBy(messages.createdAt, messages.id);
@@ -50,7 +52,7 @@ export async function approveDraftBooking(context: MaiaAgentContext, user: { id:
     const depositCents = approvedQuoteDeposit(quote.priceCents, service);
     if (depositCents > quote.priceCents) throw new Error('The service deposit exceeds the approved price. Correct the service deposit first.');
     const [appointment] = await tx.insert(appointments).values({ organizationId: context.organizationId, artistId: context.artistId, clientId: context.clientId, conversationId: context.conversationId, serviceId: service.id, startsAt: start, endsAt: end, status: depositCents ? 'PAYMENT_PENDING' : 'CONFIRMED', priceCents: quote.priceCents, depositCents: depositCents || null, depositStatus: depositCents ? 'PENDING' : 'WAIVED', paymentProvider: await newAppointmentProcessor(context.organizationId, context.artistId, service.paymentProvider), schedulingProvider: 'INTERNAL', notes: 'Client-selected time approved by artist in draft mode. Deposit-required slots are not reserved until payment is confirmed.' }).returning();
-    await tx.insert(conversationEvents).values({ organizationId: context.organizationId, conversationId: context.conversationId, userId: user.id, action: 'QUOTE_ACCEPTED', details: { ...quote, appointmentId: appointment.id, bookingId: appointment.id, startsAt: start.toISOString(), endsAt: end.toISOString(), approvalSourceMessageId: input.sourceMessageId, bookingApprovedByUserId: user.id }, fromMode: conversation.aiEnabled ? 'AI' : 'HUMAN', toMode: conversation.aiEnabled ? 'AI' : 'HUMAN' });
-    return { appointment, duplicate: false };
+    await tx.insert(conversationEvents).values({ organizationId: context.organizationId, conversationId: context.conversationId, userId: user.id, action: 'QUOTE_ACCEPTED', details: { ...quote, appointmentId: appointment.id, bookingId: appointment.id, startsAt: start.toISOString(), endsAt: end.toISOString(), approvalSourceMessageId: input.sourceMessageId, bookingApprovedByUserId: user.id, suppressAutomatedMessages: input.scheduleAutomations === false }, fromMode: conversation.aiEnabled ? 'AI' : 'HUMAN', toMode: conversation.aiEnabled ? 'AI' : 'HUMAN' });
+    return { appointment, duplicate: false, suppressAutomatedMessages: input.scheduleAutomations === false };
   });
 }

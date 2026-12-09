@@ -74,6 +74,15 @@ test('draft booking approval isolates tenants, applies deposits, deduplicates bo
     assert.equal(deposit.provider,'VENMO_MANUAL'); assert.equal(deposit.amountCents,2500);
     await createDepositRequest(manual.ctx, manualBooking.appointment.id);
     assert.equal((await local.query('SELECT count(*) n FROM payments WHERE appointment_id=$1',[manualBooking.appointment.id])).rows[0].n,'1');
+    await local.query("UPDATE services SET deposit_type='NONE',deposit_amount_cents=null,deposit_percent=null WHERE id=$1",[service]);
+    const quiet = await fixture(20);
+    const quietBooking = await approveDraftBooking(quiet.ctx,{id:owner,role:'OWNER'},{...quiet.input,scheduleAutomations:false});
+    assert.equal(quietBooking.suppressAutomatedMessages,true);
+    assert.equal(quietBooking.appointment.status,'CONFIRMED');
+    for (let retry=0;retry<2;retry++) assert.deepEqual((await scheduleConfirmedAppointmentAutomations(quietBooking.appointment.id,now)).scheduled,[]);
+    assert.equal((await local.query('SELECT count(*) n FROM automation_jobs WHERE appointment_id=$1',[quietBooking.appointment.id])).rows[0].n,'0');
+    await assert.rejects(approveDraftBooking(quiet.ctx,{id:owner,role:'OWNER'},quiet.input),/different automation preference/);
+    assert.equal((await approveDraftBooking(quiet.ctx,{id:owner,role:'OWNER'},{...quiet.input,scheduleAutomations:false})).appointment.id,quietBooking.appointment.id);
     const conflict=await fixture(); await assert.rejects(approveDraftBooking(conflict.ctx,{id:owner,role:'OWNER'},conflict.input),/no longer available/);
     assert.equal((await local.query("SELECT count(*) n FROM messages WHERE external_message_id IS NOT NULL")).rows[0].n,'0');
     assert.equal((await local.query("SELECT count(*) n FROM payments WHERE provider <> 'venmo_manual'")).rows[0].n,'0');

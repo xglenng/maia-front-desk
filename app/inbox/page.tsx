@@ -101,6 +101,7 @@ export default function InboxPage() {
   const [bookingEditorOpen, setBookingEditorOpen] = useState(false);
   const [bookingStart, setBookingStart] = useState('');
   const [bookingAccepted, setBookingAccepted] = useState(false);
+  const [bookingAutomations, setBookingAutomations] = useState(true);
   useEffect(() => { setManualComposerOpen(false); setInlineDraft(null); setEstimateEditorOpen(false); }, [selectedId]);
   const [quoteService, setQuoteService] = useState("");
   const manualReplyRef = useRef<HTMLTextAreaElement>(null);
@@ -248,7 +249,7 @@ export default function InboxPage() {
     finally { setWorking(false); setDraftAction(null); }
   }
 
-  useEffect(() => { setBookingEditorOpen(false); setBookingStart(''); setBookingAccepted(false); }, [selectedId, detail?.messages.at(-1)?.id, detail?.quote?.revisionId]);
+  useEffect(() => { setBookingEditorOpen(false); setBookingStart(''); setBookingAccepted(false); setBookingAutomations(true); }, [selectedId, detail?.messages.at(-1)?.id, detail?.quote?.revisionId]);
 
   async function approveBooking(event: FormEvent) {
     event.preventDefault();
@@ -257,9 +258,9 @@ export default function InboxPage() {
     if (!source) return;
     setWorking(true);
     try {
-      const data = await json<{ warning?: string; scheduled?: string[] }>(await fetch(`/api/inbox/${selectedId}/booking`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revisionId: detail.quote.revisionId, sourceMessageId: source.id, localStart: bookingStart, clientAccepted: bookingAccepted }) }));
+      const data = await json<{ warning?: string; scheduled?: string[]; automationsSuppressed?: boolean }>(await fetch(`/api/inbox/${selectedId}/booking`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revisionId: detail.quote.revisionId, sourceMessageId: source.id, localStart: bookingStart, clientAccepted: bookingAccepted, scheduleAutomations: bookingAutomations }) }));
       setInlineDraft(null); setManualComposerOpen(false); setBookingEditorOpen(false);
-      setSchedulingNotice(data.warning || `Booking saved and reply prepared. Nothing sent.${data.scheduled?.includes('APPOINTMENT_WAIVER_SEND') ? ' Consent form scheduled under your automation settings.' : ' Consent follows your automation settings after confirmation.'}`);
+      setSchedulingNotice(data.warning || (data.automationsSuppressed ? 'Booking saved and reply prepared. No consent or reminder messages scheduled.' : `Booking saved and reply prepared. Nothing sent.${data.scheduled?.includes('APPOINTMENT_WAIVER_SEND') ? ' Consent form scheduled under your automation settings.' : ' Consent follows your automation settings after confirmation.'}`));
       await Promise.all([loadDetail(selectedId, false), loadList()]); setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to approve booking');
@@ -475,6 +476,7 @@ export default function InboxPage() {
                     {!detail.quote.startsAt && <p>{detail.bookingSuggestion ? 'Date and time pulled from the conversation. Review them before approving; you can correct them below.' : 'No clear, future date and time could be identified. Review the conversation and enter the agreed time below.'}</p>}
                     <label>Client-selected date and time ({detail.timezone})<input type="datetime-local" required value={bookingStart} disabled={working || Boolean(detail.quote.startsAt)} onChange={event => setBookingStart(event.target.value)} /></label>
                     <label className="booking-acceptance"><input type="checkbox" checked={bookingAccepted} required onChange={event => setBookingAccepted(event.target.checked)} />I verified that the client accepted this date and time.</label>
+                    <label className="booking-acceptance"><input type="checkbox" checked={bookingAutomations} onChange={event => setBookingAutomations(event.target.checked)} />Schedule configured consent and reminder messages for this booking.</label>
                     <p>This saves the booking, checks the service deposit and prepares an unsent reply. Consent and reminders follow your automation settings after confirmation. Deposit bookings await payment.</p>
                     <button disabled={working || !bookingAccepted || !bookingStart}>{working ? 'Preparing…' : detail.quote.startsAt ? 'Prepare reply again' : 'Approve booking & prepare reply'}</button>
                   </form>}
