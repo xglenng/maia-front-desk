@@ -107,6 +107,7 @@ export default function NativeFields({
               {field.options.map((option) => (
                 <label
                   key={option}
+                  className="native-choice"
                   style={{
                     display: 'flex',
                     gap: 8,
@@ -142,7 +143,7 @@ export default function NativeFields({
                       }
                     }}
                   />
-                  {option}
+                  <span>{option}</span>
                 </label>
               ))}
             </fieldset>
@@ -152,6 +153,7 @@ export default function NativeFields({
         return (
           <label
             key={field.id}
+            className={field.type === 'ACKNOWLEDGMENT' ? 'native-choice' : undefined}
             style={{
               display: 'block',
               margin: '20px 0',
@@ -172,9 +174,8 @@ export default function NativeFields({
                       [field.id]: event.target.checked,
                     })
                   }
-                />{' '}
-                {field.label}
-                {field.required ? ' *' : ''}
+                />
+                <span>{field.label}{field.required ? ' *' : ''}</span>
               </>
             ) : (
               <>

@@ -1,3 +1,4 @@
+import {consentShareBrand} from '../share-preview.server';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
@@ -53,6 +54,13 @@ test('artist form library and hosted signatures enforce scope, immutable evidenc
   const linkResponse=await assignForm(new NextRequest('http://localhost/api/waiver-assignments',{method:'POST',headers:{origin:'http://localhost',cookie:`inkflow_session=${cookie}`,'content-type':'application/json'},body:JSON.stringify({action:'CREATE_LINK',appointmentId:appointment,externalWaiverFormId:form.id})}),undefined);
   assert.equal(linkResponse.status,201,await linkResponse.clone().text());const link=await linkResponse.json();assert.equal(new URL(link.url).pathname,'/waiver');assert.equal(new URL(link.url).searchParams.get('waiverToken')?.length,48);
   assert.equal(link.assignment.status,'PENDING');
+  const linkToken=new URL(link.url).searchParams.get('waiverToken')!;
+  assert.deepEqual(await consentShareBrand(linkToken),{name:'Synthetic studio',logoId:undefined});
+  assert.equal(await consentShareBrand('c'.repeat(48)),null);
+  await local.query("UPDATE external_waiver_assignments SET status='VOID' WHERE id=$1",[link.assignment.id]);
+  assert.equal(await consentShareBrand(linkToken),null);
+  await local.query("UPDATE external_waiver_assignments SET status='PENDING' WHERE id=$1",[link.assignment.id]);
+
   const assignment=randomUUID();
   await local.query("INSERT INTO external_waiver_assignments(id,organization_id,waiver_form_id,appointment_id,client_id,tracking_token_hash) VALUES($1,$2,$3,$4,$5,$6)",[assignment,org,form.id,appointment,client,digest(token)]);
   const read=await readForm(new NextRequest(`http://localhost/api/public/waivers/native?token=${token}`));assert.equal(read.status,200);const readBody=await read.json();assert.equal(readBody.definition.body,draft.definition.body);assert.deepEqual(readBody.definition.fields.slice(0,2),textBlocks);assert.equal(readBody.clientId,undefined);

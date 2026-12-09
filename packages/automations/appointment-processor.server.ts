@@ -1,3 +1,4 @@
+import {consentShareUrl} from '@/packages/waivers/share-link';
 import {createConsentAssignment} from '@/packages/waivers/versions.server';
 import 'server-only';
 import crypto from 'node:crypto';
@@ -195,7 +196,7 @@ async function processAppointmentWaiver(job: ClaimedAutomationJob, payload: Reco
         : '';
     if (!link) return cancel(job, 'WAIVER_PUBLIC_URL_MISSING');
     const formName = externalForm?.name || template!.name;
-    const body = `${row.organization.name}: Please complete your ${formName} before your appointment: ${link} Reply STOP to opt out.`;
+    const body = `${row.organization.name}: Please complete your ${formName} before your appointment: ${externalForm ? consentShareUrl(externalForm,externalToken!,link) : link} Reply STOP to opt out.`;
     const smsConv = await smsConversation(row.appointment);
     const created = await db.transaction(async tx => {
       await tx.execute(sql`SELECT id FROM appointments WHERE id = ${row.appointment.id} AND organization_id = ${job.organizationId} FOR UPDATE`);

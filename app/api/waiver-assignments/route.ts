@@ -1,3 +1,4 @@
+import {consentShareUrl} from '@/packages/waivers/share-link';
 import {createConsentAssignment,ConsentVersionError} from '@/packages/waivers/versions.server';
 import crypto from "node:crypto";
 import { protectedRoute, identity } from "@/packages/auth/server";
@@ -82,7 +83,7 @@ async function handlePOST(request: NextRequest) {
   
   if (!client || !client.phone) return NextResponse.json({ error: "Cannot send SMS to a walk-in without contact details. Use CREATE_LINK to generate a shareable waiver link." }, { status: 409 });
   
-  const body = `${organization?.name}: Please complete your ${selected.name} before your appointment: ${waiverUrl} Reply STOP to opt out.`;
+  const body = `${organization?.name}: Please complete your ${selected.name} before your appointment: ${consentShareUrl(selected,rawToken,waiverUrl)} Reply STOP to opt out.`;
   try {
     const sent = await sendStudioSms({ organizationId: user.organization_id, artistId: appointment.artistId, to: client.phone!, body });
     const now = new Date();

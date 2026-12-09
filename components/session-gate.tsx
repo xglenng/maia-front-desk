@@ -29,6 +29,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
   path === '/join' ||
   path === '/install' ||
   path === '/waiver' ||
+  path.startsWith('/waiver/s/') ||
   path === '/request' ||
   path.startsWith('/legal/') ||
   path.startsWith('/a/') ||

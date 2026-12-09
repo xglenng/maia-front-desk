@@ -1,0 +1,12 @@
+.native-waiver{box-sizing:border-box;width:100%;max-width:760px;margin:24px auto;padding:24px;overflow-wrap:anywhere;line-height:1.5}
+.native-waiver *, .native-waiver *::before,.native-waiver *::after{box-sizing:border-box}
+.native-waiver h1{font-size:clamp(1.6rem,6vw,2rem);line-height:1.2}
+.native-waiver h2{line-height:1.3}
+.native-waiver .native-choice{display:flex!important;align-items:flex-start!important;gap:12px!important;min-height:48px;padding:14px!important;border:1px solid #d7d7d7;border-radius:12px;cursor:pointer;font-size:16px!important;line-height:1.5!important}
+.native-waiver .native-choice input{flex:0 0 24px;width:24px;height:24px;margin:0;accent-color:#7052a3}
+.native-waiver .native-choice span{min-width:0;flex:1}
+.native-waiver .native-choice:focus-within{outline:2px solid #7052a3;outline-offset:2px}
+.native-waiver input:not([type=checkbox]):not([type=radio]),.native-waiver textarea,.native-waiver select{font-size:16px!important;min-height:48px;max-width:100%}
+.native-waiver fieldset{min-width:0}
+.native-waiver legend{font-size:16px!important}
+@media(max-width:600px){.native-waiver{margin:12px auto;padding:20px}.native-waiver button[type=submit],.native-waiver form>button{width:100%;min-height:48px}.native-waiver .native-choice{margin:16px 0!important}}
