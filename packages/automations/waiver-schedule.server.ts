@@ -3,7 +3,7 @@ import 'server-only';
 import { and, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { db } from '@db/index';
 import { appointments, automationJobs, clients, services, conversationEvents } from '@db/schema';
-import { appointmentLifecycleDedupeKey, appointmentReminderPlan } from './lifecycle-policy';
+import { appointmentLifecycleDedupeKey, appointmentConsentPlan } from './lifecycle-policy';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -29,7 +29,7 @@ export async function syncArtistWaiverJobs(tx: Transaction, input: {
       continue;
     }
     if (!phone || !optedIn || appointment.depositCents&&appointment.depositStatus!=='PAID') continue;
-    const plan = appointmentReminderPlan({ now, startsAt: appointment.startsAt, leadMinutes: input.leadMinutes, shortNoticeMode: 'SEND_AFTER_DELAY' });
+    const plan = appointmentConsentPlan({ now, startsAt: appointment.startsAt, leadMinutes: input.leadMinutes });
     if (plan.kind === 'SKIP') continue;
     await tx.insert(automationJobs).values({
       organizationId: input.organizationId, artistId: input.artistId, clientId: appointment.clientId, appointmentId: appointment.id,

@@ -58,6 +58,49 @@ test('Square webhook binds authoritative payments and preserves tenant and settl
  assert.equal((await deliver()).status,200);assert.equal((await status()).status,'PAID');
  assert.equal((await local.query('SELECT status FROM appointments WHERE id=$1',[appointment])).rows[0].status,'CONFIRMED');
  assert.equal((await deliver()).status,200);
+ await t.test('paid tattoo deposit queues consent two hours before; other services skip adult tattoo consent without messages',async t=>{
+  const {selectWaiverForm}=await import('@/packages/waivers/selection');
+  const service=randomUUID();
+  await local.query('UPDATE organizations SET consent_forms_enabled=true WHERE id=$1',[org]);
+  await local.query("UPDATE artists SET ai_mode='DRAFT',appointment_waiver_send_enabled=true,appointment_waiver_send_minutes=120 WHERE id=$1",[artist]);
+  await local.query("UPDATE clients SET phone='+15555550123',sms_opt_in=true,date_of_birth='1990-01-01' WHERE id=$1",[client]);
+  await local.query("INSERT INTO services(id,organization_id,artist_id,name,service_type,duration_minutes,pricing_type,base_price_cents) VALUES($1,$2,$3,'Synthetic consent routing','TATTOO',90,'FLAT',12500)",[service,org,artist]);
+  const form={id:randomUUID(),artistId:artist,serviceId:null,audience:'ADULT',priority:100,active:true,metadata:{serviceTypeScope:'TATTOO'}};
+  for(const type of ['TATTOO','PIERCING','BARBER','NAILS','HAIR','MASSAGE','ESTHETICS','OTHER']){
+   await local.query('DELETE FROM automation_jobs WHERE appointment_id=$1',[appointment]);
+   await local.query('UPDATE services SET service_type=$2 WHERE id=$1',[service,type]);
+   await local.query("UPDATE appointments SET service_id=$2,status='PAYMENT_PENDING',deposit_status='PENDING',starts_at='2035-06-01T18:00:00Z',ends_at='2035-06-01T19:30:00Z' WHERE id=$1",[appointment,service]);
+   await local.query("UPDATE payments SET status='PENDING',provider_payment_intent_id=null WHERE id=$1",[ledger]);
+   assert.equal((await deliver()).status,200);
+   assert.deepEqual((await local.query('SELECT status,deposit_status FROM appointments WHERE id=$1',[appointment])).rows[0],{status:'CONFIRMED',deposit_status:'PAID'});
+   const jobs=async()=>(await local.query("SELECT run_at,status,attempt_count FROM automation_jobs WHERE appointment_id=$1 AND type='APPOINTMENT_WAIVER_SEND'",[appointment])).rows;
+   const rows=await jobs();assert.equal(rows.length,['TATTOO','PIERCING'].includes(type)?1:0,type);
+   if(rows.length){assert.equal(rows[0].run_at.toISOString(),'2035-06-01T16:00:00.000Z');assert.equal(rows[0].status,'PENDING');assert.equal(rows[0].attempt_count,0);}
+   assert.equal(selectWaiverForm([form],{artistId:artist,serviceId:service,serviceType:type,isMinor:false})?.id??null,type==='TATTOO'?form.id:null,type);
+   assert.equal((await deliver()).status,200);assert.equal((await jobs()).length,rows.length,'Duplicate webhook must not duplicate consent');
+  }
+  await t.test('short-notice paid deposits schedule immediately inside five minutes and never after appointment start',async()=>{
+   await local.query("UPDATE services SET service_type='TATTOO' WHERE id=$1",[service]);
+   for(const remainingMinutes of [119,90,30,10,4,1,0,-10]){
+    await local.query('DELETE FROM automation_jobs WHERE appointment_id=$1',[appointment]);
+    const startsAt=new Date(Date.now()+remainingMinutes*60_000),endsAt=new Date(startsAt.getTime()+90*60_000);
+    await local.query("UPDATE appointments SET status='PAYMENT_PENDING',deposit_status='PENDING',starts_at=$2,ends_at=$3 WHERE id=$1",[appointment,startsAt,endsAt]);
+    await local.query("UPDATE payments SET status='PENDING',provider_payment_intent_id=null WHERE id=$1",[ledger]);
+    const before=Date.now();assert.equal((await deliver()).status,200);const after=Date.now();
+    assert.deepEqual((await local.query('SELECT status,deposit_status FROM appointments WHERE id=$1',[appointment])).rows[0],{status:'CONFIRMED',deposit_status:'PAID'});
+    const jobs=async()=>(await local.query("SELECT run_at,status,attempt_count FROM automation_jobs WHERE appointment_id=$1 AND type='APPOINTMENT_WAIVER_SEND'",[appointment])).rows;
+    const rows=await jobs();assert.equal(rows.length,remainingMinutes>0?1:0,remainingMinutes+' minutes remaining');
+    if(rows.length){
+     const delay=remainingMinutes<=5?0:300_000;
+     assert.ok(rows[0].run_at.getTime()>=before+delay);assert.ok(rows[0].run_at.getTime()<=after+delay);
+     assert.ok(rows[0].run_at.getTime()<startsAt.getTime());assert.equal(rows[0].status,'PENDING');assert.equal(rows[0].attempt_count,0);
+    }
+    assert.equal((await deliver()).status,200);assert.equal((await jobs()).length,rows.length);
+   }
+  });
+  assert.equal((await local.query('SELECT ai_mode FROM artists WHERE id=$1',[artist])).rows[0].ai_mode,'DRAFT');
+  assert.equal((await local.query('SELECT count(*)::int n FROM messages')).rows[0].n,0);
+ });
  const {createDepositRequest}=await import('@/packages/ai/src/tools');
  const nextAppointment=randomUUID();
  await local.query("INSERT INTO appointments(id,organization_id,artist_id,client_id,starts_at,ends_at,status,deposit_cents,payment_provider,scheduling_provider) VALUES($1,$2,$3,$4,'2030-02-01','2030-02-02','PAYMENT_PENDING',3000,'SQUARE','INTERNAL')",[nextAppointment,org,artist,client]);

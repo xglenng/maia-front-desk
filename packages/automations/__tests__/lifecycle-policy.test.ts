@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { APPOINTMENT_WAIVER_MINUTES, appointmentCompletionDedupeKey, appointmentLifecycleDedupeKey, appointmentReminderPlan, isGoogleReviewUrl, isVenmoPaymentUrl, resolveDepositPaymentProvider, selectAppointmentAftercare, venmoPaymentInstructions } from '../lifecycle-policy';
+import { APPOINTMENT_WAIVER_MINUTES, appointmentCompletionDedupeKey, appointmentLifecycleDedupeKey, appointmentReminderPlan, appointmentConsentPlan, isGoogleReviewUrl, isVenmoPaymentUrl, resolveDepositPaymentProvider, selectAppointmentAftercare, venmoPaymentInstructions } from '../lifecycle-policy';
 import { maySendStudioSms } from '../../integrations/studio-sms-policy';
 
 test('appointment reminders use absolute UTC instants and never send a normal reminder inside its lead window', () => {
@@ -63,3 +63,14 @@ test('consent supports one hour before and short-notice scheduling without an im
   assert.deepEqual(appointmentReminderPlan({now, startsAt: new Date('2026-10-28T16:50:00Z'), leadMinutes: 60, shortNoticeMode: 'SEND_AFTER_DELAY'}), {kind: 'UPCOMING', runAt: new Date('2026-10-28T16:05:00Z')});
   assert.deepEqual(appointmentReminderPlan({now, startsAt: new Date('2026-10-28T16:04:00Z'), leadMinutes: 60, shortNoticeMode: 'SEND_AFTER_DELAY'}), {kind: 'SKIP'});
 });
+
+ test('consent is immediately due within five minutes while reminders keep their cutoff',()=>{
+  const now=new Date('2035-06-01T12:00:00Z');
+  for(const remaining of [1,60_000,299_999,300_000]){
+   const startsAt=new Date(now.getTime()+remaining);
+   assert.deepEqual(appointmentConsentPlan({now,startsAt,leadMinutes:120}),{kind:'UPCOMING',runAt:now});
+   assert.deepEqual(appointmentReminderPlan({now,startsAt,leadMinutes:120,shortNoticeMode:'SEND_AFTER_DELAY'}),{kind:'SKIP'});
+  }
+  assert.deepEqual(appointmentConsentPlan({now,startsAt:new Date(now.getTime()+300_001),leadMinutes:120}),{kind:'UPCOMING',runAt:new Date(now.getTime()+300_000)});
+  for(const remaining of [0,-1])assert.deepEqual(appointmentConsentPlan({now,startsAt:new Date(now.getTime()+remaining),leadMinutes:120}),{kind:'SKIP'});
+ });

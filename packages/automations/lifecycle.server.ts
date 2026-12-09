@@ -3,7 +3,7 @@ import 'server-only';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@db/index';
 import { appointments, artists, automationJobs, clients, conversationEvents, organizations, services } from '@db/schema';
-import { appointmentCompletionDedupeKey, appointmentLifecycleDedupeKey, appointmentReminderPlan } from './lifecycle-policy';
+import { appointmentCompletionDedupeKey, appointmentLifecycleDedupeKey, appointmentConsentPlan, appointmentReminderPlan } from './lifecycle-policy';
 import { assertStudioSmsReady, StudioSmsUnavailableError } from '@integrations/studio-sms';
 
 const APPOINTMENT_JOB_TYPES = ['APPOINTMENT_CONFIRMATION', 'APPOINTMENT_REMINDER', 'APPOINTMENT_WAIVER_SEND', 'WAIVER_REMINDER', 'AFTERCARE_FOLLOWUP', 'REVIEW_FOLLOWUP'];
@@ -78,11 +78,10 @@ export async function scheduleConfirmedAppointmentAutomations(appointmentId: str
   }
 
   if (isConsentService(row.service?.serviceType) && row.artist.appointmentWaiverSendEnabled && row.organization.consentFormsEnabled) {
-    const plan = appointmentReminderPlan({
+    const plan = appointmentConsentPlan({
       now,
       startsAt: row.appointment.startsAt,
       leadMinutes: row.artist.appointmentWaiverSendMinutes,
-      shortNoticeMode: 'SEND_AFTER_DELAY',
     });
     if (plan.kind !== 'SKIP') {
       await enqueue({

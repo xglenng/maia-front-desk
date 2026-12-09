@@ -25,6 +25,15 @@ export function appointmentReminderPlan(input: {
   return { kind: 'UPCOMING' as const, runAt: new Date(input.now.getTime() + SHORT_NOTICE_DELAY_MS) };
 }
 
+// Consent must remain actionable for last-minute bookings; appointment reminders
+// retain their existing cutoff and short-notice delay.
+export function appointmentConsentPlan(input: { now: Date; startsAt: Date; leadMinutes: number }) {
+  const remainingMs = input.startsAt.getTime() - input.now.getTime();
+  if (remainingMs <= 0) return { kind: 'SKIP' as const };
+  if (remainingMs <= SHORT_NOTICE_DELAY_MS) return { kind: 'UPCOMING' as const, runAt: new Date(input.now) };
+  return appointmentReminderPlan({ ...input, shortNoticeMode: 'SEND_AFTER_DELAY' });
+}
+
 export function appointmentLifecycleDedupeKey(type: string, appointmentId: string, scheduleRevision: number) {
   return `${type}:${appointmentId}:${scheduleRevision}`;
 }

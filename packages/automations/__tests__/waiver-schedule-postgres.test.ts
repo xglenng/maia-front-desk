@@ -77,6 +77,11 @@ test('consent scheduling and AI links preserve scope and avoid duplicate jobs',{
    await assert.rejects(getWaiverLink(ctx,appt),/Public form URL/);
    assert.equal((await local.query('SELECT count(*)::int n FROM external_waiver_assignments WHERE appointment_id=$1',[appt])).rows[0].n,1);
   }finally{if(before===undefined)delete process.env.NEXT_PUBLIC_APP_URL;else process.env.NEXT_PUBLIC_APP_URL=before;}
+  // A timing resync must also preserve a consent job due immediately for a last-minute appointment.
+  await local.query("UPDATE appointments SET starts_at='2035-01-08T16:04:00Z',ends_at='2035-01-08T17:04:00Z' WHERE id=$1",[appt]);
+  await local.query("UPDATE automation_jobs SET status='PENDING' WHERE appointment_id=$1",[appt]);
+  await sync(true,120);await sync(true,120);
+  assert.equal((await jobs()).length,1);assert.equal((await jobs())[0].run_at.toISOString(),now.toISOString());
   // A non-body-art service must cancel existing sends and cannot obtain new AI consent links.
   await local.query("UPDATE services SET service_type='OTHER' WHERE id=$1",[service]);
   await local.query("UPDATE automation_jobs SET status='PENDING' WHERE appointment_id=$1",[appt]);
