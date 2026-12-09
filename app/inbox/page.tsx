@@ -95,7 +95,8 @@ export default function InboxPage() {
   const [draftNotice, setDraftNotice] = useState('');
   const [estimateRevisionId, setEstimateRevisionId] = useState<string | null>(null);
   const [manualComposerOpen, setManualComposerOpen] = useState(false);
-  useEffect(() => { setManualComposerOpen(false); setInlineDraft(null); }, [selectedId]);
+  const [estimateEditorOpen, setEstimateEditorOpen] = useState(false);
+  useEffect(() => { setManualComposerOpen(false); setInlineDraft(null); setEstimateEditorOpen(false); }, [selectedId]);
   const [quoteService, setQuoteService] = useState("");
   const manualReplyRef = useRef<HTMLTextAreaElement>(null);
   const [quotePrice, setQuotePrice] = useState("");
@@ -235,6 +236,7 @@ export default function InboxPage() {
     try {
       await json(await fetch(`/api/inbox/${selectedId}/draft${discard ? `?draftId=${encodeURIComponent(detail?.draft?.id || '')}` : ''}`, { method: discard ? 'DELETE' : 'POST', headers: { 'Content-Type': 'application/json' }, body: discard ? undefined : '{}' }));
       setInlineDraft(null);
+      if (!discard) setManualComposerOpen(false);
       setDraftNotice(discard ? 'Draft discarded.' : 'New draft ready for review.');
       await loadDetail(selectedId, false); setError(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to prepare draft'); }
@@ -247,6 +249,7 @@ export default function InboxPage() {
     try {
       await json(await fetch(`/api/inbox/${selectedId}/quote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) }));
       await Promise.all([loadDetail(selectedId, false), loadList()]); setError(null);
+      if (action === 'AI_SCHEDULE') setManualComposerOpen(false);
       setSchedulingNotice(action === 'AI_SCHEDULE' ? 'Available dates are ready in Maia draft for review. Nothing sent.' : null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to change scheduling mode'); }
     finally { setWorking(false); }
@@ -278,7 +281,7 @@ export default function InboxPage() {
     try {
       await json(await fetch(`/api/inbox/${selectedId}/quote`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(link ? { action: "LINK_BOOKING", bookingId: squareBookingId.trim() } : { action: "APPROVE", serviceId: quoteService || detail?.quoteServices[0]?.id, priceCents: Math.round(Number(quotePrice) * 100), durationMinutes: Number(quoteDuration) }) }));
       await Promise.all([loadDetail(selectedId, false), loadList()]);
-      setError(null);
+      setError(null); setEstimateEditorOpen(false);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to save quote"); }
     finally { setWorking(false); }
   }
@@ -312,7 +315,20 @@ export default function InboxPage() {
     }
   }
 
-  async function send(event: FormEvent) { event.preventDefault(); await sendReply(draft); }
+  const reviewingDraft = Boolean(detail?.conversation.replyMode === 'DRAFT' && detail.draft && !manualComposerOpen);
+  const canGenerateReply = detail?.messages.at(-1)?.senderType === 'CLIENT';
+  const replyBody = reviewingDraft ? inlineDraft?.id === detail?.draft?.id ? inlineDraft!.body : detail?.draft?.body || '' : draft;
+  const hasUnbookedEstimate = Boolean(detail?.quote && ['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(detail.quote.action));
+  const estimateLabel = !hasUnbookedEstimate ? 'Appointment linked' : detail?.estimateProgress.status === 'ACCEPTED' ? 'Accepted' : detail?.estimateProgress.status === 'AWAITING_ACCEPTANCE' ? 'Awaiting acceptance' : 'Not sent';
+  function openEstimateEditor() {
+    chooseQuoteService(detail?.quote?.serviceId || detail?.quoteServices[0]?.id || '');
+    setEstimateEditorOpen(current => !current);
+  }
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (requiresReview) { if (reviewingDraft) await submitForReview(); return; }
+    await sendReply(replyBody, reviewingDraft ? detail?.draft?.id : undefined);
+  }
 
   return <main className={`inbox-page ${mobileConversationOpen ? "conversation-open" : ""}`}>
     <header className="inbox-topbar">
@@ -356,7 +372,7 @@ export default function InboxPage() {
         </div>
         <div className="thread-list">
           {loading ? <div className="inbox-empty">Loading conversations…</div> : visible.length === 0 ? <div className="inbox-empty">No conversations match this view.</div> : visible.map(item =>
-            <button key={item.id} className={`thread ${selectedId === item.id ? "active" : ""}`} onClick={() => { setDraft(""); setSelectedId(item.id); setMobileConversationOpen(true); }}>
+            <button key={item.id} className={`thread ${selectedId === item.id ? "active" : ""}`} onClick={() => { setDraft(""); setEstimateRevisionId(null); setSelectedId(item.id); setMobileConversationOpen(true); }}>
               <span className="thread-avatar">{initials(item.clientName)}</span>
               <span className="thread-copy">
                 <span className="thread-line"><strong>{item.clientName}</strong><time>{time(item.lastMessageAt)}</time></span>
@@ -369,7 +385,7 @@ export default function InboxPage() {
       </section>
 
       <section className="chat-panel" aria-label="Selected conversation">
-        <button className="conversation-back" onClick={() => { setMobileConversationOpen(false); setSelectedId(null); setDraft(""); }}>← Conversations</button>
+        <button className="conversation-back" onClick={() => { setMobileConversationOpen(false); setSelectedId(null); setDraft(""); setEstimateRevisionId(null); }}>← Conversations</button>
         {!detail || detail.conversation.id !== selectedId ? <div className="chat-placeholder"><div>◌</div><h2>{selectedId ? "Loading conversation…" : "Select a conversation"}</h2><p>Messages and takeover controls will appear here.</p></div> : <>
           <header className="chat-header">
             <div className="chat-person" style={{borderLeft:`4px solid ${artistColor(detail.artist.id,detail.artist.calendarColor)}`,paddingLeft:12}}><span className="thread-avatar large">{initials(detail.client.name)}</span><div><h2>{detail.client.name}</h2><p>{detail.conversation.channel === "SMS" ? detail.client.phone ?? "No phone" : `${detail.conversation.channel} · ${detail.conversation.externalParticipantId ?? "Unknown sender"}`} · {detail.artist.displayName}</p></div></div>
@@ -397,32 +413,38 @@ export default function InboxPage() {
           </div>
 
           <div className={`composer-area ${detail.conversation.replyMode === 'DRAFT' ? 'draft-composer' : ''}`}>
-            {detail.conversation.replyMode === 'DRAFT' && detail.conversation.mode !== 'CLOSED' && <section className="maia-draft" aria-label="Maia draft">
-              <div aria-busy={draftAction === 'generate'} className="maia-draft-heading"><strong>✦ Maia draft</strong><span>Not sent</span></div>
-              {draftNotice && <p role="status" className="draft-mode-note">{draftNotice}</p>}
-              <details className="draft-help"><summary>How drafts work</summary><p className="draft-mode-note">Applies to this conversation. You review and send; bookings and payments stay manual.</p></details>
-              {detail.draft ? <><textarea className="draft-proposal draft-editor" aria-label="Edit Maia draft" maxLength={1600} value={inlineDraft?.id === detail.draft.id ? inlineDraft.body : detail.draft.body} onChange={event => setInlineDraft({ id: detail.draft!.id, body: event.target.value })} disabled={working || Boolean(detail.smsReplyBlockReason)} /><div className="draft-actions"><button type="button" aria-label={requiresReview ? 'Save draft for owner review' : 'Send Maia draft'} disabled={working || inlineDraft?.id !== detail.draft.id || !inlineDraft?.body.trim() || Boolean(detail.smsReplyBlockReason)} onClick={() => requiresReview ? submitForReview() : inlineDraft && sendReply(inlineDraft.body, inlineDraft.id)}>{working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : 'Send'}</button><button type="button" className="plain-btn" disabled={working} onClick={() => manageDraft()}>{draftAction === 'generate' ? 'Regenerating…' : 'Regenerate'}</button><button type="button" className="plain-btn" disabled={working} onClick={() => manageDraft(true)}>Discard</button></div></> : <><p className="draft-mode-note">{detail.conversation.aiEnabled ? 'New client messages will get a suggested reply here. Nothing is sent automatically.' : 'Automatic AI is paused. You can still generate an unsent draft for review.'}</p><button type="button" disabled={working} onClick={() => manageDraft()}>{working ? 'Preparing…' : 'Generate draft'}</button></>}
-            </section>}
-            {detail.quoteServices.length > 0 && (detail.conversation.mode === "HUMAN" || detail.conversation.replyMode === 'DRAFT') && <details open={detail.conversation.replyMode !== 'DRAFT'}><summary>Artist estimate &amp; booking</summary><div className="composer-lock quote-controls">
-              <strong>{detail.quote && !['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(detail.quote.action) ? 'Appointment linked' : detail.quote ? detail.estimateProgress.status === 'UNSENT' ? 'Estimate saved — not sent' : detail.estimateProgress.status === 'ACCEPTED' ? 'Estimate accepted — ready for dates' : 'Estimate sent — awaiting acceptance' : 'Record artist estimate'}</strong>
-              {detail.quote && <p>${(detail.quote.priceCents / 100).toFixed(2)} · {detail.quote.durationMinutes} minutes{detail.quote.startsAt ? ` · ${new Date(detail.quote.startsAt).toLocaleString()}` : ''}</p>}
-              {(!detail.quote || detail.quote.action === 'QUOTE_APPROVED') && <form onSubmit={event => saveQuote(event)}>
-                <a href="/settings/services">Manage Maia services →</a><label>Service <select required value={quoteService} onChange={event => chooseQuoteService(event.target.value)}><option value="">Select service</option>{detail.quoteServices.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
-                <label>Estimate (USD) <input required type="number" min="0" max="100000" step="0.01" value={quotePrice} onChange={event => setQuotePrice(event.target.value)} /></label>
-                <label>Duration (minutes) <input required type="number" min="1" max="1440" step="1" value={quoteDuration} onChange={event => setQuoteDuration(event.target.value)} /></label>
-                <button disabled={working}>Save approved estimate</button><span>Saves the estimate without sending. Then choose Write estimate reply to review and send it.</span>
-              </form>}
-              {detail.quote && ['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(detail.quote.action) && !requiresReview && <><button type="button" className="prepare-estimate-reply" disabled={working || Boolean(detail.smsReplyBlockReason)} onClick={prepareEstimateReply}>Write estimate reply</button><span>Opens a ready-to-edit reply below. Nothing is sent until you press Send.</span></>}
-              {detail.quote && ['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(detail.quote.action) && <><p role="status">{detail.estimateProgress.status === 'UNSENT' ? 'Estimate not sent. Write and send the estimate first.' : detail.estimateProgress.status === 'AWAITING_ACCEPTANCE' ? 'Estimate sent — waiting for the client to accept.' : 'Client accepted the estimate. You can now draft available dates.'}</p><button disabled={working || detail.estimateProgress.status !== 'ACCEPTED' || detail.conversation.replyMode !== 'DRAFT'} onClick={() => quoteScheduling('AI_SCHEDULE')}>{working ? 'Checking availability…' : 'Draft available dates'}</button><span>Checks Maia’s calendar now and prepares an unsent draft. Review and send it when ready.</span>{detail.conversation.replyMode !== 'DRAFT' && <span>Select Draft for review to prepare dates without automatic sending.</span>}</>}
-
-              {detail.quote?.action === 'QUOTE_APPROVED' && detail.schedulingProvider === 'SQUARE' && <form onSubmit={event => saveQuote(event, true)}><label>Square booking ID <input required value={squareBookingId} onChange={event => setSquareBookingId(event.target.value)} /></label><button disabled={working}>Link existing appointment</button><span>Verifies the client, artist, location, and duration. Does not create an appointment.</span></form>}
-            </div></details>}
-
-            {requiresReview ? <p className="draft-mode-note">A studio owner must approve and send client replies. Save your edits in the draft above.</p> : detail.conversation.mode === "CLOSED" ? <div className="composer-lock"><strong>Conversation closed</strong><span>Reopen it before sending or generating a draft.</span><button type="button" className="plain-btn" disabled={working} onClick={() => action("REOPEN")}>Reopen conversation</button></div> : detail.conversation.replyMode === 'DRAFT' && detail.draft && !manualComposerOpen ? <button type="button" className="manual-reply-toggle" onClick={() => setManualComposerOpen(true)}>Write your own reply</button> : <form onSubmit={send} className="composer">
-              <textarea ref={manualReplyRef} aria-label="Reply as the studio" value={draft} onChange={event => { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); }} placeholder="Reply as the studio…" maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason)} />
-
-              <div><span>{detail.smsReplyBlockReason ?? `${draft.length}/1600`}</span><button disabled={working || !draft.trim() || Boolean(detail.smsReplyBlockReason)}>{working ? "Sending…" : `Send ${detail.conversation.channel === "SMS" ? "SMS" : "reply"}`}</button></div>
-            </form>}
+            <section className="reply-panel" aria-label="Reply panel">
+              <header className="reply-panel-heading"><h3>Reply</h3><span>{detail.conversation.replyMode === 'DRAFT' ? 'Draft mode · Not sent automatically' : detail.conversation.mode === 'HUMAN' ? 'AI paused' : 'Studio reply'}</span></header>
+              {draftNotice && <p role="status" className="reply-notice">{draftNotice}</p>}
+              {detail.conversation.mode === 'CLOSED' ? <div className="composer-lock"><strong>Conversation closed</strong><button type="button" disabled={working} onClick={() => action('REOPEN')}>Reopen conversation</button></div> : <>
+                {detail.quoteServices.length > 0 && (detail.conversation.mode === 'HUMAN' || detail.conversation.replyMode === 'DRAFT') && <>
+                  <div className="reply-estimate" aria-label="Artist estimate">
+                    <div>{detail.quote ? <><strong>${(detail.quote.priceCents / 100).toFixed(2)} · {detail.quote.durationMinutes} min</strong><span className="reply-estimate-status">{estimateLabel}</span></> : <strong>Artist estimate</strong>}</div>
+                    {(!detail.quote || hasUnbookedEstimate) && <button type="button" aria-expanded={estimateEditorOpen} aria-controls="reply-estimate-editor" disabled={working || requiresReview} onClick={openEstimateEditor}>{estimateEditorOpen ? 'Close' : detail.quote ? 'Edit estimate' : 'Add estimate'}</button>}
+                  </div>
+                  {estimateEditorOpen && <div id="reply-estimate-editor" className="reply-estimate-editor quote-controls">
+                    <form onSubmit={event => saveQuote(event)}>
+                      <label>Service<select required value={quoteService} onChange={event => chooseQuoteService(event.target.value)}><option value="">Select service</option>{detail.quoteServices.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
+                      <div className="reply-estimate-fields"><label>Estimate (USD)<input required type="number" min="0" max="100000" step="0.01" value={quotePrice} onChange={event => setQuotePrice(event.target.value)} /></label><label>Minutes<input required type="number" min="1" max="1440" step="1" value={quoteDuration} onChange={event => setQuoteDuration(event.target.value)} /></label></div>
+                      <div className="reply-estimate-save"><button disabled={working}>Save estimate</button><a href="/settings/services">Manage services</a></div>
+                    </form>
+                    <p>Saving does not send. Prepare the estimate reply when ready.</p>
+                  </div>}
+                </>}
+                <div className="reply-tools">
+                  {detail.conversation.replyMode === 'DRAFT' && <><button type="button" disabled={working || !canGenerateReply} title={!canGenerateReply ? 'Wait for a client message before drafting a reply.' : undefined} onClick={() => manageDraft()}>{draftAction === 'generate' ? 'Preparing…' : reviewingDraft ? 'Regenerate draft' : 'Draft reply'}</button>{detail.draft && <button type="button" disabled={working} onClick={() => { setManualComposerOpen(current => !current); setEstimateRevisionId(null); }}>{reviewingDraft ? 'Write own reply' : 'Use Maia draft'}</button>}</>}
+                  {hasUnbookedEstimate && !requiresReview && detail.estimateProgress.status !== 'ACCEPTED' && <button type="button" disabled={working || Boolean(detail.smsReplyBlockReason)} onClick={prepareEstimateReply}>Prepare estimate</button>}
+                  {hasUnbookedEstimate && detail.estimateProgress.status !== 'UNSENT' && <button type="button" disabled={working || detail.estimateProgress.status !== 'ACCEPTED' || detail.conversation.replyMode !== 'DRAFT'} onClick={() => quoteScheduling('AI_SCHEDULE')}>{working && !draftAction ? 'Checking…' : 'Draft available dates'}</button>}
+                </div>
+                <form onSubmit={send} className="composer reply-composer">
+                  <label className="reply-editor-label" htmlFor="reply-editor">{reviewingDraft ? 'Maia draft · Review before sending' : estimateRevisionId ? 'Estimate reply · Review before sending' : 'Write a reply'}</label>
+                  <textarea id="reply-editor" ref={manualReplyRef} aria-label={reviewingDraft ? 'Edit Maia draft' : 'Reply as the studio'} value={replyBody} onChange={event => { if (reviewingDraft && detail.draft) setInlineDraft({ id: detail.draft.id, body: event.target.value }); else { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); } }} placeholder={requiresReview ? 'Generate a draft to submit for owner review…' : 'Reply as the studio…'} maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason) || (requiresReview && !reviewingDraft)} />
+                  <div><span>{detail.smsReplyBlockReason ?? `${replyBody.length}/1600`}</span><button disabled={working || !replyBody.trim() || Boolean(detail.smsReplyBlockReason) || (requiresReview && (!reviewingDraft || inlineDraft?.id !== detail.draft?.id))}>{working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`}</button></div>
+                </form>
+                {requiresReview && <p className="reply-notice">A studio owner must approve and send your draft.</p>}
+                <details className="reply-help"><summary>How replies work</summary><p>{detail.conversation.replyMode === 'DRAFT' ? 'Maia suggestions stay unsent until reviewed. ' : ''}Send the estimate and wait for client acceptance before drafting dates. Dates are not reserved; create the appointment after the client chooses.</p>{reviewingDraft && <button type="button" disabled={working} onClick={() => manageDraft(true)}>Discard Maia draft</button>}</details>
+              </>}
+            </section>
             <details className="audit-log"><summary>Activity and takeover history ({detail.events.length})</summary>{detail.events.length === 0 ? <p>No control changes yet.</p> : detail.events.map(event => <p key={event.id}><strong>{event.action.replaceAll("_", " ")}</strong> · {event.userName ?? "System"} · {new Date(event.createdAt).toLocaleString()}</p>)}</details>
           </div>
         </>}
