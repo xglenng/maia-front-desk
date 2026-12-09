@@ -1,10 +1,11 @@
+import {consentPrefill} from '@/packages/waivers/prefill';
 import {contentHash,signedConsentSnapshot} from '@/packages/waivers/versions.server';
 import {createHash} from 'node:crypto';
 import {and,eq,sql,inArray} from 'drizzle-orm';
 import {NextRequest,NextResponse} from 'next/server';
 import {z} from 'zod';
 import {db} from '@/packages/db/src';
-import {consentFormVersions,appointments,externalWaiverAssignments,externalWaiverForms,studioLogoAssets,waiverTemplates,waiverSubmissions,externalWaiverEvents,automationJobs,waiverIdentityDocuments,organizations} from '@/packages/db/src/schema';
+import {consentFormVersions,appointments,externalWaiverAssignments,externalWaiverForms,studioLogoAssets,waiverTemplates,waiverSubmissions,externalWaiverEvents,automationJobs,waiverIdentityDocuments,organizations,clients,artists,services} from '@/packages/db/src/schema';
 import {localDateString} from '@/packages/booking/src/time';
 import {nativeDefinition,nativeAnswers,validateNativeAnswers} from '@/packages/waivers/forms';
 import {boundedBody} from '@/packages/waivers/bounded-body';
@@ -54,7 +55,17 @@ async function resolve(token:string){
 export async function GET(request:NextRequest){
  const token=tokenSchema.safeParse(request.nextUrl.searchParams.get('token'));if(!token.success)return NextResponse.json({error:'Invalid form link.'},{status:404});
  const row=await resolve(token.data);if(!row)return NextResponse.json({error:'This form link is unavailable or expired.'},{status:404});
- return NextResponse.json({name:row.form.name,audience:row.form.audience,definition:row.definition,timezone:row.organization.timezone,complete:['COMPLETED','REVIEWED'].includes(row.assignment.status)},{headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+ const complete=['COMPLETED','REVIEWED'].includes(row.assignment.status);
+ let prefill;
+ if(!complete){
+  const [[client],[artist],[service]]=await Promise.all([
+   row.assignment.clientId && row.assignment.clientId===row.appointment.clientId ? db.select({firstName:clients.firstName,lastName:clients.lastName,phone:clients.phone,email:clients.email,dateOfBirth:clients.dateOfBirth}).from(clients).where(and(eq(clients.id,row.assignment.clientId),eq(clients.organizationId,row.assignment.organizationId))).limit(1) : Promise.resolve([]),
+   db.select({name:artists.displayName}).from(artists).where(and(eq(artists.id,row.appointment.artistId),eq(artists.organizationId,row.assignment.organizationId))).limit(1),
+   row.appointment.serviceId ? db.select({name:services.name}).from(services).where(and(eq(services.id,row.appointment.serviceId),eq(services.organizationId,row.assignment.organizationId),eq(services.artistId,row.appointment.artistId))).limit(1) : Promise.resolve([]),
+  ]);
+  prefill=consentPrefill(row.definition,{client:client||null,startsAt:row.appointment.startsAt,endsAt:row.appointment.endsAt,timezone:row.organization.timezone||'UTC',artistName:artist?.name||'',serviceName:service?.name||''});
+ }
+ return NextResponse.json({name:row.form.name,audience:row.form.audience,definition:row.definition,timezone:row.organization.timezone,complete,...(prefill?{prefill}: {})},{headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
 }
 const submission=z.object({token:tokenSchema,signedName:z.string().trim().min(2).max(200),agreed:z.literal(true),answers:nativeAnswers.optional(),signature:drawnSignature});
 export async function POST(request:NextRequest){
