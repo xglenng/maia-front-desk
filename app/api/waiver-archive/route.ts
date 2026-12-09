@@ -8,11 +8,12 @@ const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nos
 async function handleGET(request:NextRequest){
  const user=await identity(request);if(!user)return NextResponse.json({error:'Sign in required.'},{status:401,headers});
  if(!['OWNER','ARTIST'].includes(user.role))return NextResponse.json({error:'Access denied.'},{status:403,headers});
- const query=z.object({id:z.string().uuid().optional(),q:z.string().trim().max(100).default(''),page:z.coerce.number().int().min(1).max(100000).default(1)}).safeParse(Object.fromEntries(request.nextUrl.searchParams));
+ const query=z.object({id:z.string().uuid().optional(),clientId:z.string().uuid().optional(),q:z.string().trim().max(100).default(''),page:z.coerce.number().int().min(1).max(100000).default(1)}).safeParse(Object.fromEntries(request.nextUrl.searchParams));
  if(!query.success)return NextResponse.json({error:'Invalid archive request.'},{status:400,headers});
- const {id,q,page}=query.data;
+ const {id,clientId,q,page}=query.data;
  const conditions=[eq(waiverSubmissions.organizationId,user.organization_id)];
  if(user.role==='ARTIST')conditions.push(eq(artists.userId,user.id));
+ if(clientId)conditions.push(eq(waiverSubmissions.clientId,clientId),eq(appointments.clientId,clientId));
  if(id)conditions.push(eq(waiverSubmissions.id,id));
  if(q){const pattern=`%${q.replace(/[\\%_]/g,'\\$&')}%`;conditions.push(or(ilike(waiverSubmissions.signedName,pattern),ilike(waiverTemplates.name,pattern),ilike(artists.displayName,pattern))!);}
  const rows=await db.select({id:waiverSubmissions.id,signedName:waiverSubmissions.signedName,signedAt:waiverSubmissions.signedAt,appointmentAt:appointments.startsAt,artistName:artists.displayName,formName:waiverTemplates.name,version:waiverTemplates.version,

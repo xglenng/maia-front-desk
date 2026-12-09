@@ -5,3 +5,10 @@
 .client-edit-surface .maia-flow label { border-color: #aaa; background: transparent; }
 .client-edit-surface textarea { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; color: inherit; background: transparent; border: 0; font: inherit; font-size: 18px; outline-offset: 6px; }
 .client-edit-surface .flow-secondary { border: 1px solid #aaa; }
+
+.client-edit-surface .client-signed-forms{margin-top:36px;padding:24px 0 0;border-top:1px solid #ddd;max-width:100%;min-width:0}
+.client-signed-forms .archive-row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.client-signed-forms .archive-row>div{min-width:0;overflow-wrap:anywhere}
+.client-signed-forms .archive-row button{min-height:44px}
+.client-signed-forms .archive-actions{flex-wrap:wrap}
+html[data-theme=dark] .client-signed-forms dialog.signed-record:modal{filter:invert(1) hue-rotate(180deg)}
