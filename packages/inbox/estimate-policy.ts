@@ -1,3 +1,4 @@
+import { availabilityOptions } from '@/packages/scheduling/presentation';
 import { explicitQuoteAgreement } from './quote-policy';
 export type EstimateSnapshot = { revisionId: string; serviceId: string; priceCents: number; durationMinutes: number };
 type EvidenceMessage = { id: string; senderType: string; role: string; content: string; createdAt: Date; metadata: unknown };
@@ -25,7 +26,6 @@ export function estimateProgress(quote: EstimateSnapshot | null, rows: EvidenceM
 }
 export function datesDraft(slots: Array<{ start: string }>, timeZone: string) {
   const format = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone });
-  const days = new Set<string>();
-  const selected = slots.filter(slot => { const day = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(slot.start)); if (days.has(day)) return false; days.add(day); return true; }).slice(0, 3);
+  const selected = availabilityOptions(slots, slot => slot.start, timeZone);
   return selected.length ? `Here are my available dates:\n${selected.map(slot => `• ${format.format(new Date(slot.start))}`).join('\n')}\nWhich time works for you? These times are not reserved yet.` : 'I don’t have an available time in the next 14 days. Let me review my calendar for more options.';
 }

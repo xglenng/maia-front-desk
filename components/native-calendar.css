@@ -29,3 +29,7 @@
 .appointment-waiver-dialog .native-primary{background:#111;color:#fff;border-color:#111}
 .appointment-waiver-dialog button:disabled{opacity:.5}
 .appointment-waiver-dialog select{border:1px solid #ddd;border-radius:10px;padding:10px;background:#fff;color:#111;min-height:44px}
+
+/* Modal dialogs render in the top layer, outside the root theme filter. */
+.native-dialog{background:#fff}
+html[data-theme=dark] .native-dialog:modal{filter:invert(1) hue-rotate(180deg)}

@@ -276,7 +276,7 @@ test('unbookable Thursday returns the next verified 90-minute openings without b
   assert.equal(calls.length, 2);
   assert.equal(result.status, 'AVAILABLE');
   assert.equal('requestedWindowStatus' in result && result.requestedWindowStatus, 'NO_AVAILABILITY');
-  assert.deepEqual(result.slots.map(slot => slot.startsAt), ['2026-12-11T17:00:00Z', '2026-12-16T19:00:00Z']);
+  assert.deepEqual(result.slots.map(slot => slot.startsAt), ['2026-12-11T17:00:00Z', '2026-12-11T18:00:00Z', '2026-12-16T19:00:00Z']);
 });
 test('availability fallback never treats provider failures as a closed day or retries successful lookups', async () => {
   const { readOnlyAvailabilityWithAlternatives } = await import('../src/read-only-policy');

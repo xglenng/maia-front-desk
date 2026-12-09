@@ -1,3 +1,4 @@
+import { availabilityOptions } from './presentation';
 import { and, eq, gte, lt, or, isNull } from 'drizzle-orm';
 import { db } from '@db/index';
 import { calendarTimeOff, appointments, availabilityRules, organizations, schedulingConnections } from '@db/schema';
@@ -43,8 +44,7 @@ export async function getInternalAvailability(
     ),
   ));
   const timeOff=await db.select({startsAt:calendarTimeOff.startsAt,endsAt:calendarTimeOff.endsAt}).from(calendarTimeOff).where(and(eq(calendarTimeOff.organizationId,organizationId),eq(calendarTimeOff.artistId,artistId),lt(calendarTimeOff.startsAt,to),gte(calendarTimeOff.endsAt,from)));
-  const slots = getAvailableSlots(rules, [...busyRows,...timeOff], { from, to, durationMinutes: input.durationMinutes, slotIntervalMinutes: 30, timeZone, now })
-    .slice(0, 20)
+  const slots = availabilityOptions(getAvailableSlots(rules, [...busyRows,...timeOff], { from, to, durationMinutes: input.durationMinutes, slotIntervalMinutes: 30, timeZone, now }), slot => slot.startsAt.toISOString(), timeZone, 20)
     .map(slot => ({ start: slot.startsAt.toISOString(), end: slot.endsAt.toISOString() }));
   return slots.length ? { status: 'AVAILABLE', slots } : { status: 'NO_AVAILABILITY', slots: [] };
 }
