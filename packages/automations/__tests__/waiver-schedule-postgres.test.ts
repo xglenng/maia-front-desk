@@ -24,6 +24,9 @@ test('consent scheduling and AI links preserve scope and avoid duplicate jobs',{
   await local.query("INSERT INTO artists(id,organization_id,display_name) VALUES($1,$2,'Artist'),($3,$2,'Peer')",[artist,org,peer]);
   await local.query("INSERT INTO clients(id,organization_id,first_name,phone,sms_opt_in) VALUES($1,$2,'Synthetic','+12025550123',true)",[client,org]);
   await local.query("INSERT INTO appointments(id,organization_id,artist_id,client_id,starts_at,ends_at,status,price_cents,deposit_cents,deposit_status,scheduling_provider) VALUES($1,$2,$3,$4,'2035-01-08T21:00:00Z','2035-01-08T22:00:00Z','CONFIRMED',0,0,'NOT_REQUIRED','INTERNAL')",[appt,org,artist,client]);
+  const service=randomUUID();
+  await local.query("INSERT INTO services(id,organization_id,artist_id,name,service_type,duration_minutes,pricing_type,base_price_cents) VALUES($1,$2,$3,'Synthetic tattoo','TATTOO',60,'FLAT',0)",[service,org,artist]);
+  await local.query('UPDATE appointments SET service_id=$2 WHERE id=$1',[appt,service]);
   // Recreate the old constraint/default to verify the forward migration preserves existing settings.
   await local.query('UPDATE artists SET appointment_waiver_send_minutes=360; ALTER TABLE artists DROP CONSTRAINT artists_appointment_waiver_send_minutes_check; ALTER TABLE artists ADD CONSTRAINT artists_appointment_waiver_send_minutes_check CHECK(appointment_waiver_send_minutes IN (120,240,360,720)); ALTER TABLE artists ALTER COLUMN appointment_waiver_send_minutes SET DEFAULT 360');
   await local.query('UPDATE artists SET appointment_waiver_send_minutes=360');
@@ -74,5 +77,17 @@ test('consent scheduling and AI links preserve scope and avoid duplicate jobs',{
    await assert.rejects(getWaiverLink(ctx,appt),/Public form URL/);
    assert.equal((await local.query('SELECT count(*)::int n FROM external_waiver_assignments WHERE appointment_id=$1',[appt])).rows[0].n,1);
   }finally{if(before===undefined)delete process.env.NEXT_PUBLIC_APP_URL;else process.env.NEXT_PUBLIC_APP_URL=before;}
+  // A non-body-art service must cancel existing sends and cannot obtain new AI consent links.
+  await local.query("UPDATE services SET service_type='OTHER' WHERE id=$1",[service]);
+  await local.query("UPDATE automation_jobs SET status='PENDING' WHERE appointment_id=$1",[appt]);
+  await local.query("UPDATE automation_jobs SET status='PROCESSING',lock_token=$2 WHERE appointment_id=$1",[appt,lock]);
+  [claimed]=await db.select().from(automationJobs).where(eq(automationJobs.appointmentId,appt));
+  assert.equal((await processAppointmentAutomationJob(claimed)).status,'CANCELLED');assert.equal((await jobs())[0].last_error_code,'CONSENT_SERVICE_NOT_APPLICABLE');
+  await local.query("UPDATE automation_jobs SET status='PENDING' WHERE appointment_id=$1",[appt]);
+  await sync(true,120);assert.equal((await jobs())[0].status,'CANCELLED');assert.equal((await jobs())[0].last_error_code,'CONSENT_SERVICE_NOT_APPLICABLE');
+  await assert.rejects(getWaiverLink(ctx,appt),/only to tattoo and piercing/);
+  await local.query("UPDATE services SET service_type='TATTOO' WHERE id=$1",[service]);
+  await local.query("INSERT INTO conversation_events(organization_id,conversation_id,action,details) SELECT $1,id,'QUOTE_ACCEPTED',$2 FROM conversations WHERE organization_id=$1 LIMIT 1",[org,JSON.stringify({appointmentId:appt,suppressAutomatedMessages:true})]);
+  await sync(true,120);assert.equal((await jobs())[0].status,'CANCELLED');
  }finally{await local.end();}
 });

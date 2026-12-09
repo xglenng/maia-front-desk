@@ -3,7 +3,7 @@ import {createConsentAssignment,ConsentVersionError} from '@/packages/waivers/ve
 import crypto from "node:crypto";
 import { protectedRoute, identity } from "@/packages/auth/server";
 import { canAccessArtist } from "@/packages/inbox/state";
-import { ageOn, assignedFormUrl, selectWaiverForm } from "@waivers/selection";
+import { ageOn, assignedFormUrl, selectWaiverForm, isConsentService, consentFormMatchesService } from "@waivers/selection";
 import { sendStudioSms } from "@integrations/studio-sms";
 import { NextRequest, NextResponse } from "next/server";
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
@@ -63,10 +63,13 @@ async function handlePOST(request: NextRequest) {
   
   const forms = await db.select().from(externalWaiverForms).where(and(eq(externalWaiverForms.organizationId, user.organization_id), eq(externalWaiverForms.active, true)));
   
+  const [service]=appointment.serviceId?await db.select({serviceType:services.serviceType}).from(services).where(and(eq(services.id,appointment.serviceId),eq(services.organizationId,user.organization_id),eq(services.artistId,appointment.artistId))).limit(1):[];
+  if(appointment.serviceId&&!isConsentService(service?.serviceType))return NextResponse.json({error:'Consent forms apply only to tattoo and piercing services.'},{status:409});
   const age = client ? ageOn(client.dateOfBirth, appointment.startsAt) : null;
-  const selected = parsed.data.externalWaiverFormId ? forms.find(form => form.id === parsed.data.externalWaiverFormId) : selectWaiverForm(forms, { artistId: appointment.artistId, serviceId: appointment.serviceId, isMinor: age == null ? null : age < 18 });
+  const selected = parsed.data.externalWaiverFormId ? forms.find(form => form.id === parsed.data.externalWaiverFormId) : selectWaiverForm(forms, { artistId: appointment.artistId, serviceId: appointment.serviceId, serviceType:service?.serviceType, isMinor: age == null ? null : age < 18 });
   if (selected && selected.artistId && selected.artistId !== appointment.artistId) return NextResponse.json({error:"This form belongs to another artist."},{status:403});
   if (selected?.serviceId && selected.serviceId !== appointment.serviceId) return NextResponse.json({error:"This form is assigned to a different service."},{status:409});
+  if(selected&&!consentFormMatchesService(selected,appointment.serviceId,service?.serviceType))return NextResponse.json({error:'This form does not apply to the appointment service type.'},{status:409});
   if (!selected) return NextResponse.json({ error: age == null ? "No universal waiver matches this appointment. Add the client's birth date or choose a form manually." : "No active waiver form matches this appointment." }, { status: 409 });
   
   const rawToken = crypto.randomBytes(24).toString("hex");

@@ -20,7 +20,7 @@ import { SquareApiClient } from '@/packages/scheduling/square/client';
 import { squareAccessToken } from '@/packages/scheduling/square/credentials';
 import { presentAvailabilitySlot } from '@/packages/scheduling/presentation';
 import { signWaiver } from '@/packages/auth/waiver-token';
-import { ageOn, assignedFormUrl, selectWaiverForm } from '@waivers/selection';
+import { ageOn, assignedFormUrl, selectWaiverForm, isConsentService } from '@waivers/selection';
 import type { MaiaAgentContext } from './context-policy';
 import { resolveContextTimezone } from './read-only-policy';
 import { createDepositCheckout } from '@integrations/payments';
@@ -461,10 +461,12 @@ export async function getWaiverLink(ctx: AgentContext, appointmentId: string) {
   if (!organization?.enabled) throw new Error('Consent form automation is disabled for this business.');
   const [appointment] = await db.select().from(appointments).where(and(eq(appointments.id,appointmentId),eq(appointments.organizationId,ctx.organizationId),eq(appointments.artistId,ctx.artistId),eq(appointments.clientId,ctx.clientId)));
   if(!appointment)throw new Error('Appointment not found');
+  const [consentService]=appointment.serviceId?await db.select({serviceType:services.serviceType}).from(services).where(and(eq(services.id,appointment.serviceId),eq(services.organizationId,ctx.organizationId),eq(services.artistId,ctx.artistId))).limit(1):[];
+  if(appointment.serviceId&&!isConsentService(consentService?.serviceType))throw new Error('Consent forms apply only to tattoo and piercing services.');
   const [client] = await db.select().from(clients).where(and(eq(clients.id, ctx.clientId), eq(clients.organizationId, ctx.organizationId)));
   const externalForms = await db.select().from(externalWaiverForms).where(and(eq(externalWaiverForms.organizationId, ctx.organizationId), eq(externalWaiverForms.active, true)));
   const age = ageOn(client?.dateOfBirth ?? null, appointment.startsAt);
-  const external = selectWaiverForm(externalForms, { artistId: ctx.artistId, serviceId: appointment.serviceId, isMinor: age == null ? null : age < 18 });
+  const external = selectWaiverForm(externalForms, { artistId: ctx.artistId, serviceId: appointment.serviceId, serviceType:consentService?.serviceType, isMinor: age == null ? null : age < 18 });
   if (external) {
     if (external.provider==='MAIA'&&!process.env.NEXT_PUBLIC_APP_URL) throw new Error('Public form URL is not configured.');
     const token = crypto.randomBytes(24).toString('hex');
@@ -472,6 +474,7 @@ export async function getWaiverLink(ctx: AgentContext, appointmentId: string) {
     const assignment = await db.transaction(tx=>createConsentAssignment(tx,{ organizationId: ctx.organizationId, waiverFormId: external.id, appointmentId, clientId: ctx.clientId, trackingTokenHash: crypto.createHash('sha256').update(token).digest('hex'), status: 'LINK_CREATED', dueAt: new Date(Math.max(Date.now(), appointment.startsAt.getTime() - 24 * 60 * 60 * 1000)) },external));
     return { waiverUrl, externalWaiverFormId: external.id, assignmentId: assignment.id, provider: external.provider };
   }
+  if(externalForms.length)throw new Error('No consent form matches this service and client age.');
   const [template] = await db.select().from(waiverTemplates).where(and(eq(waiverTemplates.organizationId, ctx.organizationId), eq(waiverTemplates.active, true))).orderBy(desc(waiverTemplates.version)).limit(1);
   if (!template) throw new Error('No active waiver template is configured.');
   const url = `${process.env.NEXT_PUBLIC_APP_URL}/waiver?organizationId=${encodeURIComponent(ctx.organizationId)}&appointmentId=${encodeURIComponent(appointmentId)}&clientId=${encodeURIComponent(ctx.clientId)}&waiverTemplateId=${encodeURIComponent(template.id)}`;

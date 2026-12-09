@@ -1,3 +1,4 @@
+import {isConsentService,consentFormMatchesService} from '@/packages/waivers/selection';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
 import { getConversationQuote } from '@/packages/inbox/quote-state.server';
 import { finalizeQuoteHandoff } from '@/packages/inbox/quote-handoff.server';
@@ -5,7 +6,7 @@ import { autoReplyStillAllowed } from '@/packages/inbox/drafts.server';
 import 'server-only';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@db/index';
-import { appointments, artists, channelConnections, clients, conversationEvents, conversations, externalWaiverAssignments, messages, organizations } from '@db/schema';
+import { appointments, artists, channelConnections, clients, conversationEvents, conversations, externalWaiverAssignments, externalWaiverForms, services, messages, organizations } from '@db/schema';
 import { resolveVerifiedChannelMaiaAgentContext } from '@ai/context.server';
 import { runMaiaAgent } from '@ai/agent.server';
 import { decryptComplianceSecret } from '@/packages/compliance/secrets';
@@ -66,6 +67,11 @@ async function processWaiverReminder(job: ClaimedAutomationJob, payload: Record<
   if (!assignment || assignment.assignment.status !== 'SENT' || ['CANCELLED', 'CANCELED'].includes(assignment.appointment.status) || assignment.assignment.completedAt) {
     await completeJob(job, 'CANCELLED', 'WAIVER_NO_LONGER_ELIGIBLE');
     return { id: job.id, status: 'CANCELLED' };
+  }
+  const [service]=assignment.appointment.serviceId?await db.select({serviceType:services.serviceType}).from(services).where(and(eq(services.id,assignment.appointment.serviceId),eq(services.organizationId,job.organizationId))).limit(1):[];
+  const [form]=await db.select().from(externalWaiverForms).where(and(eq(externalWaiverForms.id,assignment.assignment.waiverFormId),eq(externalWaiverForms.organizationId,job.organizationId))).limit(1);
+  if(!isConsentService(service?.serviceType)||!form||!consentFormMatchesService(form,assignment.appointment.serviceId,service?.serviceType)){
+    await completeJob(job,'CANCELLED','CONSENT_SERVICE_NOT_APPLICABLE');return {id:job.id,status:'CANCELLED'};
   }
   if (!job.conversationId) {
     await completeJob(job, 'CANCELLED', 'WAIVER_CONVERSATION_MISSING');

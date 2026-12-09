@@ -6,7 +6,7 @@ import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@db/index';
 import { appointments, artists, automationJobs, clients, conversations, externalWaiverAssignments, externalWaiverEvents, externalWaiverForms, messages, organizations, services, studioAftercare, studioLocations, waiverSubmissions, waiverTemplates } from '@db/schema';
 import { assertStudioSmsReady, sendStudioSms, StudioSmsUnavailableError } from '@integrations/studio-sms';
-import { ageOn, assignedFormUrl, selectWaiverForm } from '@waivers/selection';
+import { ageOn, assignedFormUrl, selectWaiverForm, isConsentService } from '@waivers/selection';
 import { signWaiver } from '@/packages/auth/waiver-token';
 import { classifyAutomationFailure, retryDelaySeconds, retryState } from './policy';
 import { isGoogleReviewUrl, selectAppointmentAftercare } from './lifecycle-policy';
@@ -99,7 +99,7 @@ async function loadAppointment(job: ClaimedAutomationJob) {
     .innerJoin(artists, and(eq(appointments.artistId, artists.id), eq(artists.organizationId, appointments.organizationId)))
     .innerJoin(clients, and(eq(appointments.clientId, clients.id), eq(clients.organizationId, appointments.organizationId)))
     .innerJoin(organizations, eq(appointments.organizationId, organizations.id))
-    .leftJoin(services, and(eq(appointments.serviceId, services.id), eq(services.organizationId, appointments.organizationId)))
+    .leftJoin(services, and(eq(appointments.serviceId, services.id), eq(services.organizationId, appointments.organizationId),eq(services.artistId,appointments.artistId)))
     .where(and(eq(appointments.id, job.appointmentId), eq(appointments.organizationId, job.organizationId), eq(appointments.artistId, job.artistId), eq(appointments.clientId, job.clientId))).limit(1);
   if (!row) return undefined;
   const [location] = await db.select({ timezone: studioLocations.timezone }).from(studioLocations).where(and(eq(studioLocations.organizationId, job.organizationId), eq(studioLocations.isPrimary, true), eq(studioLocations.active, true))).limit(1);
@@ -137,6 +137,7 @@ async function processAppointmentReminder(job: ClaimedAutomationJob, payload: Re
   const row = await loadAppointment(job);
   if (!row || row.appointment.status !== 'CONFIRMED' || row.appointment.scheduleRevision !== payload.scheduleRevision) return cancel(job, 'APPOINTMENT_NOT_ELIGIBLE');
   if (row.appointment.startsAt.getTime() <= Date.now()) return cancel(job, 'APPOINTMENT_ALREADY_STARTED');
+  if (!isConsentService(row.service?.serviceType)) return cancel(job,'CONSENT_SERVICE_NOT_APPLICABLE');
   if (row.appointment.depositCents && row.appointment.depositStatus !== 'PAID') return cancel(job, 'DEPOSIT_NOT_PAID');
   if (!row.artist.appointmentReminderEnabled) return cancel(job, 'REMINDER_DISABLED');
   if (!row.client.phone || !row.client.smsOptIn || row.client.smsConsentStatus === 'OPTED_OUT') return cancel(job, 'SMS_NOT_ELIGIBLE');
@@ -164,6 +165,7 @@ async function processAppointmentWaiver(job: ClaimedAutomationJob, payload: Reco
   const row = await loadAppointment(job);
   if (!row || row.appointment.status !== 'CONFIRMED' || row.appointment.scheduleRevision !== payload.scheduleRevision) return cancel(job, 'APPOINTMENT_NOT_ELIGIBLE');
   if (row.appointment.startsAt.getTime() <= Date.now()) return cancel(job, 'APPOINTMENT_ALREADY_STARTED');
+  if (!isConsentService(row.service?.serviceType)) return cancel(job,'CONSENT_SERVICE_NOT_APPLICABLE');
   if (row.appointment.depositCents && row.appointment.depositStatus !== 'PAID') return cancel(job, 'DEPOSIT_NOT_PAID');
   if (!row.artist.appointmentWaiverSendEnabled) return cancel(job, 'WAIVER_SEND_DISABLED');
   if (!row.organization.consentFormsEnabled) return cancel(job, 'CONSENT_FORMS_DISABLED');
@@ -184,7 +186,8 @@ async function processAppointmentWaiver(job: ClaimedAutomationJob, payload: Reco
     if (existingAssignments.length) return cancel(job, existingAssignments.some(item => item.status === 'COMPLETED' || item.status === 'REVIEWED') ? 'WAIVER_ALREADY_COMPLETED' : 'WAIVER_ALREADY_ISSUED');
     const forms = await db.select().from(externalWaiverForms).where(and(eq(externalWaiverForms.organizationId, job.organizationId), eq(externalWaiverForms.active, true)));
     const age = ageOn(row.client.dateOfBirth, row.appointment.startsAt);
-    const externalForm = selectWaiverForm(forms, { artistId: job.artistId, serviceId: row.appointment.serviceId, isMinor: age == null ? null : age < 18 });
+    const externalForm = selectWaiverForm(forms, { artistId: job.artistId, serviceId: row.appointment.serviceId, serviceType:row.service?.serviceType, isMinor: age == null ? null : age < 18 });
+    if(!externalForm&&forms.length)return cancel(job,'CONSENT_FORM_NOT_MATCHED');
     const [template] = externalForm ? [] : await db.select().from(waiverTemplates).where(and(eq(waiverTemplates.organizationId, job.organizationId), eq(waiverTemplates.active, true))).orderBy(sql`${waiverTemplates.version} DESC`).limit(1);
     if (!externalForm && !template) return cancel(job, 'WAIVER_NOT_CONFIGURED');
     const now = new Date();

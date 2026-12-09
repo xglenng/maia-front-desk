@@ -1,3 +1,4 @@
+import {isConsentService} from '@/packages/waivers/selection';
 import 'server-only';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@db/index';
@@ -45,7 +46,7 @@ export async function scheduleConfirmedAppointmentAutomations(appointmentId: str
     .innerJoin(artists, and(eq(appointments.artistId, artists.id), eq(artists.organizationId, appointments.organizationId)))
     .innerJoin(clients, and(eq(appointments.clientId, clients.id), eq(clients.organizationId, appointments.organizationId)))
     .innerJoin(organizations, eq(appointments.organizationId, organizations.id))
-    .leftJoin(services, and(eq(appointments.serviceId, services.id), eq(services.organizationId, appointments.organizationId)))
+    .leftJoin(services, and(eq(appointments.serviceId, services.id), eq(services.organizationId, appointments.organizationId),eq(services.artistId,appointments.artistId)))
     .where(eq(appointments.id, appointmentId)).limit(1);
   if (!row || row.appointment.status !== 'CONFIRMED' || !row.client.phone || !row.client.smsOptIn) return { scheduled: [] as string[] };
   const [suppressed] = await db.select({ id: conversationEvents.id }).from(conversationEvents).where(and(
@@ -76,7 +77,7 @@ export async function scheduleConfirmedAppointmentAutomations(appointmentId: str
     }
   }
 
-  if (row.artist.appointmentWaiverSendEnabled && row.organization.consentFormsEnabled) {
+  if (isConsentService(row.service?.serviceType) && row.artist.appointmentWaiverSendEnabled && row.organization.consentFormsEnabled) {
     const plan = appointmentReminderPlan({
       now,
       startsAt: row.appointment.startsAt,

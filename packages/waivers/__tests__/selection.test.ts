@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ageOn, appendTrackingToken, providerSupportsAutomaticCompletion, selectWaiverForm, type WaiverCandidate } from "../selection";
+import { ageOn, appendTrackingToken, providerSupportsAutomaticCompletion, selectWaiverForm, type WaiverCandidate, isConsentService,consentFormMatchesService } from "../selection";
 
 const base: WaiverCandidate[] = [
   { id: "general", artistId: null, serviceId: null, audience: "ANY", priority: 100, active: true },
@@ -61,4 +61,17 @@ test("owners can rotate a lost webhook secret without exposing stored credential
   assert.match(source, /webhookSecretHash/);
   assert.match(source, /credentialsEncrypted/);
   assert.doesNotMatch(source, /apiKey:\s*credentials/);
+});
+
+test('consent service eligibility excludes non-body-art services including unknown types',()=>{
+ for(const type of ['TATTOO','PIERCING'])assert.equal(isConsentService(type),true);
+ for(const type of ['HAIR','BARBER','NAILS','MASSAGE','ESTHETICS','OTHER',null,undefined])assert.equal(isConsentService(type),false);
+});
+test('tattoo-only consent matches every tattoo service and never another service type or unknown service',()=>{
+ const forms=[{id:'adult-tattoo',artistId:'val',serviceId:null,audience:'ADULT',priority:100,active:true,metadata:{serviceTypeScope:'TATTOO'}}];
+ for(const serviceId of ['small','large','future-tattoo'])assert.equal(selectWaiverForm(forms,{artistId:'val',serviceId,serviceType:'TATTOO',isMinor:false})?.id,'adult-tattoo');
+ for(const serviceType of ['PIERCING','HAIR','BARBER','NAILS','MASSAGE','ESTHETICS','OTHER',null,undefined])assert.equal(selectWaiverForm(forms,{artistId:'val',serviceId:'small',serviceType,isMinor:false}),null);
+ for(const change of [{artistId:'peer'},{isMinor:true},{isMinor:null}])assert.equal(selectWaiverForm(forms,{artistId:'val',serviceId:'small',serviceType:'TATTOO',isMinor:false,...change}),null);
+ assert.equal(consentFormMatchesService({...forms[0],serviceId:'small'},'large','TATTOO'),false);
+ assert.equal(consentFormMatchesService({...forms[0],metadata:{serviceTypeScope:'INVALID'}},'small','TATTOO'),false);
 });

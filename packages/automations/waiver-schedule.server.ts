@@ -1,7 +1,8 @@
+import {isConsentService} from '@/packages/waivers/selection';
 import 'server-only';
-import { and, eq, gt, inArray, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { db } from '@db/index';
-import { appointments, automationJobs, clients } from '@db/schema';
+import { appointments, automationJobs, clients, services, conversationEvents } from '@db/schema';
 import { appointmentLifecycleDedupeKey, appointmentReminderPlan } from './lifecycle-policy';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -18,11 +19,16 @@ export async function syncArtistWaiverJobs(tx: Transaction, input: {
     ));
     return;
   }
-  const upcoming = await tx.select({ appointment: appointments, phone: clients.phone, optedIn: clients.smsOptIn })
+  const upcoming = await tx.select({ appointment: appointments, phone: clients.phone, optedIn: clients.smsOptIn, serviceType:services.serviceType })
     .from(appointments).innerJoin(clients, and(eq(clients.id, appointments.clientId), eq(clients.organizationId, appointments.organizationId)))
-    .where(and(eq(appointments.organizationId, input.organizationId), eq(appointments.artistId, input.artistId), eq(appointments.status, 'CONFIRMED'), gt(appointments.startsAt, now)));
-  for (const { appointment, phone, optedIn } of upcoming) {
-    if (!phone || !optedIn) continue;
+    .leftJoin(services,and(eq(services.id,appointments.serviceId),eq(services.organizationId,appointments.organizationId),eq(services.artistId,appointments.artistId)))
+    .where(and(eq(appointments.organizationId, input.organizationId), eq(appointments.artistId, input.artistId), eq(appointments.status, 'CONFIRMED'), gt(appointments.startsAt, now),sql`NOT EXISTS (SELECT 1 FROM ${conversationEvents} WHERE ${conversationEvents.organizationId}=${input.organizationId} AND ${conversationEvents.action}='QUOTE_ACCEPTED' AND ${conversationEvents.details}->>'appointmentId'=${appointments.id}::text AND ${conversationEvents.details}->>'suppressAutomatedMessages'='true')`));
+  for (const { appointment, phone, optedIn, serviceType } of upcoming) {
+    if(!isConsentService(serviceType)){
+      await tx.update(automationJobs).set({status:'CANCELLED',lastErrorCode:'CONSENT_SERVICE_NOT_APPLICABLE',completedAt:now,updatedAt:now}).where(and(eq(automationJobs.organizationId,input.organizationId),eq(automationJobs.appointmentId,appointment.id),eq(automationJobs.type,'APPOINTMENT_WAIVER_SEND'),inArray(automationJobs.status,['PENDING','RETRY'])));
+      continue;
+    }
+    if (!phone || !optedIn || appointment.depositCents&&appointment.depositStatus!=='PAID') continue;
     const plan = appointmentReminderPlan({ now, startsAt: appointment.startsAt, leadMinutes: input.leadMinutes, shortNoticeMode: 'SEND_AFTER_DELAY' });
     if (plan.kind === 'SKIP') continue;
     await tx.insert(automationJobs).values({

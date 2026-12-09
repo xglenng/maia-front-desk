@@ -1,0 +1,13 @@
+# Consent service scope and Val timing
+
+Val's live automation timing was changed through Settings → Automations from 60 to 120 minutes and read back through the authenticated API. Val remains enabled; Garrett's 60-minute timing is unchanged. No runner or send action was invoked.
+
+The form settings now support a Tattoo only / Piercing only service-type scope in addition to an optional exact service. Scope is retained under external_waiver_forms.metadata.serviceTypeScope, with no schema migration. The existing authorization and tenant/artist/service checks apply. Updating routing merges metadata and preserves the definition, published versions, signed records and issued links. Existing clients that omit the field retain the previous scope.
+
+Automatic consent scheduling, timing resync, execution and waiver reminders reject services outside TATTOO and PIERCING. This excludes hair, barber, nails, massage, esthetics and other services from the Maia body-art consent workflow; this is a product routing rule, not a statement about their legal requirements. Request/inquiry forms are unaffected. Manual and AI links enforce known service eligibility and explicit form scopes; legacy service-less links remain compatible. Scoped forms fail closed when service type is unknown. If published/imported forms exist but none match the service and client age, automatic and AI requests stop instead of falling back to an unrelated legacy template.
+
+The adult tattoo form should be configured with Val, ADULT, Tattoo only and all matching services after deployment. This covers current and future services marked TATTOO. Age selection still uses the saved birth date; unknown age does not automatically select an adult-only form. Only confirmed bookings with eligible SMS consent are scheduled; required deposits must be paid. Timing resync preserves explicit suppression of automated messages and never replays completed/in-flight sends.
+
+Validation: 579 app tests passed, 42 optional database tests skipped; targeted disposable PostgreSQL tests for forms/routing, scheduling, booking approval, immutable consent versions, manual confirmations and worker behavior all passed. TypeScript and production build passed. No provider requests, production bookings, messages or charges were used in tests.
+
+Deployment approval was requested because the current production release does not understand type scope. No production code deployment or form scope write has yet occurred. Production timing is already 120 minutes for Val. No database migration is needed. To roll back, restore the prior code and scope metadata deliberately; old code ignores the scope, so reverting code without reviewing active routing could broaden selection again.

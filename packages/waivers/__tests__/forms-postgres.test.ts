@@ -61,6 +61,20 @@ test('artist form library and hosted signatures enforce scope, immutable evidenc
   assert.equal(await consentShareBrand(linkToken),null);
   await local.query("UPDATE external_waiver_assignments SET status='PENDING' WHERE id=$1",[link.assignment.id]);
 
+  const scopeBody={action:'UPDATE_FORM',formId:form.id,category:'GENERAL',audience:'ADULT',artistId:artist,serviceId:null,serviceTypeScope:'TATTOO',priority:100,active:true,collectsMedicalData:false};
+  const scoped=await createForm(request(scopeBody),undefined);assert.equal(scoped.status,200);const scopedRow=(await scoped.json()).form;
+  assert.equal(scopedRow.metadata.serviceTypeScope,'TATTOO');assert.equal(scopedRow.metadata.templateId,form.metadata.templateId);assert.equal(scopedRow.metadata.definition.body,draft.definition.body);
+  const tattooService=randomUUID(),piercingService=randomUUID();
+  await local.query("INSERT INTO services(id,organization_id,artist_id,name,service_type,duration_minutes,pricing_type,base_price_cents) VALUES($1,$2,$3,'Tattoo','TATTOO',60,'FLAT',0),($4,$2,$3,'Piercing','PIERCING',30,'FLAT',0)",[tattooService,org,artist,piercingService]);
+  await local.query('UPDATE appointments SET service_id=$2 WHERE id=$1',[appointment,piercingService]);
+  const scopedLink=()=>assignForm(new NextRequest('http://localhost/api/waiver-assignments',{method:'POST',headers:{origin:'http://localhost',cookie:`inkflow_session=${cookie}`,'content-type':'application/json'},body:JSON.stringify({action:'CREATE_LINK',appointmentId:appointment,externalWaiverFormId:form.id})}),undefined);
+  assert.equal((await scopedLink()).status,409);
+  assert.equal((await createForm(request({...scopeBody,serviceId:piercingService}),undefined)).status,400);
+  await local.query('UPDATE appointments SET service_id=$2 WHERE id=$1',[appointment,tattooService]);assert.equal((await scopedLink()).status,201);
+  assert.equal((await createForm(request({...scopeBody,artistId:foreign}),undefined)).status,404);
+  assert.equal((await createForm(request({...scopeBody,serviceTypeScope:'HAIR'}),undefined)).status,400);
+  // Reset routing for the remaining legacy fixture assertions; existing links retain their evidence.
+  assert.equal((await createForm(request({...scopeBody,serviceTypeScope:null}),undefined)).status,200);
   const assignment=randomUUID();
   await local.query("INSERT INTO external_waiver_assignments(id,organization_id,waiver_form_id,appointment_id,client_id,tracking_token_hash) VALUES($1,$2,$3,$4,$5,$6)",[assignment,org,form.id,appointment,client,digest(token)]);
   const read=await readForm(new NextRequest(`http://localhost/api/public/waivers/native?token=${token}`));assert.equal(read.status,200);const readBody=await read.json();assert.equal(readBody.definition.body,draft.definition.body);assert.deepEqual(readBody.definition.fields.slice(0,2),textBlocks);assert.equal(readBody.clientId,undefined);

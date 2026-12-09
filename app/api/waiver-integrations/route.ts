@@ -1,3 +1,4 @@
+import {consentServiceScope,isConsentService} from '@/packages/waivers/selection';
 import {contentHash,latestConsentVersion} from '@/packages/waivers/versions.server';
 import {canManageStudioSettings} from '@/packages/auth/settings-policy';
 import {canManageForm,nativeDefinition,publicFormUrl} from '@/packages/waivers/forms';
@@ -18,7 +19,7 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("SYNC"), connectionId: z.string().uuid() }),
   z.object({ action: z.literal("ROTATE_WEBHOOK"), connectionId: z.string().uuid() }),
   z.object({ action: z.literal("ADD_CUSTOM_FORM"), name: z.string().min(1).max(160), formUrl: publicFormUrl, category: z.string().min(1).max(40).default("GENERAL"), audience: z.enum(["ANY", "ADULT", "MINOR"]).default("ANY"), artistId: z.string().uuid().nullable().optional(), serviceId: z.string().uuid().nullable().optional(), priority: z.number().int().min(0).max(1000).default(100), collectsMedicalData: z.boolean().default(false) }),
-  z.object({ action: z.literal("UPDATE_FORM"), formId: z.string().uuid(), category: z.string().min(1).max(40), audience: z.enum(["ANY", "ADULT", "MINOR"]), artistId: z.string().uuid().nullable(), serviceId: z.string().uuid().nullable(), priority: z.number().int().min(0).max(1000), active: z.boolean(), collectsMedicalData: z.boolean() }),
+  z.object({ action: z.literal("UPDATE_FORM"), serviceTypeScope:z.enum(["TATTOO","PIERCING"]).nullable().optional(), formId: z.string().uuid(), category: z.string().min(1).max(40), audience: z.enum(["ANY", "ADULT", "MINOR"]), artistId: z.string().uuid().nullable(), serviceId: z.string().uuid().nullable(), priority: z.number().int().min(0).max(1000), active: z.boolean(), collectsMedicalData: z.boolean() }),
   z.object({ action: z.literal("DELETE_FORM"), formId: z.string().uuid() }),
 ]);
 const notArchived=sql`coalesce(${externalWaiverForms.metadata}->>'archived', 'false') <> 'true'`;
@@ -59,14 +60,14 @@ async function handleGET(request: NextRequest) {
     db.select({ id: waiverProviderConnections.id, provider: waiverProviderConnections.provider, label: waiverProviderConnections.label, settings: waiverProviderConnections.settings, status: waiverProviderConnections.status, lastSyncedAt: waiverProviderConnections.lastSyncedAt }).from(waiverProviderConnections).where(eq(waiverProviderConnections.organizationId, organizationId)).orderBy(asc(waiverProviderConnections.createdAt)),
     db.select().from(externalWaiverForms).where(and(eq(externalWaiverForms.organizationId, organizationId),notArchived)).orderBy(asc(externalWaiverForms.priority), asc(externalWaiverForms.name)),
     db.select({ id: artists.id, name: artists.displayName }).from(artists).where(eq(artists.organizationId, organizationId)).orderBy(asc(artists.displayName)),
-    db.select({ id: services.id, name: services.name, artistId: services.artistId }).from(services).where(and(eq(services.organizationId, organizationId), eq(services.active, true))).orderBy(asc(services.name)),
+    db.select({ id: services.id, name: services.name, artistId: services.artistId, serviceType: services.serviceType }).from(services).where(and(eq(services.organizationId, organizationId), eq(services.active, true))).orderBy(asc(services.name)),
     db.select({name:organizations.name,publicName:organizations.publicName}).from(organizations).where(eq(organizations.id,organizationId)).limit(1),
     db.select({id:artists.id,name:artists.displayName}).from(artists).where(and(eq(artists.organizationId,organizationId),eq(artists.userId,user.id))).orderBy(asc(artists.displayName)),
     loadActiveStudioLogo(organizationId),
   ]);
   const ownRows=canManageStudioSettings(user.role)?artistRows:ownArtists;
   const ids=ownRows.map(a=>a.id);
-  return NextResponse.json({ studioBrand:organizationRows[0]?.publicName?.trim()||organizationRows[0]?.name||'', currentArtist:ownArtists.length===1?ownArtists[0]:null, artistProfileCount:ownArtists.length, studioLogoAssetId:logo.assetId, studioLogoAvailable:logo.available, isOwner:canManageStudioSettings(user.role),connections:canManageStudioSettings(user.role)?connections:[], forms:forms.filter(f=>canManageStudioSettings(user.role)||f.artistId&&ids.includes(f.artistId)).map(f=>({...f,canDelete:canManageForm(user.role,ownArtists.map(a=>a.id),f.artistId)})), artists:ownRows, services:serviceRows.filter(s=>canManageStudioSettings(user.role)||ids.includes(s.artistId)) });
+  return NextResponse.json({ studioBrand:organizationRows[0]?.publicName?.trim()||organizationRows[0]?.name||'', currentArtist:ownArtists.length===1?ownArtists[0]:null, artistProfileCount:ownArtists.length, studioLogoAssetId:logo.assetId, studioLogoAvailable:logo.available, isOwner:canManageStudioSettings(user.role),connections:canManageStudioSettings(user.role)?connections:[], forms:forms.filter(f=>canManageStudioSettings(user.role)||f.artistId&&ids.includes(f.artistId)).map(f=>({...f,serviceTypeScope:consentServiceScope(f),canDelete:canManageForm(user.role,ownArtists.map(a=>a.id),f.artistId)})), artists:ownRows, services:serviceRows.filter(s=>canManageStudioSettings(user.role)||ids.includes(s.artistId)) });
 }
 
 async function handlePOST(request: NextRequest) {
@@ -86,7 +87,7 @@ async function handlePOST(request: NextRequest) {
   if(input.action==='ADD_NATIVE_FORM'||input.action==='ADD_CUSTOM_FORM'||input.action==='UPDATE_FORM'){
    if(!canManageStudioSettings(user.role))return NextResponse.json({error:'Choose one of your own artist profiles.'},{status:403});
    if(input.artistId){const [artist]=await db.select({id:artists.id}).from(artists).where(and(eq(artists.id,input.artistId),eq(artists.organizationId,organizationId)));if(!artist)return NextResponse.json({error:'Artist not found.'},{status:404});}
-   if('serviceId' in input&&input.serviceId){const [service]=await db.select().from(services).where(and(eq(services.id,input.serviceId),eq(services.organizationId,organizationId)));if(!service||input.artistId&&service.artistId!==input.artistId)return NextResponse.json({error:'Service does not belong to this artist.'},{status:400});}
+   if('serviceId' in input&&input.serviceId){const [service]=await db.select().from(services).where(and(eq(services.id,input.serviceId),eq(services.organizationId,organizationId)));if(!service||input.artistId&&service.artistId!==input.artistId)return NextResponse.json({error:'Service does not belong to this artist.'},{status:400});if(!isConsentService(service.serviceType))return NextResponse.json({error:'Consent forms apply only to tattoo and piercing services.'},{status:400});if(input.action==='UPDATE_FORM'&&input.serviceTypeScope&&service.serviceType!==input.serviceTypeScope)return NextResponse.json({error:'The service does not match the selected consent service type.'},{status:400});}
   }
   if(input.action==='ADD_NATIVE_FORM'){
    const ownProfile=ownArtists.length===1?ownArtists[0]:null;
@@ -158,7 +159,7 @@ async function handlePOST(request: NextRequest) {
       )).limit(1);
       if(issued)return {error:"This form has issued links whose original audience was not saved. Changing its audience could change those links; review them before making this change.",status:409} as const;
     }
-    const [form]=await tx.update(externalWaiverForms).set({category:input.category,audience:input.audience,artistId:input.artistId,serviceId:input.serviceId,priority:input.priority,active:input.active,collectsMedicalData:input.collectsMedicalData,updatedAt:new Date()}).where(and(eq(externalWaiverForms.id,existingForm.id),eq(externalWaiverForms.organizationId,organizationId),notArchived)).returning();
+    const [form]=await tx.update(externalWaiverForms).set({...(input.serviceTypeScope!==undefined?{metadata:sql`coalesce(${externalWaiverForms.metadata}, '{}'::jsonb) || ${JSON.stringify({serviceTypeScope:input.serviceTypeScope})}::jsonb`}:{}),category:input.category,audience:input.audience,artistId:input.artistId,serviceId:input.serviceId,priority:input.priority,active:input.active,collectsMedicalData:input.collectsMedicalData,updatedAt:new Date()}).where(and(eq(externalWaiverForms.id,existingForm.id),eq(externalWaiverForms.organizationId,organizationId),notArchived)).returning();
     return {form} as const;
   });
   if('error' in result)return NextResponse.json({error:result.error},{status:result.status});

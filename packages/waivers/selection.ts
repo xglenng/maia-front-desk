@@ -6,7 +6,20 @@ export type WaiverCandidate = {
   audience: string;
   priority: number;
   active: boolean;
+  metadata?: unknown;
 };
+
+export function isConsentService(serviceType:unknown){return serviceType==='TATTOO'||serviceType==='PIERCING';}
+export function consentServiceScope(form:{metadata?:unknown}):string|null {
+ const meta=form.metadata;
+ if(!meta||typeof meta!=='object'||Array.isArray(meta))return null;
+ const scope=(meta as {serviceTypeScope?:unknown}).serviceTypeScope;
+ return scope==null?null:isConsentService(scope)?String(scope):'INVALID';
+}
+export function consentFormMatchesService(form:{serviceId:string|null;metadata?:unknown},serviceId:string|null,serviceType?:string|null){
+ const scope=consentServiceScope(form);
+ return (!form.serviceId||form.serviceId===serviceId)&&(!scope||scope===serviceType);
+}
 
 export function ageOn(dateOfBirth: string | Date | null, onDate: Date) {
   if (!dateOfBirth) return null;
@@ -18,13 +31,13 @@ export function ageOn(dateOfBirth: string | Date | null, onDate: Date) {
   return age;
 }
 
-export function selectWaiverForm<T extends WaiverCandidate>(candidates: T[], input: { artistId: string; serviceId: string | null; isMinor: boolean | null }): T | null {
+export function selectWaiverForm<T extends WaiverCandidate>(candidates: T[], input: { artistId: string; serviceId: string | null; isMinor: boolean | null; serviceType?:string|null }): T | null {
   return candidates
     .filter(candidate => candidate.active)
     .filter(candidate => !candidate.artistId || candidate.artistId === input.artistId)
-    .filter(candidate => !candidate.serviceId || candidate.serviceId === input.serviceId)
+    .filter(candidate => consentFormMatchesService(candidate,input.serviceId,input.serviceType))
     .filter(candidate => input.isMinor == null ? candidate.audience === "ANY" : candidate.audience === "ANY" || candidate.audience === (input.isMinor ? "MINOR" : "ADULT"))
-    .map(candidate => ({ candidate, score: (candidate.serviceId ? 100 : 0) + (candidate.artistId ? 20 : 0) + (candidate.audience !== "ANY" ? 10 : 0) - candidate.priority / 1000 }))
+    .map(candidate => ({ candidate, score: (candidate.serviceId ? 100 : 0) + (consentServiceScope(candidate) ? 50 : 0) + (candidate.artistId ? 20 : 0) + (candidate.audience !== "ANY" ? 10 : 0) - candidate.priority / 1000 }))
     .sort((a, b) => b.score - a.score)[0]?.candidate ?? null;
 }
 
