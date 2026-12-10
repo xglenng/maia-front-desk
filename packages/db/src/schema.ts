@@ -150,7 +150,7 @@ export const artists = pgTable("artists", {
   reminderShortNoticeCheck: check("artists_appointment_reminder_short_notice_check", sql`${table.appointmentReminderShortNoticeMode} IN ('SKIP', 'SEND_AFTER_DELAY')`),
   waiverSendMinutesCheck: check("artists_appointment_waiver_send_minutes_check", sql`${table.appointmentWaiverSendMinutes} IN (60, 120, 240, 360, 720)`),
   aftercareHoursCheck: check("artists_aftercare_followup_hours_check", sql`${table.aftercareFollowupHours} IN (12, 24, 48, 72)`),
-  reviewHoursCheck: check("artists_review_followup_hours_check", sql`${table.reviewFollowupHours} IN (2, 24, 48, 72, 168)`),
+  reviewHoursCheck: check("artists_review_followup_hours_check", sql`${table.reviewFollowupHours} IN (24, 48, 72, 168)`),
 }));
 
 export const staffInvitations = pgTable('staff_invitations', {

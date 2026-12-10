@@ -126,7 +126,7 @@ export default function AutomationsSettingsPage() {
         <div style={{ display: 'grid', gap: 14, marginTop: 14 }}>
           <label style={labelStyle}>Google review URL<input style={fieldStyle} type="url" maxLength={500} value={settings.googleReviewUrl ?? ''} onChange={event => update('googleReviewUrl', event.target.value)} placeholder="https://g.page/r/.../review" /></label>
           <label style={labelStyle}>Client message<textarea style={fieldStyle} rows={3} maxLength={500} value={settings.reviewFollowupMessage ?? ''} onChange={event => update('reviewFollowupMessage', event.target.value)} placeholder="Thanks for visiting! We’d love to hear about your experience:" /></label>
-          <label style={labelStyle}>Timing after completion<select style={fieldStyle} value={settings.reviewFollowupHours} onChange={event => update('reviewFollowupHours', Number(event.target.value))}>{choice([[2, '2 hours'], [24, 'Next day (24 hours)'], [48, '2 days'], [72, '3 days'], [168, '1 week']])}</select></label>
+          <label style={labelStyle}>Timing after completion<select style={fieldStyle} value={settings.reviewFollowupHours} onChange={event => update('reviewFollowupHours', Number(event.target.value))}>{choice([[24, 'Next day (24 hours)'], [48, '2 days'], [72, '3 days'], [168, '1 week']])}</select></label>
         </div>
         <p>Paste the link from your Google Business Profile → Ask for reviews. SMS consent is required. Each completed appointment gets at most one request.</p>
       </section>
