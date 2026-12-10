@@ -74,3 +74,8 @@ test('consent supports one hour before and short-notice scheduling without an im
   assert.deepEqual(appointmentConsentPlan({now,startsAt:new Date(now.getTime()+300_001),leadMinutes:120}),{kind:'UPCOMING',runAt:new Date(now.getTime()+300_000)});
   for(const remaining of [0,-1])assert.deepEqual(appointmentConsentPlan({now,startsAt:new Date(now.getTime()+remaining),leadMinutes:120}),{kind:'SKIP'});
  });
+
+test('review timing includes two hours without removing existing choices',async()=>{
+ const {REVIEW_FOLLOWUP_HOURS}=await import('../lifecycle-policy');
+ assert.deepEqual(REVIEW_FOLLOWUP_HOURS,[2,24,48,72,168]);
+});

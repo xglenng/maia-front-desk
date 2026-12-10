@@ -1,3 +1,5 @@
+import {prepareReviewFollowupDraft} from '@/packages/inbox/review-followup.server';
+import {effectiveReplyMode} from '@/packages/inbox/draft-policy';
 import {preparePaidConfirmationDraft} from '@/packages/inbox/paid-confirmation.server';
 import {preparedConsentToken} from '@/packages/waivers/prepare-paid.server';
 import {consentShareUrl} from '@/packages/waivers/share-link';
@@ -296,8 +298,23 @@ async function processCompletionFollowup(job: ClaimedAutomationJob, payload: Rec
     const current = await loadAppointment(job);
     if (!current || current.appointment.status !== 'COMPLETED' || current.appointment.completedAt?.toISOString() !== expectedCompletedAt || !current.client.phone || !current.client.smsOptIn || current.client.smsConsentStatus === 'OPTED_OUT') return false;
     if (type === 'AFTERCARE_FOLLOWUP') return current.artist.aftercareFollowupEnabled;
+    const conversation=await smsConversation(current.appointment);
+    if(current.artist.deactivatedAt||!current.artist.receptionistEnabled||!conversation.aiEnabled||conversation.status!=='OPEN'||effectiveReplyMode(conversation.aiReplyMode,current.artist.aiMode,current.artist.requiresSupervisorApproval)==='DRAFT')return false;
     return current.artist.reviewFollowupEnabled && current.artist.googleReviewUrl === expectedReviewUrl && current.artist.reviewFollowupMessage === expectedReviewMessage && isGoogleReviewUrl(current.artist.googleReviewUrl);
   };
+  if(type==='REVIEW_FOLLOWUP'){
+    const draft=await prepareReviewFollowupDraft(job.organizationId,row.appointment.id,expectedCompletedAt);
+    if(draft.draftMode){
+      if(draft.code==='REVIEW_DRAFT_BUSY'){
+        const status=retryState(job.attemptCount,job.maxAttempts);
+        await updateClaimedJob(job,{status,runAt:new Date(Date.now()+15*60_000),completedAt:status==='FAILED'?new Date():null,lastErrorCode:'REVIEW_DRAFT_BUSY',lockedAt:null,lockExpiresAt:null,lockToken:null});
+        return {id:job.id,status,code:'REVIEW_DRAFT_BUSY'};
+      }
+      if(!draft.prepared)return cancel(job,draft.code||'REVIEW_NO_LONGER_ELIGIBLE');
+      await updateClaimedJob(job,{status:'COMPLETED',completedAt:new Date(),lastErrorCode:'REVIEW_DRAFT_READY',lockedAt:null,lockExpiresAt:null,lockToken:null});
+      return {id:job.id,status:'COMPLETED',code:'REVIEW_DRAFT_READY'};
+    }
+  }
   return sendAppointmentMessage(job, row.appointment, row.client, body, { automationType: type, appointmentId: row.appointment.id, completedAt: expectedCompletedAt }, guard);
 }
 

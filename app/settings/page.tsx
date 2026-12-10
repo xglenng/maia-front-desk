@@ -28,9 +28,9 @@ export default function SettingsPage() {
       <a href="/compliance" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="document" />Legal pages</strong><p>Business information, Privacy Policy, and Terms required for SMS registration.</p></a>
 
       <a href="/settings/sms" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="message" />SMS setup</strong><p>Find your assigned Twilio number under Phone setup. Manage porting, campaign registration, and client consent.</p></a>
-      <a href="/settings/automations" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="clock" />Automated response timing</strong><p>Set the SMS and social reply delay for each artist.</p></a>
+      <a href="/settings/automations" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="clock" />Automations &amp; review requests</strong><p>Set reply timing, reminders, and each artist’s Google review link.</p></a>
       <a href="/settings/studio" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="settings" />Studio Configuration</strong><p>Manage public studio details, locations, hours, policies, FAQs, aftercare, and Maia&apos;s receptionist preferences.</p></a>
-      {user.organization_slug && <a href={`/a/${encodeURIComponent(user.organization_slug)}?from=settings`} style={card}>
+      {user.organization_slug && <a href="/api/studio/website?from=settings" style={card}>
         <strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="eye" />Studio website</strong>
         <p>Open your studio’s request forms, contact details, and frequently asked questions.</p>
       </a>}

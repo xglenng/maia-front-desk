@@ -269,7 +269,7 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
       <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {(!setupTask || setupTask === 'studio_profile') && <>
       <section id="business-profile" style={panel}>
-        <div className={styles.sectionTitle}><div><span className={styles.eyebrow}>Public website</span><h2>Business profile</h2><p>These details appear on your studio website. Leave phone or email blank to hide it.</p></div>{user.organization_slug && <a className={styles.previewLink} href={`/a/${encodeURIComponent(user.organization_slug)}?from=studio${embeddedTask?`&setupStep=${embeddedTask==='receptionist'?'review':'studio'}&setupItem=${embeddedTask}`:''}`}>Preview website</a>}</div>
+        <div className={styles.sectionTitle}><div><span className={styles.eyebrow}>Public website</span><h2>Business profile</h2><p>These details appear on your studio website. Leave phone or email blank to hide it.</p></div>{user.organization_slug && <a className={styles.previewLink} href={`/api/studio/website?from=studio${embeddedTask?`&setupStep=${embeddedTask==='receptionist'?'review':'studio'}&setupItem=${embeddedTask}`:''}`}>Preview website</a>}</div>
         <div style={grid}>
           <label style={label}>Public business name<input maxLength={120} value={config.profile.publicName || ''} onChange={event => patchConfig({ profile: { ...config.profile, publicName: event.target.value } })} style={field} /></label>
           <label style={label}>Public phone<input type="tel" autoComplete="tel" maxLength={32} value={config.profile.publicPhone || ''} onChange={event => patchConfig({ profile: { ...config.profile, publicPhone: event.target.value } })} style={field} /></label>

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import './automations.css';
 import { useSession } from '@/components/session-gate';
 
 type ArtistSettings = {
@@ -24,8 +25,8 @@ type ArtistSettings = {
   reviewFollowupMessage: string | null;
 };
 type Field = keyof Omit<ArtistSettings, 'id' | 'displayName'>;
-const panel = { borderTop: '1px solid #e4dfda', padding: '20px 0' };
-const fieldStyle = { width: '100%', maxWidth: 480, boxSizing: 'border-box' as const, padding: 11, border: '1px solid #d9d3cc', borderRadius: 6, font: 'inherit', background: '#fff' };
+const panel = { borderTop: '1px solid var(--border, #e4dfda)', padding: '20px 0' };
+const fieldStyle = { width: '100%', maxWidth: 480, boxSizing: 'border-box' as const, padding: 11, border: '1px solid var(--border, #d9d3cc)', borderRadius: 6, font: 'inherit', background: 'var(--surface, #fff)', color: 'var(--text, #181716)' };
 const labelStyle = { display: 'grid', gap: 7, fontWeight: 700 as const };
 const choice = (values: Array<[number, string]>) => values.map(([value, label]) => <option key={value} value={value}>{label}</option>);
 
@@ -59,7 +60,7 @@ export default function AutomationsSettingsPage() {
     try {
       const response = await fetch('/api/automations/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ artistId, ...body }) });
       const data = await response.json();
-      if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Unable to save settings.');
+      if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : Object.values(data.error?.fieldErrors || {}).flat().join(' ') || 'Unable to save settings.');
       setSettings(data.artist);
       setArtists(current => current.map(artist => artist.id === data.artist.id ? data.artist : artist));
       setMessage('Automation settings saved.');
@@ -71,10 +72,10 @@ export default function AutomationsSettingsPage() {
   }
 
   if (!user) return null;
-  return <main style={{ maxWidth: 820, margin: '0 auto', padding: '36px 20px 80px', color: '#181716' }}>
+  return <main className="automation-settings" style={{ maxWidth: 820, margin: '0 auto', padding: '36px 20px 80px', color: 'var(--text, #181716)' }}>
     <a href="/settings">← Settings</a>
     <h1>Automations</h1>
-    <p style={{ color: '#77736e' }}>Set client communication timing and payment instructions for each artist.</p>
+    <p style={{ color: 'var(--muted, #77736e)' }}>Set client communication timing and payment instructions for each artist.</p>
     <section style={panel}><label style={labelStyle}>Artist
       <select style={fieldStyle} value={settings?.id ?? ''} onChange={event => setSettings(artists.find(artist => artist.id === event.target.value) ?? null)}>
         <option value="">Choose an artist</option>{artists.map(artist => <option key={artist.id} value={artist.id}>{artist.displayName}</option>)}
@@ -91,7 +92,7 @@ export default function AutomationsSettingsPage() {
       </section>
       <section style={panel}>
         <h2>Venmo deposits</h2>
-        <p style={{ color: '#77736e' }}>Venmo payments stay pending until an authorized team member confirms receipt.</p>
+        <p style={{ color: 'var(--muted, #77736e)' }}>Venmo payments stay pending until an authorized team member confirms receipt.</p>
         <label><input type="checkbox" checked={settings.venmoEnabled} onChange={event => update('venmoEnabled', event.target.checked)} /> Enable manual Venmo deposits</label>
         {settings.venmoEnabled && <div style={{ display: 'grid', gap: 14, marginTop: 14 }}>
           <label style={labelStyle}>Venmo username<input style={fieldStyle} maxLength={33} value={settings.venmoUsername ?? ''} onChange={event => update('venmoUsername', event.target.value)} placeholder="studio-handle" /></label>
@@ -118,14 +119,16 @@ export default function AutomationsSettingsPage() {
         <label><input type="checkbox" checked={settings.aftercareFollowupEnabled} onChange={event => update('aftercareFollowupEnabled', event.target.checked)} /> Send configured aftercare after an appointment is marked complete</label>
         {settings.aftercareFollowupEnabled && <label style={{ ...labelStyle, marginTop: 14 }}>Timing after completion<select style={fieldStyle} value={settings.aftercareFollowupHours} onChange={event => update('aftercareFollowupHours', Number(event.target.value))}>{choice([[12, '12 hours'], [24, 'Next day (24 hours)'], [48, '2 days'], [72, '3 days']])}</select></label>}
       </section>
-      <section style={panel}>
+      <section id="google-reviews" style={panel}>
         <h2>Google review follow-up</h2>
-        <label><input type="checkbox" checked={settings.reviewFollowupEnabled} onChange={event => update('reviewFollowupEnabled', event.target.checked)} /> Send a review link after an appointment is marked complete</label>
-        {settings.reviewFollowupEnabled && <div style={{ display: 'grid', gap: 14, marginTop: 14 }}>
+        <p>Configure this artist’s Google review link. Follow-ups run only after the appointment is marked completed, never for cancellations or no-shows. In draft mode, Maia prepares an unsent request in the inbox for review.</p>
+        <label><input type="checkbox" checked={settings.reviewFollowupEnabled} onChange={event => { update('reviewFollowupEnabled', event.target.checked); if(event.target.checked && !settings.reviewFollowupMessage?.trim()) update('reviewFollowupMessage', 'Thanks for visiting! We’d love to hear about your experience:'); }} /> Send a review link after an appointment is marked complete</label>
+        <div style={{ display: 'grid', gap: 14, marginTop: 14 }}>
           <label style={labelStyle}>Google review URL<input style={fieldStyle} type="url" maxLength={500} value={settings.googleReviewUrl ?? ''} onChange={event => update('googleReviewUrl', event.target.value)} placeholder="https://g.page/r/.../review" /></label>
-          <label style={labelStyle}>Client message<textarea style={fieldStyle} rows={3} maxLength={500} value={settings.reviewFollowupMessage ?? ''} onChange={event => update('reviewFollowupMessage', event.target.value)} placeholder="We appreciate your visit. Share feedback with the studio here:" /></label>
-          <label style={labelStyle}>Timing after completion<select style={fieldStyle} value={settings.reviewFollowupHours} onChange={event => update('reviewFollowupHours', Number(event.target.value))}>{choice([[24, 'Next day (24 hours)'], [48, '2 days'], [72, '3 days'], [168, '1 week']])}</select></label>
-        </div>}
+          <label style={labelStyle}>Client message<textarea style={fieldStyle} rows={3} maxLength={500} value={settings.reviewFollowupMessage ?? ''} onChange={event => update('reviewFollowupMessage', event.target.value)} placeholder="Thanks for visiting! We’d love to hear about your experience:" /></label>
+          <label style={labelStyle}>Timing after completion<select style={fieldStyle} value={settings.reviewFollowupHours} onChange={event => update('reviewFollowupHours', Number(event.target.value))}>{choice([[2, '2 hours'], [24, 'Next day (24 hours)'], [48, '2 days'], [72, '3 days'], [168, '1 week']])}</select></label>
+        </div>
+        <p>Paste the link from your Google Business Profile → Ask for reviews. SMS consent is required. Each completed appointment gets at most one request.</p>
       </section>
       <button type="button" onClick={save} disabled={saving} style={{ marginTop: 20, padding: '10px 16px', border: 0, borderRadius: 6, background: '#181716', color: '#fff', font: 'inherit', cursor: saving ? 'wait' : 'pointer' }}>{saving ? 'Saving…' : 'Save settings'}</button>
     </>}

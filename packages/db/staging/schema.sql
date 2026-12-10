@@ -149,7 +149,7 @@ CREATE TABLE "artists" (
 	CONSTRAINT "artists_appointment_reminder_short_notice_check" CHECK ("artists"."appointment_reminder_short_notice_mode" IN ('SKIP', 'SEND_AFTER_DELAY')),
 	CONSTRAINT "artists_appointment_waiver_send_minutes_check" CHECK ("artists"."appointment_waiver_send_minutes" IN (60, 120, 240, 360, 720)),
 	CONSTRAINT "artists_aftercare_followup_hours_check" CHECK ("artists"."aftercare_followup_hours" IN (12, 24, 48, 72)),
-	CONSTRAINT "artists_review_followup_hours_check" CHECK ("artists"."review_followup_hours" IN (24, 48, 72, 168))
+	CONSTRAINT "artists_review_followup_hours_check" CHECK ("artists"."review_followup_hours" IN (2, 24, 48, 72, 168))
 );
 --> statement-breakpoint
 CREATE TABLE "auth_credentials" (

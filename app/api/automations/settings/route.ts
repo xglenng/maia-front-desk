@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { identity, protectedSettingsRoute as protectedRoute } from '@/packages/auth/server';
 import { db } from '@db/index';
 import { artists } from '@db/schema';
-import { isGoogleReviewUrl, isVenmoPaymentUrl } from '@/packages/automations/lifecycle-policy';
+import { isGoogleReviewUrl, isVenmoPaymentUrl, REVIEW_FOLLOWUP_HOURS } from '@/packages/automations/lifecycle-policy';
 
 import { syncArtistWaiverJobs } from '@/packages/automations/waiver-schedule.server';
 
@@ -24,7 +24,7 @@ const settingsSchema = z.object({
   aftercareFollowupEnabled: z.boolean(),
   aftercareFollowupHours: z.number().int().refine(value => [12, 24, 48, 72].includes(value)),
   reviewFollowupEnabled: z.boolean(),
-  reviewFollowupHours: z.number().int().refine(value => [24, 48, 72, 168].includes(value)),
+  reviewFollowupHours: z.number().int().refine(value => (REVIEW_FOLLOWUP_HOURS as readonly number[]).includes(value)),
   googleReviewUrl: z.string().trim().nullable().refine(value => !value || isGoogleReviewUrl(value), 'Use an HTTPS Google review URL.'),
   reviewFollowupMessage: z.string().trim().max(500).nullable(),
 }).superRefine((value, context) => {

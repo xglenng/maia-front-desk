@@ -1,3 +1,4 @@
+import {validReviewFollowup} from './review-followup.server';
 import { getEstimateProgress } from './estimate-progress.server';
 import { getConversationQuote } from './quote-state.server';
 import { parseQuoteState } from './quote-policy';
@@ -14,6 +15,7 @@ export async function latestDraft(organizationId: string, conversationId: string
     .where(and(eq(conversationEvents.organizationId, organizationId), eq(conversationEvents.conversationId, conversationId), eq(conversationEvents.action, 'AI_DRAFT_CREATED')))
     .orderBy(desc(conversationEvents.createdAt), desc(conversationEvents.id)).limit(1);
   const draft = reviewableDraft(event, inboundVersion, aiMode);
+  if(draft?.reviewFollowup&&!await validReviewFollowup(db,organizationId,conversationId,draft.reviewFollowup))return null;
   if(draft?.paidConfirmation&&!await validPaidConfirmation(db,organizationId,conversationId,draft.paidConfirmation))return null;
   if (draft?.estimateRevisionId && (await getConversationQuote(organizationId, conversationId))?.revisionId !== draft.estimateRevisionId) return null;
   if (draft?.estimateRevisionId) { try { await assertDraftQuoteRevision(db, organizationId, conversationId, draft.estimateRevisionId, draft.bookingAppointmentId); } catch { return null; } }
@@ -53,9 +55,10 @@ export async function claimReplyDraft(organizationId: string, conversationId: st
     if (!draft || draft.id !== draftId) return false;
     if (draft.automationJobId && !await legacyQuoteDraftAllowed(organizationId, conversationId, draft.automationJobId)) return false;
     if (draft.estimateRevisionId) { try { await assertDraftQuoteRevision(tx, organizationId, conversationId, draft.estimateRevisionId, draft.bookingAppointmentId); } catch { return false; } }
+    if(draft.reviewFollowup&&!await validReviewFollowup(tx,organizationId,conversationId,draft.reviewFollowup))return false;
     if(draft.paidConfirmation&&!await validPaidConfirmation(tx,organizationId,conversationId,draft.paidConfirmation))return false;
-    const [source] = await tx.select().from(messages).where(and(eq(messages.conversationId, conversationId),draft.paidConfirmation?eq(messages.senderType,'CLIENT'):undefined)).orderBy(desc(messages.createdAt)).limit(1);
-    if (source?.id !== draft.sourceMessageId || source.role !== 'user') return false;
+    const [source] = await tx.select().from(messages).where(and(eq(messages.conversationId, conversationId),(draft.paidConfirmation||draft.reviewFollowup)?eq(messages.senderType,'CLIENT'):undefined)).orderBy(desc(messages.createdAt)).limit(1);
+    if (!draft.reviewFollowup && (source?.id !== draft.sourceMessageId || source.role !== 'user')) return false;
     await tx.update(conversationEvents).set({ details: { ...draftDetailsSchema.parse(event.details), status: 'SENDING' } }).where(eq(conversationEvents.id, draftId));
     return true;
   });

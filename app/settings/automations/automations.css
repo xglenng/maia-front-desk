@@ -1,0 +1,9 @@
+.automation-settings { color:var(--text); }
+.automation-settings input[type="checkbox"] { width:20px; height:20px; flex:none; accent-color:var(--accent,#b4a1ef); margin:0; }
+.automation-settings label:has(> input[type="checkbox"]) { display:flex; align-items:flex-start; gap:10px; line-height:1.45; }
+.automation-settings input,.automation-settings select,.automation-settings textarea { min-height:44px; color-scheme:light; }
+.automation-settings p { line-height:1.5; }
+.automation-settings a { color:var(--accent,#a78070); }
+.automation-settings button { min-height:44px; }
+.automation-settings { --text:#181716; --surface:#fff; --muted:#68635e; --border:#d9d3cc; }
+/* Maia’s root theme inverts the light palette; do not apply a second dark palette here. */
