@@ -1,3 +1,4 @@
+import {bookingNeedsBirthDate,BIRTH_DATE_REQUEST} from '@/packages/waivers/booking-birth-date.server';
 import {preparedConsentToken} from '@/packages/waivers/prepare-paid.server';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
 import { approvedQuoteWindow } from './approved-scheduling-policy';
@@ -151,6 +152,7 @@ async function createApprovedQuoteBooking(ctx: AgentContext, input: { serviceId:
     if (quote?.action !== 'QUOTE_AI_SCHEDULING' || quote.serviceId !== input.serviceId) return { status: 'ALREADY_BOOKED' as const, message: 'This quote is no longer eligible for another booking.' };
     const [service] = await tx.select().from(services).where(and(eq(services.id, quote.serviceId), eq(services.organizationId, ctx.organizationId), eq(services.artistId, ctx.artistId), eq(services.active, true))).limit(1);
     if (!service) throw new Error('Active service not found.');
+    if(await bookingNeedsBirthDate(tx,ctx,service.id))return {status:'BIRTH_DATE_REQUIRED' as const,message:BIRTH_DATE_REQUEST};
     const selectedStart = new Date(input.start);
     if (!Number.isFinite(selectedStart.getTime()) || selectedStart.getTime() <= Date.now()) return { status: 'SLOT_UNAVAILABLE' as const, message: 'Choose a future available time.' };
     const canonicalStart = selectedStart.toISOString();
@@ -186,6 +188,7 @@ export async function createBookingHold(ctx: AgentContext, input: { serviceId: s
   const [service] = await db.select().from(services).where(and(eq(services.id, input.serviceId), eq(services.artistId, ctx.artistId), eq(services.organizationId, ctx.organizationId), eq(services.active, true)));
   if (!service) throw new Error('Service not found');
   if (service.serviceType === 'TATTOO' || needsServiceQuote(service)) return { status: 'ARTIST_QUOTE_REQUIRED' as const, message: 'Collect the design details for artist review. Duration and price must be approved before booking or requesting a deposit.' };
+  if(await bookingNeedsBirthDate(db,ctx,service.id))return {status:'BIRTH_DATE_REQUIRED' as const,message:BIRTH_DATE_REQUEST};
   const startsAt = new Date(input.start);
   if (!Number.isFinite(startsAt.getTime())) throw new Error('Invalid appointment start time.');
   const endsAt = new Date(startsAt.getTime() + service.durationMinutes * 60_000);

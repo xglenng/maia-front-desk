@@ -1,3 +1,4 @@
+import {bookingNeedsBirthDate,recordClientBirthDateReply,BIRTH_DATE_REQUEST} from '@/packages/waivers/booking-birth-date.server';
 import { acceptsOfferedBooking } from '@/packages/inbox/booking-approval-policy';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
 import { asksForArtworkPreview, artworkPreviewReply } from './artwork-preview-policy';
@@ -122,6 +123,20 @@ export async function runMaiaAgent(context: MaiaAgentContext, input: { message: 
   };
 
   try {
+    const birthDateRecorded=!input.availabilityOnly&&await recordClientBirthDateReply(context);
+    const birthDateQuote=await getConversationQuote(context.organizationId,context.conversationId);
+    if(!input.availabilityOnly&&birthDateQuote?.serviceId&&!birthDateQuote.appointmentId&&!birthDateQuote.bookingId&&['QUOTE_APPROVED','QUOTE_AI_SCHEDULING'].includes(birthDateQuote.action)&&(await getEstimateProgress(context.organizationId,context.conversationId,birthDateQuote)).status==='ACCEPTED'&&await bookingNeedsBirthDate(db,context,birthDateQuote.serviceId)){
+      if(input.automationGuard&&!await input.automationGuard())return {error:'The automated response is no longer current.',conversationId:conversation.id,mode:'HUMAN'};
+      const message=await deliverReply(BIRTH_DATE_REQUEST);
+      await updateRun(runId,{success:true,latencyMs:Date.now()-startedAt});
+      return {reply:BIRTH_DATE_REQUEST,conversationId:conversation.id,messageId:message.id,mode:mockMode?'mock':'live',draft:draftMode};
+    }
+    if(birthDateRecorded&&draftMode){
+      const reply='Thanks. Your artist can now review your booking and the consent requirements before confirming.';
+      const message=await deliverReply(reply);
+      await updateRun(runId,{success:true,latencyMs:Date.now()-startedAt});
+      return {reply,conversationId:conversation.id,messageId:message.id,mode:mockMode?'mock':'live',draft:true};
+    }
     if (asksForArtworkPreview(input.message)) {
       const policies = await db.select({ rule: businessRules.rule }).from(businessRules).where(and(eq(businessRules.organizationId, context.organizationId), eq(businessRules.artistId, context.artistId), eq(businessRules.visibility, 'CLIENT_VISIBLE'), eq(businessRules.active, true))).orderBy(desc(businessRules.priority), desc(businessRules.id)).limit(100);
       const policy = policies.find(row => artworkPreviewReply(row.rule).startsWith('Drawings are reviewed'));

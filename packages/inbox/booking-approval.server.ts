@@ -1,3 +1,4 @@
+import {bookingNeedsBirthDate,BIRTH_DATE_REQUEST} from '@/packages/waivers/booking-birth-date.server';
 import 'server-only';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '@db/index';
@@ -47,6 +48,7 @@ export async function approveDraftBooking(context: MaiaAgentContext, user: { id:
     const [service] = await tx.select().from(services).where(and(eq(services.id, quote.serviceId), eq(services.organizationId, context.organizationId), eq(services.artistId, context.artistId), eq(services.active, true)));
     const [client] = await tx.select().from(clients).where(and(eq(clients.id, context.clientId), eq(clients.organizationId, context.organizationId)));
     if (!service || !client?.firstName?.trim()) throw new Error('An active service and client name are required.');
+    if(await bookingNeedsBirthDate(tx,context,service.id))throw new Error(BIRTH_DATE_REQUEST);
     const end = new Date(start.getTime() + quote.durationMinutes * 60000);
     if (!await nativeSlotAvailable(tx, context.organizationId, context.artistId, start, end)) throw new Error('That time is no longer available. Choose another verified opening.');
     const depositCents = approvedQuoteDeposit(quote.priceCents, service);
