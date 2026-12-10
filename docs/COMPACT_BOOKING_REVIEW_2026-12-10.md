@@ -1,0 +1,9 @@
+# Compact booking review and paid confirmation
+
+The inbox shows a compact studio-local booking summary with one approval action. Date editing and automation options are collapsed. Linked appointments show their status instead of repeating the booking approval form. The draft composer has no nested scrollbar; the conversation history remains scrollable. Pending deposits without a saved draft retain a retry action using the original approval evidence and automation preference.
+
+Square deposit callbacks prepare an unsent, date-specific confirmation in effective DRAFT mode. Existing pending drafts are preserved. The confirmation uses the saved appointment, is deduplicated per schedule revision, and becomes unusable if cancelled, rescheduled, unpaid or no longer confirmed. The manual payment-confirmation worker uses the same draft-mode guard. Assisted delivery behavior is unchanged. Zero-deposit booking approval also prepares a date-specific confirmation.
+
+No migrations or production configuration changes are needed. No customer messages, live invoices or live charges were generated during verification. Production deployment still requires approval. Rollback: redeploy the previous commit; no data rollback is required.
+
+Validation: 583 unit tests passed, 43 optional database tests skipped in the default suite. Dedicated disposable PostgreSQL Square webhook tests passed (4), including paid confirmation, callback deduplication, tenant isolation and stale-draft rejection; waiver scheduling test passed (1). Type checking and production build passed. A disposable local PostgreSQL mobile fixture at 390×844 verified dark mode, selected-time approval and the resulting unsent confirmation. The composer had matching client/scroll height and overflow visible. The temporary server and database were removed.

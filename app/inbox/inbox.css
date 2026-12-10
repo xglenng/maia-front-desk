@@ -93,3 +93,15 @@
 .booking-approval-form .booking-acceptance{display:flex;align-items:flex-start;gap:9px}
 .booking-approval-form .booking-acceptance input{width:20px;height:20px;flex:none}
 .booking-approval-form p{font-size:13px;color:var(--muted,#666);line-height:1.5;margin:0}
+
+/* Keep the booking decision and send action together; only the message history scrolls. */
+.composer-area.draft-composer{max-height:none;overflow:visible;flex:0 0 auto;padding:10px 14px}
+.booking-summary{padding:10px 12px;border-top:1px solid var(--line);background:#fff;min-width:0}
+.booking-summary-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.booking-summary-top>div{display:grid;gap:3px;min-width:0}.booking-summary-top strong{font-size:13px;line-height:1.4;color:var(--ink)}.booking-summary-top>div>span,.booking-next-step{font-size:11px;color:var(--muted);line-height:1.4}.booking-next-step{margin:7px 0 0}
+.booking-status{font-size:10px;white-space:nowrap;border-radius:999px;background:var(--accent-soft);color:var(--accent);padding:5px 8px}.booking-status.confirmed{background:var(--green-soft);color:var(--green)}
+.booking-compact-form{display:grid;gap:8px;margin-top:8px}.booking-compact-form label{font-size:11px;display:grid;gap:5px;color:var(--muted)}.booking-compact-form input[type=datetime-local]{width:100%;min-width:0;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:9px;padding:8px;background:#fff;color:var(--ink)}
+.booking-primary-actions{display:flex;gap:8px}.booking-primary-actions button{font:inherit;font-size:12px;min-height:40px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:8px 12px;cursor:pointer}.booking-primary-actions .booking-primary{background:var(--accent);color:#fff;border-color:var(--accent);flex:1}
+.booking-options{font-size:10px;color:var(--muted)}.booking-options summary{cursor:pointer}.booking-options label{display:flex;align-items:center;gap:8px;padding-top:8px}.booking-options input{width:18px;height:18px;flex:none}
+.reply-composer textarea{min-height:64px;max-height:104px;resize:none}.reply-help{font-size:10px}.reply-panel-heading{padding:8px 12px}.reply-tools:empty{display:none}.composer-area>.audit-log{margin:6px 0 0;font-size:10px}
+@media(max-width:900px){.composer-area.draft-composer{max-height:none;overflow:visible;padding:8px 10px}.reply-composer textarea{min-height:60px;max-height:92px;font-size:16px}.reply-composer>div{padding:6px 10px}.reply-panel-heading h3{font-size:13px}.reply-panel-heading>span{font-size:10px}.booking-summary{padding:8px 10px}.booking-primary-actions button{min-height:38px}.reply-tools{padding:6px 10px}.reply-estimate{padding:6px 10px}}

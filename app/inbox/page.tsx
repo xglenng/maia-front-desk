@@ -1,4 +1,5 @@
 "use client";
+import {appointmentDateLabel} from '@/packages/inbox/booking-reply';
 import { preparedEstimateReply, stripInternalReplyLabel } from '@/packages/ai/src/reply-format';
 
 import { liveSmsNumber, type SmsNumberRecord } from '@/packages/onboarding/sms-number';
@@ -30,6 +31,7 @@ type InboxItem = {
 
 type Detail = {
   timezone: string;
+  booking?: {id:string;startsAt:string;status:string;depositStatus:string;depositCents:number|null}|null;
   bookingSuggestion?: { localStart: string; sourceMessageId: string; evidenceMessageId: string } | null;
   estimateProgress: { status: string };
   schedulingProvider: string;
@@ -100,7 +102,6 @@ export default function InboxPage() {
   const [estimateEditorOpen, setEstimateEditorOpen] = useState(false);
   const [bookingEditorOpen, setBookingEditorOpen] = useState(false);
   const [bookingStart, setBookingStart] = useState('');
-  const [bookingAccepted, setBookingAccepted] = useState(false);
   const [bookingAutomations, setBookingAutomations] = useState(true);
   useEffect(() => { setManualComposerOpen(false); setInlineDraft(null); setEstimateEditorOpen(false); }, [selectedId]);
   const [quoteService, setQuoteService] = useState("");
@@ -249,16 +250,18 @@ export default function InboxPage() {
     finally { setWorking(false); setDraftAction(null); }
   }
 
-  useEffect(() => { setBookingEditorOpen(false); setBookingStart(''); setBookingAccepted(false); setBookingAutomations(true); }, [selectedId, detail?.messages.at(-1)?.id, detail?.quote?.revisionId]);
+  useEffect(() => { setBookingEditorOpen(false); setBookingStart('');  setBookingAutomations(true); }, [selectedId, detail?.messages.at(-1)?.id, detail?.quote?.revisionId]);
 
   async function approveBooking(event: FormEvent) {
     event.preventDefault();
     if (!selectedId || !detail?.quote?.revisionId || working) return;
-    const source = detail.messages.filter(message => message.senderType === 'CLIENT').at(-1);
+    const savedApproval = detail.booking ? detail.events.find(event => event.action === 'QUOTE_ACCEPTED' && (event.details as {appointmentId?:string})?.appointmentId === detail.booking?.id)?.details as {approvalSourceMessageId?:string; suppressAutomatedMessages?:boolean} | undefined : undefined;
+    const source = detail.messages.find(message => message.id === savedApproval?.approvalSourceMessageId) || detail.messages.filter(message => message.senderType === 'CLIENT').at(-1);
     if (!source) return;
+    const savedLocal = detail.booking ? new Intl.DateTimeFormat('sv-SE',{timeZone:detail.timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(detail.booking.startsAt)).replace(' ','T') : undefined;
     setWorking(true);
     try {
-      const data = await json<{ warning?: string; scheduled?: string[]; automationsSuppressed?: boolean }>(await fetch(`/api/inbox/${selectedId}/booking`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revisionId: detail.quote.revisionId, sourceMessageId: source.id, localStart: bookingStart, clientAccepted: bookingAccepted, scheduleAutomations: bookingAutomations }) }));
+      const data = await json<{ warning?: string; scheduled?: string[]; automationsSuppressed?: boolean }>(await fetch(`/api/inbox/${selectedId}/booking`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revisionId: detail.quote.revisionId, sourceMessageId: source.id, localStart: savedLocal || bookingStart || detail.bookingSuggestion?.localStart, clientAccepted: true, scheduleAutomations: savedApproval ? !savedApproval.suppressAutomatedMessages : bookingAutomations }) }));
       setInlineDraft(null); setManualComposerOpen(false); setBookingEditorOpen(false);
       setSchedulingNotice(data.warning || (data.automationsSuppressed ? 'Booking saved and reply prepared. No consent or reminder messages scheduled.' : `Booking saved and reply prepared. Nothing sent.${data.scheduled?.includes('APPOINTMENT_WAIVER_SEND') ? ' Consent form scheduled under your automation settings.' : ' Consent follows your automation settings after confirmation.'}`));
       await Promise.all([loadDetail(selectedId, false), loadList()]); setError(null);
@@ -280,7 +283,7 @@ export default function InboxPage() {
     finally { setWorking(false); }
   }
 
-  useEffect(() => { setEstimateRevisionId(null); setBookingEditorOpen(false); setBookingStart(''); setBookingAccepted(false); }, [selectedId]);
+  useEffect(() => { setEstimateRevisionId(null); setBookingEditorOpen(false); setBookingStart('');  }, [selectedId]);
 
   function chooseQuoteService(id: string) {
     const service = detail?.quoteServices.find(item => item.id === id);
@@ -344,7 +347,7 @@ export default function InboxPage() {
   const canGenerateReply = detail?.messages.at(-1)?.senderType === 'CLIENT';
   const replyBody = reviewingDraft ? inlineDraft?.id === detail?.draft?.id ? inlineDraft!.body : detail?.draft?.body || '' : draft;
   const hasUnbookedEstimate = Boolean(detail?.quote && ['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(detail.quote.action));
-  const estimateLabel = !hasUnbookedEstimate ? 'Appointment linked' : detail?.estimateProgress.status === 'ACCEPTED' ? 'Accepted' : detail?.estimateProgress.status === 'AWAITING_ACCEPTANCE' ? 'Awaiting acceptance' : 'Not sent';
+  const estimateLabel = detail?.booking?.status==='CONFIRMED' ? 'Confirmed' : detail?.booking?.status==='PAYMENT_PENDING' ? 'Awaiting deposit' : !hasUnbookedEstimate ? 'Appointment linked' : detail?.estimateProgress.status === 'ACCEPTED' ? 'Accepted' : detail?.estimateProgress.status === 'AWAITING_ACCEPTANCE' ? 'Awaiting acceptance' : 'Not sent';
   function openEstimateEditor() {
     chooseQuoteService(detail?.quote?.serviceId || detail?.quoteServices[0]?.id || '');
     setEstimateEditorOpen(current => !current);
@@ -439,10 +442,10 @@ export default function InboxPage() {
 
           <div className={`composer-area ${detail.conversation.replyMode === 'DRAFT' ? 'draft-composer' : ''}`}>
             <section className="reply-panel" aria-label="Reply panel">
-              <header className="reply-panel-heading"><h3>Reply</h3><span>{detail.conversation.replyMode === 'DRAFT' ? 'Draft mode · Not sent automatically' : detail.conversation.mode === 'HUMAN' ? 'AI paused' : 'Studio reply'}</span></header>
+              <header className="reply-panel-heading"><h3>Reply</h3><span>{detail.conversation.replyMode === 'DRAFT' ? 'Draft mode · Review before sending' : detail.conversation.mode === 'HUMAN' ? 'AI paused' : 'Studio reply'}</span></header>
               {draftNotice && <p role="status" className="reply-notice">{draftNotice}</p>}
               {detail.conversation.mode === 'CLOSED' ? <div className="composer-lock"><strong>Conversation closed</strong><button type="button" disabled={working} onClick={() => action('REOPEN')}>Reopen conversation</button></div> : <>
-                {detail.quoteServices.length > 0 && (detail.conversation.mode === 'HUMAN' || detail.conversation.replyMode === 'DRAFT') && <>
+                {!detail.booking && detail.quoteServices.length > 0 && (detail.conversation.mode === 'HUMAN' || detail.conversation.replyMode === 'DRAFT') && <>
                   <div className="reply-estimate" aria-label="Artist estimate">
                     <div>{detail.quote ? <><strong>${(detail.quote.priceCents / 100).toFixed(2)} · {detail.quote.durationMinutes} min</strong><span className="reply-estimate-status">{estimateLabel}</span></> : <strong>Artist estimate</strong>}</div>
                     {(!detail.quote || hasUnbookedEstimate) && <button type="button" aria-expanded={estimateEditorOpen} aria-controls="reply-estimate-editor" disabled={working || requiresReview} onClick={openEstimateEditor}>{estimateEditorOpen ? 'Close' : detail.quote ? 'Edit estimate' : 'Add estimate'}</button>}
@@ -461,29 +464,17 @@ export default function InboxPage() {
                   {hasUnbookedEstimate && !requiresReview && detail.estimateProgress.status !== 'ACCEPTED' && <button type="button" disabled={working || Boolean(detail.smsReplyBlockReason)} onClick={prepareEstimateReply}>Prepare estimate</button>}
                   {hasUnbookedEstimate && detail.estimateProgress.status !== 'UNSENT' && <button type="button" disabled={working || detail.estimateProgress.status !== 'ACCEPTED' || detail.conversation.replyMode !== 'DRAFT'} onClick={() => quoteScheduling('AI_SCHEDULE')}>{working && !draftAction ? 'Checking…' : 'Draft available dates'}</button>}
                 </div>
-                {!requiresReview && detail.conversation.replyMode === 'DRAFT' && detail.schedulingProvider === 'INTERNAL' && detail.quote && (detail.estimateProgress.status === 'ACCEPTED' || Boolean(detail.quote.startsAt)) && <div className="booking-approval">
-                  <button type="button" disabled={working} aria-expanded={bookingEditorOpen} onClick={() => {
-                    if (!bookingEditorOpen && detail.quote?.startsAt) {
-                      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: detail.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(detail.quote.startsAt)).map(part => [part.type, part.value]));
-                      setBookingStart(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`);
-                    } else if (!bookingEditorOpen) {
-                      setBookingStart(detail.bookingSuggestion?.localStart || '');
-                      setBookingAccepted(false);
-                    }
-                    setBookingEditorOpen(open => !open);
-                  }}>{detail.quote.startsAt ? 'Prepare booking reply' : 'Review booking'}</button>
-                  {bookingEditorOpen && <form onSubmit={approveBooking} className="booking-approval-form">
-                    {!detail.quote.startsAt && <p>{detail.bookingSuggestion ? 'Date and time pulled from the conversation. Review them before approving; you can correct them below.' : 'No clear, future date and time could be identified. Review the conversation and enter the agreed time below.'}</p>}
-                    <label>Client-selected date and time ({detail.timezone})<input type="datetime-local" required value={bookingStart} disabled={working || Boolean(detail.quote.startsAt)} onChange={event => setBookingStart(event.target.value)} /></label>
-                    <label className="booking-acceptance"><input type="checkbox" checked={bookingAccepted} required onChange={event => setBookingAccepted(event.target.checked)} />I verified that the client accepted this date and time.</label>
-                    <label className="booking-acceptance"><input type="checkbox" checked={bookingAutomations} onChange={event => setBookingAutomations(event.target.checked)} />Schedule configured consent and reminder messages for this booking.</label>
-                    <p>This saves the booking, checks the service deposit and prepares an unsent reply. Consent and reminders follow your automation settings after confirmation. Deposit bookings await payment.</p>
-                    <button disabled={working || !bookingAccepted || !bookingStart}>{working ? 'Preparing…' : detail.quote.startsAt ? 'Prepare reply again' : 'Approve booking & prepare reply'}</button>
+                {!requiresReview && detail.conversation.replyMode === 'DRAFT' && detail.schedulingProvider === 'INTERNAL' && detail.quote && (detail.estimateProgress.status === 'ACCEPTED' || Boolean(detail.quote.startsAt)) && <section className="booking-summary" aria-label="Booking">
+                  <div className="booking-summary-top"><div><strong>{detail.booking ? appointmentDateLabel(detail.booking.startsAt,detail.timezone) : bookingStart || detail.bookingSuggestion?.localStart ? new Date((bookingStart || detail.bookingSuggestion!.localStart)+':00').toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'Choose the agreed time'}</strong><span>{detail.quoteServices.find(service=>service.id===detail.quote?.serviceId)?.name || 'Appointment'} · {detail.quote.durationMinutes} min · ${(detail.quote.priceCents/100).toFixed(2)}</span></div><span className={`booking-status ${detail.booking?.status==='CONFIRMED'?'confirmed':''}`}>{detail.booking?.status==='CONFIRMED'?'Confirmed':detail.booking?.status==='PAYMENT_PENDING'?'Awaiting deposit':'Review time'}</span></div>
+                  {detail.booking ? <><p className="booking-next-step">{detail.booking.status==='PAYMENT_PENDING'?'Send the prepared deposit request. Confirmation is drafted after payment.':detail.booking.status==='CONFIRMED'?'Booking saved. Confirmation and consent follow your settings.':'Review this appointment in the calendar.'}</p>{detail.booking.status==='PAYMENT_PENDING' && !detail.draft && <form onSubmit={approveBooking}><button className="booking-primary" disabled={working}>Prepare deposit reply</button></form>}</> : <form onSubmit={approveBooking} className="booking-compact-form">
+                    {(bookingEditorOpen || !(bookingStart || detail.bookingSuggestion?.localStart)) && <label>Agreed time ({detail.timezone})<input aria-label="Agreed appointment time" type="datetime-local" required value={bookingStart || detail.bookingSuggestion?.localStart || ''} onChange={event=>setBookingStart(event.target.value)}/></label>}
+                    <div className="booking-primary-actions"><button className="booking-primary" disabled={working || !(bookingStart || detail.bookingSuggestion?.localStart)}>{working?'Preparing…':'Approve selected time'}</button><button type="button" onClick={()=>{setBookingEditorOpen(open=>!open);setBookingStart(current=>current||detail.bookingSuggestion?.localStart||'');}}>{bookingEditorOpen?'Done':'Change time'}</button></div>
+                    <details className="booking-options"><summary>Booking options</summary><label><input type="checkbox" checked={bookingAutomations} onChange={event=>setBookingAutomations(event.target.checked)}/>Use configured consent and reminders</label></details>
                   </form>}
-                </div>}
+                </section>}
                 <form onSubmit={send} className="composer reply-composer">
                   <label className="reply-editor-label" htmlFor="reply-editor">{reviewingDraft ? 'Maia draft · Review before sending' : estimateRevisionId ? 'Estimate reply · Review before sending' : 'Write a reply'}</label>
-                  <textarea id="reply-editor" ref={manualReplyRef} aria-label={reviewingDraft ? 'Edit Maia draft' : 'Reply as the studio'} value={replyBody} onChange={event => { if (reviewingDraft && detail.draft) setInlineDraft({ id: detail.draft.id, body: event.target.value }); else { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); } }} placeholder={requiresReview ? 'Generate a draft to submit for owner review…' : 'Reply as the studio…'} maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason) || (requiresReview && !reviewingDraft)} />
+                  <textarea id="reply-editor" ref={manualReplyRef} aria-label={reviewingDraft ? 'Edit Maia draft' : 'Reply as the studio'} value={replyBody} onChange={event => { if (reviewingDraft && detail.draft) setInlineDraft({ id: detail.draft.id, body: event.target.value }); else { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); } }} rows={2} placeholder={requiresReview ? 'Generate a draft to submit for owner review…' : 'Reply as the studio…'} maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason) || (requiresReview && !reviewingDraft)} />
                   <div><span>{detail.smsReplyBlockReason ?? `${replyBody.length}/1600`}</span><button disabled={working || !replyBody.trim() || Boolean(detail.smsReplyBlockReason) || (requiresReview && (!reviewingDraft || inlineDraft?.id !== detail.draft?.id))}>{working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`}</button></div>
                 </form>
                 {requiresReview && <p className="reply-notice">A studio owner must approve and send your draft.</p>}

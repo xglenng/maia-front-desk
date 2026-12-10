@@ -4,7 +4,7 @@ import { accessibleConversation } from '@/packages/inbox/server';
 import { bookingApprovalReply, bookingApprovalSchema } from '@/packages/inbox/booking-approval-policy';
 import { approveDraftBooking } from '@/packages/inbox/booking-approval.server';
 import { resolveAuthenticatedMaiaAgentContext } from '@/packages/ai/src/context.server';
-import { createDepositRequest } from '@/packages/ai/src/tools';
+import { createDepositRequest,getContextTimezone } from '@/packages/ai/src/tools';
 import { saveReplyDraft } from '@/packages/inbox/drafts.server';
 import { scheduleConfirmedAppointmentAutomations } from '@/packages/automations/lifecycle.server';
 async function post(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -27,10 +27,10 @@ async function post(request: NextRequest, { params }: { params: Promise<{ id: st
     }
     const deposit = appointment.status === 'PAYMENT_PENDING' ? appointment.depositCents || 0 : 0;
     const payment = deposit ? await createDepositRequest(context, appointment.id) : undefined;
-    const draft = await saveReplyDraft(context, bookingApprovalReply(deposit, payment), access.row.conversation.inboundVersion, parsed.data.sourceMessageId, undefined, true, parsed.data.revisionId, appointment.id);
+    const draft = await saveReplyDraft(context, bookingApprovalReply(deposit, payment,{startsAt:appointment.startsAt,timeZone:await getContextTimezone(context.organizationId,context.artistId)}), access.row.conversation.inboundVersion, parsed.data.sourceMessageId, undefined, true, parsed.data.revisionId, appointment.id);
     return NextResponse.json({ ok: true, appointmentId, draftId: draft.id, depositRequired: Boolean(deposit), scheduled, warning, automationsSuppressed: result.suppressAutomatedMessages });
   } catch (error) {
-    return NextResponse.json({ error: appointmentId ? 'Booking saved. The payment link or reply could not be prepared; use Prepare booking reply to retry. Nothing was sent.' : error instanceof Error && !('code' in error) ? error.message : 'Could not approve booking.', ...(appointmentId ? { appointmentId } : {}) }, { status: 409 });
+    return NextResponse.json({ error: appointmentId ? 'Booking saved. The payment link or reply could not be prepared; use Prepare deposit reply to retry, or review the appointment in the calendar. Nothing was sent.' : error instanceof Error && !('code' in error) ? error.message : 'Could not approve booking.', ...(appointmentId ? { appointmentId } : {}) }, { status: 409 });
   }
 }
 export const POST = protectedRoute(post, false);

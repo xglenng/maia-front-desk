@@ -8,6 +8,7 @@ export const draftDetailsSchema = z.object({
   automationJobId: z.string().uuid().optional(),
   estimateRevisionId: z.string().uuid().optional(),
   bookingAppointmentId: z.string().uuid().optional(),
+  paidConfirmation: z.object({appointmentId:z.string().uuid(),scheduleRevision:z.number().int().nonnegative()}).optional(),
 });
 export type ReplyDraft = z.infer<typeof draftDetailsSchema> & { id: string };
 

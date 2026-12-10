@@ -1,3 +1,5 @@
+import {preparePaidConfirmationDraft} from '@/packages/inbox/paid-confirmation.server';
+import {paidAppointmentReply} from '@/packages/inbox/booking-reply';
 import {preparePaidAppointmentConsent} from '@/packages/waivers/prepare-paid.server';
 import {handleSquareFinancialEvent} from '@/packages/payments/square-events.server';
 import {depositSquareContext,SquareDepositBindingError} from '@/packages/payments/square-deposits.server';
@@ -183,6 +185,7 @@ async function handleWebhook(request: NextRequest) {
       if(localPayment.status==='PAID'&&appointment.status==='CONFIRMED'){
         await db.transaction(tx=>preparePaidAppointmentConsent(tx,localPayment.organizationId,appointment.id));
         await scheduleConfirmedAppointmentAutomations(appointment.id);
+        if(appointment.conversationId)await preparePaidConfirmationDraft(localPayment.organizationId,appointment.id,appointment.conversationId);
       }
       return NextResponse.json({received:true});
     }
@@ -503,22 +506,7 @@ async function applyVerifiedPayment(payment:SquareVerifiedPayment,localPayment:t
       if (details && !confirmedAppointment.notes?.startsWith(MANUAL_CALENDAR_NOTE_PREFIX)) {
         const timezone = details.organizationTimezone || 'UTC';
 
-        const appointmentTime = new Intl.DateTimeFormat('en-US', {
-          timeZone: timezone,
-          month: 'long',
-          day: 'numeric',
-          hour: 'numeric',
-          minute: '2-digit',
-        }).format(details.startsAt);
-
-        const amount = ((details.depositCents ?? localPayment.amountCents) / 100)
-          .toFixed(2);
-
-        const service = details.serviceName || 'appointment';
-
-        const confirmationBody =
-          `${details.organizationName}: Your $${amount} deposit has been received. ` +
-          `Your ${service} appointment for ${appointmentTime} is confirmed.`;
+        const confirmationBody = paidAppointmentReply(details.organizationName,details.startsAt,timezone);
 
         // Route the asynchronous confirmation back to the exact conversation
         // that created the appointment. This avoids guessing between WEB, SMS,
@@ -556,7 +544,10 @@ async function applyVerifiedPayment(payment:SquareVerifiedPayment,localPayment:t
             .limit(1);
         }
 
-        if (originConversation?.channel === 'WEB') {
+        const draftConfirmation=originConversation?await preparePaidConfirmationDraft(localPayment.organizationId,confirmedAppointment.id,originConversation.id):{draftMode:false};
+        if(draftConfirmation.draftMode){
+          // Review in the existing Reply panel. Never bypass draft mode from a webhook.
+        } else if (originConversation?.channel === 'WEB') {
           const now = new Date();
 
           await db.insert(messages).values({

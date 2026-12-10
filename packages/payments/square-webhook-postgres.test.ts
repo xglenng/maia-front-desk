@@ -160,6 +160,26 @@ test('Square webhook binds authoritative payments and preserves tenant and settl
   assert.equal((await local.query('SELECT ai_mode FROM artists WHERE id=$1',[artist])).rows[0].ai_mode,'DRAFT');
   assert.equal((await local.query('SELECT count(*)::int n FROM messages')).rows[0].n,0);
  });
+ await t.test('paid Square booking prepares a date-specific confirmation draft after the invoice without sending',async()=>{
+  const conversation=randomUUID();
+  await local.query("INSERT INTO conversations(id,organization_id,artist_id,client_id,channel,status,ai_enabled,inbound_version) VALUES($1,$2,$3,$4,'SMS','OPEN',true,5)",[conversation,org,artist,client]);
+  const source=randomUUID();
+  await local.query("INSERT INTO messages(id,conversation_id,sender_type,role,content,created_at) VALUES($1,$2,'CLIENT','user','Yes, that time works',now()-interval '2 minutes')",[source,conversation]);
+  await local.query("INSERT INTO messages(conversation_id,sender_type,role,content,metadata,created_at) VALUES($1,'ARTIST','assistant','Please pay your deposit',$2,now()-interval '1 minute')",[conversation,JSON.stringify({status:'sent'})]);
+  await local.query("UPDATE appointments SET conversation_id=$2,status='PAYMENT_PENDING',deposit_status='PENDING',starts_at='2035-01-09T19:00:00Z',ends_at='2035-01-09T20:30:00Z' WHERE id=$1",[appointment,conversation]);
+  await local.query("UPDATE organizations SET timezone='America/Denver' WHERE id=$1",[org]);
+  await local.query("UPDATE payments SET status='PENDING',provider_payment_intent_id=null WHERE id=$1",[ledger]);
+  assert.equal((await deliver()).status,200);
+  const {latestDraft,claimReplyDraft,finishReplyDraft}=await import('@/packages/inbox/drafts.server');
+  const {preparePaidConfirmationDraft}=await import('@/packages/inbox/paid-confirmation.server');
+  const draft=await latestDraft(org,conversation,5,'DRAFT');assert.ok(draft);assert.match(draft.body,/Appointment confirmed for/);assert.match(draft.body,/Jan 9, 2035/);assert.match(draft.body,/12:00 PM MST/);assert.match(draft.body,/deposit/);assert.equal(draft.paidConfirmation?.appointmentId,appointment);assert.equal(draft.sourceMessageId,source);
+  assert.equal((await local.query('SELECT count(*)::int n FROM messages')).rows[0].n,2,'No confirmation was sent or inserted as a delivered message');
+  assert.equal((await deliver()).status,200);assert.equal((await local.query("SELECT count(*)::int n FROM conversation_events WHERE conversation_id=$1 AND action='AI_DRAFT_CREATED'",[conversation])).rows[0].n,1);
+  assert.equal((await preparePaidConfirmationDraft(foreign,appointment,conversation)).prepared,false);
+  assert.equal(await claimReplyDraft(org,conversation,draft.id),true,'Artist may review a payment-triggered draft after an outgoing invoice');await finishReplyDraft(org,conversation,draft.id,'PENDING');
+  await local.query("UPDATE appointments SET status='CANCELLED' WHERE id=$1",[appointment]);assert.equal(await latestDraft(org,conversation,5,'DRAFT'),null);assert.equal(await claimReplyDraft(org,conversation,draft.id),false);
+  await local.query("UPDATE appointments SET status='CONFIRMED',schedule_revision=schedule_revision+1 WHERE id=$1",[appointment]);assert.equal(await latestDraft(org,conversation,5,'DRAFT'),null);assert.equal(await claimReplyDraft(org,conversation,draft.id),false);
+ });
  const {createDepositRequest}=await import('@/packages/ai/src/tools');
  const nextAppointment=randomUUID();
  await local.query("INSERT INTO appointments(id,organization_id,artist_id,client_id,starts_at,ends_at,status,deposit_cents,payment_provider,scheduling_provider) VALUES($1,$2,$3,$4,'2030-02-01','2030-02-02','PAYMENT_PENDING',3000,'SQUARE','INTERNAL')",[nextAppointment,org,artist,client]);

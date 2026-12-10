@@ -1,3 +1,4 @@
+import {preparePaidConfirmationDraft} from '@/packages/inbox/paid-confirmation.server';
 import {preparedConsentToken} from '@/packages/waivers/prepare-paid.server';
 import {consentShareUrl} from '@/packages/waivers/share-link';
 import {createConsentAssignment} from '@/packages/waivers/versions.server';
@@ -114,6 +115,7 @@ function formatAppointmentTime(value: Date, timeZone: string) {
 async function processPaymentConfirmation(job:ClaimedAutomationJob,payload:Record<string,unknown>){
  const initial=await loadAppointment(job);
  if(!initial)return cancel(job,'PAYMENT_CONFIRMATION_NOT_ELIGIBLE');
+ if(initial.appointment.conversationId&&(await preparePaidConfirmationDraft(job.organizationId,initial.appointment.id,initial.appointment.conversationId)).draftMode)return cancel(job,'CONFIRMATION_PREPARED_FOR_REVIEW');
  if (!initial.client.phone) return cancel(job, 'CLIENT_PHONE_MISSING');
  if (initial.client.smsConsentStatus === 'OPTED_OUT') return cancel(job, 'CLIENT_SMS_OPTED_OUT');
  try {

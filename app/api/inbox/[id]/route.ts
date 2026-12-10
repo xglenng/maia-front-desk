@@ -5,7 +5,7 @@ import { smsReplyBlockReason } from "@/packages/inbox/sms-reply";
 import { effectiveReplyMode } from '@/packages/inbox/draft-policy';
 import { getConversationQuote } from '@/packages/inbox/quote-state.server';
 import { latestDraft } from '@/packages/inbox/drafts.server';
-import { services } from '@db/schema';
+import { appointments, services } from '@db/schema';
 import { and, or, inArray, sql } from 'drizzle-orm';
 import { protectedRoute } from "@/packages/auth/server";
 import { accessibleConversation } from "@/packages/inbox/server";
@@ -42,7 +42,9 @@ async function handleGET(request: NextRequest, { params }: Context) {
   const quote = await getConversationQuote(access.user.organization_id, id);
   const estimateProgress = await getEstimateProgress(access.user.organization_id, id, quote);
   const [organization] = await db.select({ timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, access.user.organization_id));
+  const [booking]=quote?.appointmentId?await db.select({id:appointments.id,startsAt:appointments.startsAt,status:appointments.status,depositStatus:appointments.depositStatus,depositCents:appointments.depositCents}).from(appointments).where(and(eq(appointments.id,quote.appointmentId),eq(appointments.organizationId,access.user.organization_id),eq(appointments.artistId,artist.id),eq(appointments.clientId,client.id),eq(appointments.conversationId,id))).limit(1):[];
   return NextResponse.json({
+    booking:booking??null,
     bookingSuggestion: quote && !quote.appointmentId && estimateProgress.status === 'ACCEPTED' ? conversationBookingSuggestion(messageRows, organization?.timezone || 'UTC', new Date(), eventRows.find(event => event.action === 'QUOTE_APPROVED' && ((event.details as { revisionId?: string } | null)?.revisionId === quote.revisionId || event.id === quote.revisionId))?.createdAt) : null,
     timezone: organization?.timezone || 'UTC',
     estimateProgress,

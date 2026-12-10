@@ -1,3 +1,4 @@
+import {appointmentDateLabel} from './booking-reply';
 import { z } from 'zod';
 export const bookingApprovalSchema = z.object({
   organizationId: z.string().uuid().optional(),
@@ -7,8 +8,8 @@ export const bookingApprovalSchema = z.object({
   clientAccepted: z.literal(true),
   scheduleAutomations: z.boolean().default(true),
 }).strict();
-export function bookingApprovalReply(depositCents: number, payment?: { url?: string | null; provider?: string; handle?: string; instructions?: string }) {
-  if (!depositCents) return 'See you then.';
+export function bookingApprovalReply(depositCents: number, payment?: { url?: string | null; provider?: string; handle?: string; instructions?: string }, appointment?: {startsAt:Date|string;timeZone:string}) {
+  if (!depositCents) return appointment?`Appointment confirmed for ${appointmentDateLabel(appointment.startsAt,appointment.timeZone)}. See you then!`:'See you then.';
   const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(depositCents / 100);
   if (payment?.url) return `A ${amount} deposit is required to confirm your appointment. Please pay here: ${payment.url}`;
   if (payment?.provider === 'VENMO_MANUAL' && payment.handle && payment.instructions) return `A ${amount} deposit is required to confirm your appointment. ${payment.handle}: ${payment.instructions} Payment will be confirmed after review.`;
