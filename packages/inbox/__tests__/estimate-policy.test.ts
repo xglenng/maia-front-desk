@@ -31,11 +31,12 @@ test('changing revision, service, amount or duration invalidates previous eviden
 });
 test('date drafts use real slots, the studio timezone, and distinct days', () => {
   const body = datesDraft([{ start: '2026-12-09T16:00:00Z' }, { start: '2026-12-09T17:00:00Z' }, { start: '2026-12-10T16:00:00Z' }], 'America/Denver');
+  assert.ok(body);
   assert.match(body, /Dec 9.*9:00 AM MST/);
   assert.match(body, /Dec 10/);
   assert.equal((body.match(/•/g) || []).length, 3);
   assert.match(body, /not reserved/);
-  assert.match(datesDraft([], 'America/Denver'), /don’t have an available time/);
+  assert.equal(datesDraft([], 'America/Denver'), null);
 });
 
 test('explicit estimate acceptance can follow clarification, and later rejection blocks dates', () => {

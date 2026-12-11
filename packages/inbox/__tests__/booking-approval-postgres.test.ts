@@ -13,6 +13,8 @@ test('draft booking approval isolates tenants, applies deposits, deduplicates bo
     await local.query(readFileSync('packages/db/staging/schema.sql', 'utf8'));
     t.mock.method(pool, 'query', local.query.bind(local)); t.mock.method(pool, 'connect', local.connect.bind(local));
     t.mock.method(globalThis, 'fetch', async () => { throw Error('No provider requests permitted'); });
+    const { nativeSlotAvailable } = await import('@/packages/booking/src/native-calendar.server');
+    const { db } = await import('@/packages/db/src');
     const { approveDraftBooking } = await import('../booking-approval.server');
     const { scheduleConfirmedAppointmentAutomations } = await import('@/packages/automations/lifecycle.server');
     const { createDepositRequest } = await import('@/packages/ai/src/tools');
@@ -23,7 +25,7 @@ test('draft booking approval isolates tenants, applies deposits, deduplicates bo
     await local.query("INSERT INTO artists(id,organization_id,display_name,user_id,ai_mode,receptionist_enabled,appointment_waiver_send_enabled,appointment_waiver_send_minutes) VALUES($1,$2,'Artist',$3,'DRAFT',true,true,720),($4,$2,'Peer',null,'DRAFT',true,true,720)",[artist,org,owner,peer]);
     await local.query("INSERT INTO clients(id,organization_id,first_name,phone,sms_opt_in) VALUES($1,$2,'Synthetic','+15555550123',true)",[client,org]);
     await local.query("INSERT INTO services(id,organization_id,artist_id,name,service_type,duration_minutes,pricing_type,base_price_cents,payment_provider) VALUES($1,$2,$3,'Small tattoo','TATTOO',30,'FLAT',12500,'SQUARE')",[service,org,artist]);
-    for(let day=0;day<7;day++) await local.query('INSERT INTO availability_rules(organization_id,artist_id,day_of_week,start_minute,end_minute,active) VALUES($1,$2,$3,0,1440,true)',[org,artist,day]);
+    for(let day=0;day<7;day++) await local.query('INSERT INTO availability_rules(organization_id,artist_id,day_of_week,start_minute,end_minute,active) VALUES($1,$2,$3,0,660,true)',[org,artist,day]);
     async function fixture(hour=12) {
       const conversation=randomUUID(), revisionId=randomUUID(), sourceMessageId=randomUUID();
       const quote={revisionId,serviceId:service,priceCents:12500,durationMinutes:90};
@@ -46,6 +48,8 @@ test('draft booking approval isolates tenants, applies deposits, deduplicates bo
     assert.equal(results[0].appointment.id,results[1].appointment.id);
     const appointment=results[0].appointment;
     assert.equal(appointment.status,'CONFIRMED'); assert.equal(appointment.depositStatus,'WAIVED');
+    assert.equal(await db.transaction(tx => nativeSlotAvailable(tx, org, artist, appointment.startsAt, appointment.endsAt)), false);
+    assert.equal(await db.transaction(tx => nativeSlotAvailable(tx, org, artist, appointment.startsAt, appointment.endsAt, appointment.id)), true);
     assert.equal((appointment.endsAt.getTime()-appointment.startsAt.getTime())/60000,90);
     assert.equal((await local.query('SELECT count(*) n FROM appointments')).rows[0].n,'1');
     await saveReplyDraft(f.ctx,'See you then.',1,f.input.sourceMessageId,undefined,true,f.input.revisionId,appointment.id);

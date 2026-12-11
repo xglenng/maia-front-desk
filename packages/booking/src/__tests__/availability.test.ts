@@ -79,3 +79,17 @@ test('timezone-aware generation excludes slots earlier than the trusted current 
     '2026-09-14T17:30:00.000Z',
   ]);
 });
+
+test('Wednesday and Friday can fit a two-hour quote after an off-grid booking', () => {
+  const rules = [3, 5].map(dayOfWeek => ({ dayOfWeek, startMinute: 600, endMinute: 735, active: true }));
+  const busy = ['2026-12-16', '2026-12-18'].map(date => ({
+    startsAt: new Date(date + 'T17:00:00Z'), endsAt: new Date(date + 'T17:15:00Z'),
+  }));
+  const options = {
+    from: new Date('2026-12-16T00:00:00Z'), to: new Date('2026-12-19T00:00:00Z'),
+    durationMinutes: 120, timeZone: 'America/Denver',
+  };
+  assert.deepEqual(getAvailableSlots(rules, busy, options), []);
+  assert.deepEqual(getAvailableSlots(rules, busy, { ...options, slotIntervalMinutes: 1 }).map(slot => slot.startsAt.toISOString()),
+    ['2026-12-16T17:15:00.000Z', '2026-12-18T17:15:00.000Z']);
+});

@@ -44,7 +44,13 @@ export async function getInternalAvailability(
     ),
   ));
   const timeOff=await db.select({startsAt:calendarTimeOff.startsAt,endsAt:calendarTimeOff.endsAt}).from(calendarTimeOff).where(and(eq(calendarTimeOff.organizationId,organizationId),eq(calendarTimeOff.artistId,artistId),lt(calendarTimeOff.startsAt,to),gte(calendarTimeOff.endsAt,from)));
-  const slots = availabilityOptions(getAvailableSlots(rules, [...busyRows,...timeOff], { from, to, durationMinutes: input.durationMinutes, slotIntervalMinutes: 30, timeZone, now }), slot => slot.startsAt.toISOString(), timeZone, 20)
+  const options = { from, to, durationMinutes: input.durationMinutes, timeZone, now };
+  const busy = [...busyRows, ...timeOff];
+  let openings = getAvailableSlots(rules, busy, options);
+  if (!openings.length && input.searchOffGridStarts) {
+    openings = getAvailableSlots(rules, busy, { ...options, slotIntervalMinutes: 1 });
+  }
+  const slots = availabilityOptions(openings, slot => slot.startsAt.toISOString(), timeZone, 20)
     .map(slot => ({ start: slot.startsAt.toISOString(), end: slot.endsAt.toISOString() }));
   return slots.length ? { status: 'AVAILABLE', slots } : { status: 'NO_AVAILABILITY', slots: [] };
 }

@@ -17,6 +17,7 @@ export type AvailabilityRequest = {
   from: string;
   to: string;
   now?: Date;
+  searchOffGridStarts?: boolean;
 };
 
 export type ProviderAvailabilityInput = AvailabilityRequest & {

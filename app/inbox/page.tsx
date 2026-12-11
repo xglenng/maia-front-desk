@@ -278,7 +278,7 @@ export default function InboxPage() {
       await json(await fetch(`/api/inbox/${selectedId}/quote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) }));
       await Promise.all([loadDetail(selectedId, false), loadList()]); setError(null);
       if (action === 'AI_SCHEDULE') setManualComposerOpen(false);
-      setSchedulingNotice(action === 'AI_SCHEDULE' ? 'Available dates are ready in Maia draft for review. Nothing sent.' : null);
+      setSchedulingNotice(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to change scheduling mode'); }
     finally { setWorking(false); }
   }
@@ -373,8 +373,8 @@ export default function InboxPage() {
       </div>
     </header>
 
-    {schedulingNotice && <div className="inbox-alert" role="status">{schedulingNotice}</div>}
-    {error && <div className="inbox-alert" role="alert"><div>{error}{detail && (/^Map this tattoo service to Square/.test(error) || /^Map this service to a \d+-minute Square variation/.test(error)) && <a className="inbox-error-action" href={`/settings/scheduling?artistId=${encodeURIComponent(detail.artist.id)}#service-mappings`}>Update Square service mapping →</a>}</div><button aria-label="Dismiss error" onClick={() => setError(null)}>×</button></div>}
+    {schedulingNotice && !error && <div className="inbox-alert inbox-toast" role="status">{schedulingNotice}<button aria-label="Dismiss notice" onClick={() => setSchedulingNotice(null)}>×</button></div>}
+    {error && <div className={selectedId ? "inbox-alert inbox-toast" : "inbox-alert"} role="alert"><div>{error}{detail && (/^Map this tattoo service to Square/.test(error) || /^Map this service to a \d+-minute Square variation/.test(error)) && <a className="inbox-error-action" href={`/settings/scheduling?artistId=${encodeURIComponent(detail.artist.id)}#service-mappings`}>Update Square service mapping →</a>}</div><button aria-label="Dismiss error" onClick={() => setError(null)}>×</button></div>}
     {setupShortcuts?.smsNumber && !dismissedSetupShortcuts.smsNumber && <div className="inbox-setup-shortcut inbox-number-banner">
       <a href="/settings/sms?tab=phone"><strong>Your SMS number</strong><span>{setupShortcuts.smsNumber}</span></a>
       <button type="button" className="inbox-setup-dismiss" onClick={() => dismissSetupShortcut("smsNumber")} aria-label="Dismiss SMS number banner" title="Dismiss on this device">×</button>
@@ -445,6 +445,11 @@ export default function InboxPage() {
               <header className="reply-panel-heading"><h3>Reply</h3><span>{detail.conversation.replyMode === 'DRAFT' ? 'Draft mode · Review before sending' : detail.conversation.mode === 'HUMAN' ? 'AI paused' : 'Studio reply'}</span></header>
               {draftNotice && <p role="status" className="reply-notice">{draftNotice}</p>}
               {detail.conversation.mode === 'CLOSED' ? <div className="composer-lock"><strong>Conversation closed</strong><button type="button" disabled={working} onClick={() => action('REOPEN')}>Reopen conversation</button></div> : <>
+                <form onSubmit={send} className="composer reply-composer">
+                  <label className="reply-editor-label" htmlFor="reply-editor">{reviewingDraft ? 'Maia draft · Review before sending' : estimateRevisionId ? 'Estimate reply · Review before sending' : 'Write a reply'}</label>
+                  <textarea id="reply-editor" ref={manualReplyRef} aria-label={reviewingDraft ? 'Edit Maia draft' : 'Reply as the studio'} value={replyBody} onChange={event => { if (reviewingDraft && detail.draft) setInlineDraft({ id: detail.draft.id, body: event.target.value }); else { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); } }} rows={2} placeholder={requiresReview ? 'Generate a draft to submit for owner review…' : 'Reply as the studio…'} maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason) || (requiresReview && !reviewingDraft)} />
+                  <div><span>{detail.smsReplyBlockReason ?? `${replyBody.length}/1600`}</span><button disabled={working || !replyBody.trim() || Boolean(detail.smsReplyBlockReason) || (requiresReview && (!reviewingDraft || inlineDraft?.id !== detail.draft?.id))}>{working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`}</button></div>
+                </form>
                 {!detail.booking && detail.quoteServices.length > 0 && (detail.conversation.mode === 'HUMAN' || detail.conversation.replyMode === 'DRAFT') && <>
                   <div className="reply-estimate" aria-label="Artist estimate">
                     <div>{detail.quote ? <><strong>${(detail.quote.priceCents / 100).toFixed(2)} · {detail.quote.durationMinutes} min</strong><span className="reply-estimate-status">{estimateLabel}</span></> : <strong>Artist estimate</strong>}</div>
@@ -472,11 +477,6 @@ export default function InboxPage() {
                     <details className="booking-options"><summary>Booking options</summary><label><input type="checkbox" checked={bookingAutomations} onChange={event=>setBookingAutomations(event.target.checked)}/>Use configured consent and reminders</label></details>
                   </form>}
                 </section>}
-                <form onSubmit={send} className="composer reply-composer">
-                  <label className="reply-editor-label" htmlFor="reply-editor">{reviewingDraft ? 'Maia draft · Review before sending' : estimateRevisionId ? 'Estimate reply · Review before sending' : 'Write a reply'}</label>
-                  <textarea id="reply-editor" ref={manualReplyRef} aria-label={reviewingDraft ? 'Edit Maia draft' : 'Reply as the studio'} value={replyBody} onChange={event => { if (reviewingDraft && detail.draft) setInlineDraft({ id: detail.draft.id, body: event.target.value }); else { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); } }} rows={2} placeholder={requiresReview ? 'Generate a draft to submit for owner review…' : 'Reply as the studio…'} maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason) || (requiresReview && !reviewingDraft)} />
-                  <div><span>{detail.smsReplyBlockReason ?? `${replyBody.length}/1600`}</span><button disabled={working || !replyBody.trim() || Boolean(detail.smsReplyBlockReason) || (requiresReview && (!reviewingDraft || inlineDraft?.id !== detail.draft?.id))}>{working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`}</button></div>
-                </form>
                 {requiresReview && <p className="reply-notice">A studio owner must approve and send your draft.</p>}
                 <details className="reply-help"><summary>How replies work</summary><p>{detail.conversation.replyMode === 'DRAFT' ? 'Maia suggestions stay unsent until reviewed. ' : ''}Send the estimate and wait for client acceptance before drafting dates. Dates are not reserved. After the client chooses, use Review booking to approve the time and prepare the deposit or confirmation reply.</p>{reviewingDraft && <button type="button" disabled={working} onClick={() => manageDraft(true)}>Discard Maia draft</button>}</details>
               </>}

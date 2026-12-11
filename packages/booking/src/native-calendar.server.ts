@@ -1,6 +1,6 @@
 import { and, eq, gt, gte, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/packages/db/src';
-import { calendarConnections, schedulingConnections, calendarTimeOff, appointments, artists, availabilityRules, organizations } from '@/packages/db/src/schema';
+import { calendarConnections, schedulingConnections, calendarTimeOff, appointments, artists, conversationEvents, availabilityRules, organizations } from '@/packages/db/src/schema';
 import { getAvailableSlots } from './availability';
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export async function lockArtistCalendar(tx:Transaction,organizationId:string,artistId:string) {
@@ -20,6 +20,18 @@ export async function nativeSlotAvailable(tx:Transaction,organizationId:string,a
   if(!Number.isInteger(minutes)||minutes<=0||startsAt<=now)return false;
   if(busy.length>0||timeOff.length>0)return false;
   if(skipBookableHours)return true;
+  // Keep an explicit staff approval valid through payment for the same appointment and time only.
+  if (excludeId) {
+    const [approval] = await tx.select({ id: conversationEvents.id }).from(conversationEvents)
+      .innerJoin(appointments, and(eq(appointments.id, excludeId), eq(appointments.organizationId, organizationId),
+        eq(appointments.artistId, artistId), eq(appointments.conversationId, conversationEvents.conversationId)))
+      .where(and(eq(conversationEvents.organizationId, organizationId), eq(conversationEvents.action, 'QUOTE_ACCEPTED'),
+        sql`${conversationEvents.details} ->> 'appointmentId' = ${excludeId}`,
+        sql`${conversationEvents.details} ->> 'staffTimeApproval' = 'true'`,
+        sql`${conversationEvents.details} ->> 'startsAt' = ${startsAt.toISOString()}`,
+        sql`${conversationEvents.details} ->> 'endsAt' = ${endsAt.toISOString()}`)).limit(1);
+    if (approval) return true;
+  }
   return getAvailableSlots(rules,[...busy,...timeOff],{from:startsAt,to:endsAt,durationMinutes:minutes,slotIntervalMinutes:1,timeZone:organization?.timezone||'UTC',now}).some(slot=>slot.startsAt.getTime()===startsAt.getTime());
 }
 

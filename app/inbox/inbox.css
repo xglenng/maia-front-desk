@@ -105,3 +105,6 @@
 .booking-options{font-size:10px;color:var(--muted)}.booking-options summary{cursor:pointer}.booking-options label{display:flex;align-items:center;gap:8px;padding-top:8px}.booking-options input{width:18px;height:18px;flex:none}
 .reply-composer textarea{min-height:64px;max-height:104px;resize:none}.reply-help{font-size:10px}.reply-panel-heading{padding:8px 12px}.reply-tools:empty{display:none}.composer-area>.audit-log{margin:6px 0 0;font-size:10px}
 @media(max-width:900px){.composer-area.draft-composer{max-height:none;overflow:visible;padding:8px 10px}.reply-composer textarea{min-height:60px;max-height:92px;font-size:16px}.reply-composer>div{padding:6px 10px}.reply-panel-heading h3{font-size:13px}.reply-panel-heading>span{font-size:10px}.booking-summary{padding:8px 10px}.booking-primary-actions button{min-height:38px}.reply-tools{padding:6px 10px}.reply-estimate{padding:6px 10px}}
+
+.inbox-alert.inbox-toast{position:fixed;inset:max(64px,env(safe-area-inset-top)) 12px auto;z-index:110;max-width:480px;margin:0 auto;padding:8px 12px;gap:8px;font-size:13px;box-shadow:0 4px 18px #0003}
+@media(max-width:900px){.conversation-open .composer-area.draft-composer{max-height:65dvh;overflow-y:auto}}

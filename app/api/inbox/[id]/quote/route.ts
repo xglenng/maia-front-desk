@@ -50,7 +50,7 @@ async function handlePOST(request: NextRequest, { params }: Context) {
       if (!await usesInternalScheduling(org, artistId)) return NextResponse.json({ error: 'Use Maia scheduling in Settings before drafting dates.' }, { status: 409 });
       try {
         const now = new Date();
-        const availability = await getSchedulingAvailability(org, artistId, { serviceId: quote.serviceId, durationMinutes: quote.durationMinutes, conversationId: id, from: now.toISOString(), to: new Date(now.getTime() + 14 * 86400000).toISOString(), now });
+        const availability = await getSchedulingAvailability(org, artistId, { serviceId: quote.serviceId, durationMinutes: quote.durationMinutes, searchOffGridStarts: true, conversationId: id, from: now.toISOString(), to: new Date(now.getTime() + 14 * 86400000).toISOString(), now });
         if (!['AVAILABLE', 'NO_AVAILABILITY'].includes(availability.status)) return NextResponse.json({ error: 'Availability could not be verified. Check Maia calendar hours and try again.' }, { status: 502 });
         const [organization] = await db.select({ timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, org)).limit(1);
         const currentQuote = await getConversationQuote(org, id);
@@ -58,7 +58,9 @@ async function handlePOST(request: NextRequest, { params }: Context) {
         const [source] = await db.select().from(messages).where(eq(messages.conversationId, id)).orderBy(desc(messages.createdAt)).limit(1);
         if (source?.senderType !== 'CLIENT') return NextResponse.json({ error: 'Wait for the client’s reply before drafting dates.' }, { status: 409 });
         const { context } = await resolveAuthenticatedMaiaAgentContext(request, { organizationId: org, artistId, clientId: access.row.client.id, conversationId: id });
-        const draft = await saveReplyDraft(context, datesDraft(availability.slots, organization?.timezone || 'UTC'), access.row.conversation.inboundVersion, source.id, undefined, true, quote.revisionId);
+        const body = datesDraft(availability.slots, organization?.timezone || 'UTC');
+        if (!body) return NextResponse.json({ error: `No verified ${quote.durationMinutes}-minute openings fit in the next 14 days. Check the assigned artist’s bookable hours, appointments, and time off.` }, { status: 409 });
+        const draft = await saveReplyDraft(context, body, access.row.conversation.inboundVersion, source.id, undefined, true, quote.revisionId);
         return NextResponse.json({ ok: true, draftId: draft.id });
       } catch { return NextResponse.json({ error: 'Could not prepare dates. The conversation may have changed; refresh and try again.' }, { status: 409 }); }
     }
