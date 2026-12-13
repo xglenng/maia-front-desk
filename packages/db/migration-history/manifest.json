@@ -1,0 +1,96 @@
+{
+  "0028_awesome_frank_castle": {
+    "sourceCommit": "dd5127249b052279a011d593c90fba729e24f1e9",
+    "sourcePath": "packages/db/drizzle/0028_awesome_frank_castle.sql",
+    "file": "packages/db/migration-history/0028_original.sql",
+    "sha256": "3f413faa7906210042f6eef0261cc52dd4be5ccfeab6c43d68aec2ff9014f35a",
+    "reason": "Original deployed DDL. Current journal file is the fresh-replay prerequisite check; preserve recorded legacy hashes."
+  },
+  "welcomeColumns": [
+    {
+      "column_name": "organization_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "column_name": "owner_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "column_name": "status",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": "'PENDING'::text"
+    },
+    {
+      "column_name": "run_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "column_default": "now()"
+    },
+    {
+      "column_name": "attempt_count",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": "0"
+    },
+    {
+      "column_name": "lock_token",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "lock_expires_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "first_send_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "email_payload",
+      "data_type": "jsonb",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "last_error_code",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "sent_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "column_default": "now()"
+    },
+    {
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "column_default": "now()"
+    }
+  ],
+  "welcomeConstraints": [
+    "CHECK ((attempt_count >= 0))",
+    "FOREIGN KEY (organization_id) REFERENCES organizations(id)",
+    "FOREIGN KEY (owner_id, organization_id) REFERENCES users(id, organization_id)",
+    "PRIMARY KEY (organization_id)",
+    "CHECK ((status = ANY (ARRAY['PENDING'::text, 'PROCESSING'::text, 'RETRY'::text, 'SENT'::text, 'FAILED'::text, 'DELIVERY_UNKNOWN'::text])))"
+  ]
+}

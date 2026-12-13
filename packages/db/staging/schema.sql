@@ -1,5 +1,5 @@
 -- Synthetic staging bootstrap only; not a production migration.
--- schema-source-sha256: 5317babd08276bb879da032fbae660c780693ad42b23bf85721e70a9cfc09155
+-- schema-source-sha256: cefa37a000bb51a98a7cdb1b4e59a34bfb761a57a045a31393dcac3203cc1ad2
 CREATE TABLE "a2p_campaigns" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -149,7 +149,7 @@ CREATE TABLE "artists" (
 	CONSTRAINT "artists_appointment_reminder_short_notice_check" CHECK ("artists"."appointment_reminder_short_notice_mode" IN ('SKIP', 'SEND_AFTER_DELAY')),
 	CONSTRAINT "artists_appointment_waiver_send_minutes_check" CHECK ("artists"."appointment_waiver_send_minutes" IN (60, 120, 240, 360, 720)),
 	CONSTRAINT "artists_aftercare_followup_hours_check" CHECK ("artists"."aftercare_followup_hours" IN (12, 24, 48, 72)),
-	CONSTRAINT "artists_review_followup_hours_check" CHECK ("artists"."review_followup_hours" IN (24, 48, 72, 168))
+	CONSTRAINT "artists_review_followup_hours_check" CHECK ("artists"."review_followup_hours" IN (2, 24, 48, 72, 168))
 );
 --> statement-breakpoint
 CREATE TABLE "auth_credentials" (

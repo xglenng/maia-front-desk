@@ -22,7 +22,7 @@ test('review follow-ups use artist settings, completion timing and unsent scoped
   const {GET,PUT}=await import('../../../app/api/automations/settings/route');
   const org=randomUUID(),other=randomUUID(),artist=randomUUID(),peer=randomUUID(),client=randomUUID(),appt=randomUUID(),conv=randomUUID(),owner=randomUUID();
   await local.query("INSERT INTO organizations(id,name,slug) VALUES($1,'Synthetic Studio','review-test'),($2,'Other','review-other')",[org,other]);
-  await local.query("INSERT INTO artists(id,organization_id,display_name,ai_mode,receptionist_enabled,review_followup_enabled,review_followup_hours,google_review_url,review_followup_message) VALUES($1,$2,'Artist','DRAFT',true,true,24,'https://g.page/r/fixture/review','Thanks for visiting!'),($3,$4,'Foreign','DRAFT',true,false,24,null,null)",[artist,org,peer,other]);
+  await local.query("INSERT INTO artists(id,organization_id,display_name,ai_mode,receptionist_enabled,review_followup_enabled,review_followup_hours,google_review_url,review_followup_message) VALUES($1,$2,'Artist','DRAFT',true,true,2,'https://g.page/r/fixture/review','Thanks for visiting!'),($3,$4,'Foreign','DRAFT',true,false,24,null,null)",[artist,org,peer,other]);
   await local.query("INSERT INTO clients(id,organization_id,first_name,phone,sms_opt_in,sms_consent_status) VALUES($1,$2,'Synthetic','+12025550123',true,'OPTED_IN')",[client,org]);
   await local.query("INSERT INTO conversations(id,organization_id,artist_id,client_id,channel,status,ai_enabled,ai_reply_mode,inbound_version) VALUES($1,$2,$3,$4,'SMS','OPEN',true,'DRAFT',1)",[conv,org,artist,client]);
   await local.query("INSERT INTO messages(conversation_id,sender_type,role,content,created_at) VALUES($1,'CLIENT','user','Thanks',now()-interval '2 minutes'),($1,'ARTIST','assistant','See you soon',now()-interval '1 minute')",[conv]);
@@ -30,7 +30,7 @@ test('review follow-ups use artist settings, completion timing and unsent scoped
   await local.query("INSERT INTO appointments(id,organization_id,artist_id,client_id,conversation_id,starts_at,ends_at,status,completed_at,price_cents,deposit_cents,deposit_status,scheduling_provider) VALUES($1,$2,$3,$4,$5,'2035-01-08T21:00:00Z','2035-01-08T22:00:00Z','COMPLETED',$6,0,0,'NOT_REQUIRED','INTERNAL')",[appt,org,artist,client,conv,completedAt]);
   await scheduleAppointmentCompletionFollowups(appt,completedAt);await scheduleAppointmentCompletionFollowups(appt,completedAt);
   let rows=(await local.query("SELECT * FROM automation_jobs WHERE appointment_id=$1 AND type='REVIEW_FOLLOWUP'",[appt])).rows;
-  assert.equal(rows.length,1);assert.equal(rows[0].run_at.toISOString(),'2035-01-09T22:00:00.000Z');
+  assert.equal(rows.length,1);assert.equal(rows[0].run_at.toISOString(),'2035-01-09T00:00:00.000Z');
   const lock=randomUUID();await local.query("UPDATE automation_jobs SET status='PROCESSING',lock_token=$2 WHERE id=$1",[rows[0].id,lock]);
   const [job]=await db.select().from(automationJobs).where(eq(automationJobs.id,rows[0].id));
   assert.equal((await processAppointmentAutomationJob(job)).status,'COMPLETED');
@@ -77,10 +77,10 @@ test('review follow-ups use artist settings, completion timing and unsent scoped
   const req=(method:string,body?:unknown)=>new NextRequest('http://localhost/api/automations/settings',{method,headers:{origin:'http://localhost',cookie:`inkflow_session=${token}`,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
   const settings=await (await GET(req('GET'),{})).json();assert.equal(settings.artists.length,1);
   const {id,displayName,...values}=settings.selected;
-  assert.equal((await PUT(req('PUT',{artistId:id,...values,reviewFollowupHours:24}),{})).status,200);
+  assert.equal((await PUT(req('PUT',{artistId:id,...values,reviewFollowupHours:2}),{})).status,200);
   assert.equal((await PUT(req('PUT',{artistId:peer,...values}),{})).status,404);
   assert.equal((await PUT(req('PUT',{artistId:id,...values,googleReviewUrl:'https://evil.example/review'}),{})).status,400);
-  assert.equal((await PUT(req('PUT',{artistId:id,...values,reviewFollowupHours:2}),{})).status,400);
+  assert.equal((await PUT(req('PUT',{artistId:id,...values,reviewFollowupHours:3}),{})).status,400);
   const {GET:website}=await import('../../../app/api/studio/website/route');
   const oldOrigin=process.env.MAIA_INVOICE_PUBLIC_URL;process.env.MAIA_INVOICE_PUBLIC_URL='https://app.maia.gavakatasoftware.com';
   try{
