@@ -21,3 +21,20 @@ Previously delivered emails cannot be rewritten. Persisted retry payloads remain
 unchanged to preserve provider idempotency. No migration or production data update
 is needed. Roll back the application commit if necessary; database state and
 existing subscriptions are unchanged.
+
+## Automatic refresh after sign-in
+
+When an unverified owner reaches the verification page without a token, the page
+makes an authenticated, same-origin `ensure` POST. This also covers passkey sign-in.
+GET requests remain read-only. A valid existing link is reused; only a missing or
+expired link (or changed owner email) is replaced. A single conditional database
+update combines expiry and cooldown checks, so concurrent arrivals cannot generate
+duplicate emails. Refreshes with a valid link do not consume resend-rate allowance.
+Explicit Resend still observes the existing one-minute cooldown and hourly limit.
+
+The page identifies the signed-in owner email and distinguishes a newly sent email
+from a previously requested link. Delivery failure remains an error, never a
+success notice. A mismatched link never triggers automatic delivery. The user can
+explicitly discard it and verify the signed-in account, or sign out to use the
+original recipient's account. No production emails need to be sent for deployment
+verification; delivery and concurrency tests use mocked email and disposable data.

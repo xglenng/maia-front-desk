@@ -8,16 +8,16 @@ export class EmailVerificationRequired extends Error {
   constructor(){super('Verify your studio owner email before starting a trial or activating messaging.');}
 }
 export async function studioEmailStatus(organizationId:string){
-  const {rows}=await pool.query(`SELECT v.owner_id,v.verified_at,v.email,u.email AS current_email,c.active
+  const {rows}=await pool.query(`SELECT v.owner_id,v.verified_at,v.email,v.expires_at,v.token_hash,v.last_requested_at,u.email AS current_email,c.active
     FROM studio_email_verifications v LEFT JOIN users u ON u.id=v.owner_id AND u.organization_id=v.organization_id
     LEFT JOIN auth_credentials c ON c.user_id=u.id WHERE v.organization_id=$1`,[organizationId]);
   // Existing studios have no verification record and are deliberately grandfathered.
-  const row=rows[0];return {required:Boolean(row),verified:!row||Boolean(row.verified_at&&row.active&&row.email===row.current_email?.trim().toLowerCase())};
+  const row=rows[0];return {required:Boolean(row),verified:!row||Boolean(row.verified_at&&row.active&&row.email===row.current_email?.trim().toLowerCase()),email:row?.current_email?.trim().toLowerCase()||null,linkActive:Boolean(row?.token_hash&&row.expires_at&&new Date(row.expires_at)>new Date()&&row.email===row.current_email?.trim().toLowerCase())};
 }
 export async function requireStudioEmailVerified(organizationId:string){
   if(!(await studioEmailStatus(organizationId)).verified)throw new EmailVerificationRequired();
 }
-export async function requestStudioEmailVerification(organizationId:string,ownerId:string,selection:{plan?:string;aiAddon?:boolean}={}){
+export async function requestStudioEmailVerification(organizationId:string,ownerId:string,selection:{plan?:string;aiAddon?:boolean;onlyIfExpired?:boolean}={}){
   const origin=emailOrigin();
   if(origin.protocol!=='https:'||origin.username||origin.password||!process.env.RESEND_API_KEY||!process.env.AUTH_EMAIL_FROM)throw Error('Verification email is not configured');
   const config={origin:origin.origin,apiKey:process.env.RESEND_API_KEY,from:process.env.AUTH_EMAIL_FROM};
@@ -30,14 +30,15 @@ export async function requestStudioEmailVerification(organizationId:string,owner
     WHERE v.organization_id=$1 AND v.owner_id=$2 AND u.id=v.owner_id AND u.organization_id=v.organization_id AND u.role='OWNER' AND c.active=true
       AND (v.verified_at IS NULL OR v.email<>lower(btrim(u.email)))
       AND (v.last_requested_at IS NULL OR v.last_requested_at<now()-interval '1 minute')
-    RETURNING v.email`,[organizationId,ownerId,hash]);
+      AND (NOT $4::boolean OR v.token_hash IS NULL OR v.expires_at IS NULL OR v.expires_at<=now() OR v.email<>lower(btrim(u.email)))
+    RETURNING v.email`,[organizationId,ownerId,hash,selection.onlyIfExpired===true]);
   if(!rows.length)return {sent:false};
   const query=new URLSearchParams({owner:ownerId,plan:isPlanId(selection.plan)?selection.plan:'starter',...(selection.aiAddon&&selection.plan!=='premium'?{ai:'1'}:{})});
   const url=`${config.origin}/verify-email?${query}#token=${raw}`;
   try{
     const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json','Idempotency-Key':`studio-email-verification/${hash}`},body:JSON.stringify({from:config.from,to:[rows[0].email],subject:'Verify your Maia studio email',text:`Verify your email to start your Maia trial and activate messaging:\n\n${url}\n\nThis link expires in 30 minutes and can be used once. If you did not create this studio, ignore this email.`}),signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw Error('Email provider rejected verification');
-    return {sent:true};
+    return {sent:true,email:rows[0].email as string};
   }catch{
     // A timeout may still deliver; retaining the token makes that email usable.
     console.error('Studio verification email delivery failed');
