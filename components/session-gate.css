@@ -49,3 +49,13 @@ html[data-theme=dark] .launch-splash img{filter:none}
 .session-menu-actions :is(a,button):focus-visible,.session-account-panel .session-signout:focus-visible,.session-notifications summary:focus-visible{outline:2px solid #68509b;outline-offset:2px}
 .session-account-panel .session-signout{margin-top:8px}
 @media(max-width:700px){.session-notifications-panel{position:fixed;top:58px;right:12px}.session-account-panel{max-height:calc(100dvh - 150px)}}
+
+.trial-setup-shell{max-width:1080;margin:0 auto;padding:12px 16px}
+.trial-setup-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0 20px;border-bottom:1px solid var(--maia-line)}
+.trial-setup-brand{font-size:24px;font-weight:700;text-decoration:none}
+.trial-setup-account{display:flex;align-items:center;justify-content:flex-end;gap:14px;min-width:0}
+.trial-setup-account>span{font-size:14px;color:var(--maia-muted);overflow-wrap:anywhere}
+.trial-signout{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;min-height:44px;padding:10px 16px;border:1px solid var(--maia-line);border-radius:999px;background:#fff;color:var(--maia-ink);font:inherit;font-weight:600}
+.trial-signout svg{width:18px;height:18px}
+.trial-plan-link{display:inline-flex;align-items:center;min-height:44px;padding:4px 0;font-weight:600;text-underline-offset:4px}
+@media(max-width:600px){.trial-setup-account{gap:8px;flex-wrap:wrap}.trial-setup-account>span{font-size:12px;flex-basis:100%;text-align:right}.trial-setup-header{align-items:flex-start}.trial-signout{padding:8px 14px}}

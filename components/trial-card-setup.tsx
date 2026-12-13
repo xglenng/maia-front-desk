@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import {loadStripe} from '@stripe/stripe-js/pure';
 import {billingSelection,BILLING_PLANS,monthlyTotal,type PlanId} from '@/packages/billing/plans';
@@ -41,10 +42,10 @@ export default function TrialCardSetup(){
   <h1>Start your 30-day free trial</h1>
   {plan&&selection&&<p><strong>{plan.name}{selection.aiAddon?' + AI':''} · $0 for 30 days, then ${monthlyTotal(selection.plan,selection.aiAddon)/100}/month USD.</strong> Cancel before the trial ends to avoid subscription charges.</p>}
   <p>Add your debit or credit card below. Your trial begins when you complete setup.</p>
-  <p><a href={'/settings/billing?'+query}>Change plan</a></p>
+  <p><Link href={'/settings/billing?'+query} className="trial-plan-link">← Change plan</Link></p>
   <p role="status">{status}</p>
   {error&&<div role="alert"><p>{error}</p><button onClick={()=>setAttempt(v=>v+1)} style={{padding:'12px 18px'}}>Retry card setup</button></div>}
   <div ref={container} aria-label="Secure Stripe trial checkout" style={{background:'#fff',borderRadius:12,overflow:'hidden'}}/>
-  <p><a href={'/settings/billing?'+query}>Cancel and return to plans</a></p>
+  <p><Link href={'/settings/billing?'+query} className="trial-plan-link">Cancel and return to plans</Link></p>
  </section>;
 }
