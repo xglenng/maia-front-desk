@@ -36,6 +36,7 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
   // Apply the actual incremental migration to the prior schema, preserving legacy Stripe rows.
   await local.query(execFileSync('git',['show','a746126:packages/db/staging/schema.sql'],{encoding:'utf8'}));
   await local.query(readFileSync('packages/db/drizzle/0043_teammate_deactivation.sql','utf8'));
+  await local.query(readFileSync('packages/db/drizzle/0046_studio_email_verification.sql','utf8'));
   const org=randomUUID(),foreign=randomUUID(),owner=randomUUID(),staff=randomUUID(),otherOwner=randomUUID(),artist=randomUUID(),secondArtist=randomUUID(),foreignArtist=randomUUID();
   await local.query("INSERT INTO organizations(id,name,slug) VALUES($1,'Synthetic owner','first'),($2,'Foreign owner','second')",[org,foreign]);
   await local.query("INSERT INTO users(id,organization_id,email,name,role) VALUES($1,$2,'owner@example.test','Owner','OWNER'),($3,$2,'artist@example.test','Staff','ARTIST'),($4,$5,'foreign@example.test','Foreign','OWNER')",[owner,org,staff,otherOwner,foreign]);
@@ -102,6 +103,38 @@ test('artist processors, invoice lifecycle, historical routing and refunds remai
    assert.equal((await invoicesPOST(req('/api/invoices',body),undefined)).status,200);
    const share=createInvoiceShareUrl(issued);assert.ok(readInvoiceShareToken(share.split('/').at(-1)!));assert.equal((await publicInvoiceShare(share.split('/').at(-1)!))?.processor,'SQUARE');
    const pdf=await previewGET(req('/api/invoices/preview?invoiceId='+issued.id),undefined);assert.equal(pdf.status,200);assert.equal(pdf.headers.get('content-type'),'application/pdf');
+  });
+  await t.test('inbox invoice preview and preparation isolate tenants, use service price and never send or charge',async()=>{
+   const {POST:inboxInvoice}=await import('@/app/api/inbox/[id]/invoice/route');
+   const client=randomUUID(),conversation=randomUUID(),service=randomUUID();
+   await local.query("INSERT INTO clients(id,organization_id,first_name,email) VALUES($1,$2,'Invoice review','review@example.test')",[client,org]);
+   await local.query("INSERT INTO conversations(id,organization_id,artist_id,client_id,channel,status,ai_enabled,ai_reply_mode) VALUES($1,$2,$3,$4,'SMS','OPEN',false,'DRAFT')",[conversation,org,artist,client]);
+   await local.query("INSERT INTO services(id,organization_id,artist_id,name,service_type,pricing_type,duration_minutes,base_price_cents,deposit_type) VALUES($1,$2,$3,'Review service','TATTOO','FIXED',60,100,'NONE')",[service,org,artist]);
+   const invoke=(body:unknown,who='owner')=>inboxInvoice(req('/api/inbox/'+conversation+'/invoice',body,who),{params:Promise.resolve({id:conversation})});
+   const body={action:'PREVIEW',serviceId:service};
+   assert.equal((await invoke(body,'foreign')).status,404);
+   assert.equal((await invoke({...body,serviceId:randomUUID()})).status,404);
+   const preview=await invoke(body);assert.equal(preview.status,200);const terms=await preview.json();assert.equal(terms.amountCents,100);assert.equal(terms.depositRequired,false);
+   assert.equal((await invoke({...body,action:'PREPARE',fingerprint:'stale'})).status,409);
+   const prepare={...body,action:'PREPARE',fingerprint:terms.fingerprint};
+   const first=await invoke(prepare);assert.equal(first.status,200,JSON.stringify(await first.clone().json()));const drafted=await first.json();assert.match(drafted.reply,/\$1.00/);assert.match(drafted.paymentUrl,/\/i\//);
+   const retry=await invoke(prepare);assert.equal(retry.status,200);assert.equal((await retry.json()).invoiceId,drafted.invoiceId);
+   const saved=(await local.query('SELECT status,sms_status,email_status,total_cents FROM studio_invoices WHERE id=$1',[drafted.invoiceId])).rows[0];assert.equal(saved.status,'OPEN');assert.equal(saved.sms_status,'NOT_SENT');assert.equal(saved.email_status,'NOT_SENT');assert.equal(saved.total_cents,100);
+   assert.equal((await local.query('SELECT count(*)::int n FROM messages WHERE conversation_id=$1',[conversation])).rows[0].n,0);
+   assert.equal((await local.query('SELECT count(*)::int n FROM appointments WHERE conversation_id=$1',[conversation])).rows[0].n,0);
+   await local.query("UPDATE services SET deposit_type='FIXED',deposit_amount_cents=50 WHERE id=$1",[service]);
+   const blocked=await invoke(body);assert.equal(blocked.status,409);assert.match((await blocked.json()).error,/Approve the client-selected date/);
+   assert.equal((await invoke(prepare)).status,409);
+   const appointment=randomUUID(),revision=randomUUID();
+   await local.query("INSERT INTO appointments(id,organization_id,artist_id,client_id,conversation_id,service_id,starts_at,ends_at,status,price_cents,deposit_cents,deposit_status,payment_provider,scheduling_provider) VALUES($1,$2,$3,$4,$5,$6,'2035-01-09T19:00:00Z','2035-01-09T20:00:00Z','PAYMENT_PENDING',100,50,'PENDING','SQUARE','INTERNAL')",[appointment,org,artist,client,conversation,service]);
+   await local.query("INSERT INTO conversation_events(organization_id,conversation_id,action,details) VALUES($1,$2,'QUOTE_ACCEPTED',$3)",[org,conversation,JSON.stringify({revisionId:revision,serviceId:service,priceCents:100,durationMinutes:60,appointmentId:appointment,bookingId:appointment,startsAt:'2035-01-09T19:00:00Z',endsAt:'2035-01-09T20:00:00Z'})]);
+   await local.query("INSERT INTO payments(organization_id,appointment_id,provider,square_connection_id,square_merchant_id,square_location_id,square_environment,provider_checkout_session_id,provider_checkout_link_id,checkout_url,amount_cents,status) VALUES($1,$2,'square',$3,'merchant','loc',$4,'existing-deposit-order','existing-deposit-link',$5,50,'PENDING')",[org,appointment,c.id,testEnvironment,'https://'+invoiceHost+'/existing-deposit']);
+   const depositReview=await invoke(body);assert.equal(depositReview.status,200);const depositTerms=await depositReview.json();assert.equal(depositTerms.amountCents,50);
+   const countBefore=(await local.query('SELECT count(*)::int n FROM studio_invoices')).rows[0].n;
+   const depositResponse=await invoke({...body,action:'PREPARE',fingerprint:depositTerms.fingerprint});assert.equal(depositResponse.status,200,JSON.stringify(await depositResponse.clone().json()));const depositDraft=await depositResponse.json();assert.equal(depositDraft.reusedBookingPayment,true);assert.match(depositDraft.reply,/deposit is required to confirm/);
+   assert.equal((await local.query('SELECT count(*)::int n FROM studio_invoices')).rows[0].n,countBefore);
+   assert.equal((await local.query('SELECT status,deposit_status FROM appointments WHERE id=$1',[appointment])).rows[0].status,'PAYMENT_PENDING');
+   assert.equal((await local.query('SELECT count(*)::int n FROM messages WHERE conversation_id=$1',[conversation])).rows[0].n,0);
   });
   await t.test('Square SMS uses compact branded share page with tenant logo and never contacts Twilio',async()=>{
    const client=randomUUID(),logo=randomUUID();

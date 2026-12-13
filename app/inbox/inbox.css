@@ -148,3 +148,5 @@
 .ai-assistance-toggle[aria-checked=true] .ai-assistance-toggle-track>span{transform:translateX(18px)}
 .ai-assistance-toggle:focus-visible{outline:2px solid var(--violet);outline-offset:4px;border-radius:5px}
 @media(prefers-reduced-motion:reduce){.ai-assistance-toggle-track,.ai-assistance-toggle-track>span{transition:none}}
+
+.reply-invoice-review{padding:12px}.reply-invoice-review h4{font-size:14px;margin:0 0 10px}.reply-invoice-review label{display:grid;gap:6px;font-size:12px}.reply-invoice-review select{width:100%;min-width:0;min-height:44px;font:inherit;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}

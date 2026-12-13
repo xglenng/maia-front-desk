@@ -38,6 +38,7 @@ type Detail = {
   schedulingProvider: string;
   smsReplyBlockReason: string | null;
   quote?: { revisionId?: string; action: string; serviceId: string; priceCents: number; durationMinutes: number; bookingId?: string; startsAt?: string };
+  invoiceServices: Array<{id:string;name:string}>;
   quoteServices: Array<{ id: string; name: string; durationMinutes: number; basePriceCents: number | null }>;
   conversation: InboxItem & { humanTakeoverAt: string | null; externalParticipantId: string | null };
   artist: { id: string; displayName: string; calendarColor: string | null; aiMode: string; requiresSupervisorApproval: boolean };
@@ -107,6 +108,19 @@ export default function InboxPage() {
   const [bookingAutomations, setBookingAutomations] = useState(true);
   useEffect(() => { setManualComposerOpen(false); setInlineDraft(null); setEstimateEditorOpen(false); }, [selectedId]);
   const [quoteService, setQuoteService] = useState("");
+  const [invoiceOpen,setInvoiceOpen]=useState(false),[invoiceService,setInvoiceService]=useState('');
+  const [invoicePreview,setInvoicePreview]=useState<{serviceName:string;amountCents:number;depositRequired:boolean;fingerprint:string}|null>(null);
+  useEffect(()=>{setInvoiceOpen(false);setInvoicePreview(null);setInvoiceService('');},[selectedId]);
+  async function prepareConversationInvoice(prepare=false){
+    if(!selectedId||!invoiceService||working)return;
+    setWorking(true);setError(null);
+    try{
+      const result=await json<{serviceName:string;amountCents:number;depositRequired:boolean;fingerprint:string;reply?:string}>(await fetch(`/api/inbox/${selectedId}/invoice`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:prepare?'PREPARE':'PREVIEW',serviceId:invoiceService,...(prepare?{fingerprint:invoicePreview?.fingerprint}:{})})}));
+      if(prepare&&result.reply){setDraft(result.reply);setEstimateRevisionId(null);setManualComposerOpen(true);setInvoiceOpen(false);setInvoicePreview(null);setDraftNotice('Square payment link prepared. Review the unsent reply. Nothing charged or sent.');window.requestAnimationFrame(()=>manualReplyRef.current?.focus());}
+      else setInvoicePreview(result);
+    }catch(cause){setError(cause instanceof Error?cause.message:'Could not prepare invoice. Nothing was sent.');setInvoicePreview(null);}
+    finally{setWorking(false);}
+  }
   const manualReplyRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const dismiss = (event: PointerEvent) => {
@@ -475,8 +489,9 @@ export default function InboxPage() {
                 <form onSubmit={send} className="composer reply-composer">
                   <label className="reply-sr-only" htmlFor="reply-editor">{reviewingDraft ? 'Maia draft · Review before sending' : estimateRevisionId ? 'Estimate reply · Review before sending' : 'Write a reply'}</label>
                   <details className="reply-composer-options"><summary aria-label="Reply options" title="Reply options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><div className="reply-options-menu">
-                    {!detail.booking && detail.quoteServices.length > 0 && (detail.conversation.mode === 'HUMAN' || detail.conversation.replyMode === 'DRAFT') && (!detail.quote || hasUnbookedEstimate) && <button type="button" disabled={working || requiresReview} aria-expanded={estimateEditorOpen} aria-controls="reply-estimate-editor" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');openEstimateEditor();}}>{detail.quote ? 'Edit estimate' : 'Add estimate'}</button>}
+                {!detail.booking && detail.quoteServices.length > 0 && (detail.conversation.mode === 'HUMAN' || detail.conversation.replyMode === 'DRAFT') && (!detail.quote || hasUnbookedEstimate) && <button type="button" disabled={working || requiresReview} aria-expanded={estimateEditorOpen} aria-controls="reply-estimate-editor" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');openEstimateEditor();}}>{detail.quote ? 'Edit estimate' : 'Add estimate'}</button>}
                   {hasUnbookedEstimate && !requiresReview && detail.estimateProgress.status === 'UNSENT' && estimateRevisionId!==detail.quote?.revisionId && <button type="button" disabled={working || Boolean(detail.smsReplyBlockReason)} onClick={prepareEstimateReply}>Prepare estimate</button>}
+                    {!requiresReview&&detail.conversation.replyMode==='DRAFT'&&<button type="button" disabled={working} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');setInvoiceService(detail.quote?.serviceId||detail.invoiceServices[0]?.id||'');setInvoicePreview(null);setInvoiceOpen(value=>!value);}}>Draft invoice</button>}
                     <span>Saving an estimate does not send a message.</span>
                   </div></details>
                   <div className="reply-input-shell">
@@ -485,6 +500,7 @@ export default function InboxPage() {
                   </div>
                   <p className="reply-character-count">{detail.smsReplyBlockReason ?? `${replyBody.length}/1600`}</p>
                 </form>
+                    {invoiceOpen&&<section className="reply-estimate-editor reply-invoice-review" aria-label="Draft invoice"><h4>Draft Square invoice</h4><label>Service<select aria-label="Invoice service" disabled={working} value={invoiceService} onChange={event=>{setInvoiceService(event.target.value);setInvoicePreview(null);}}><option value="">Choose service</option>{detail.invoiceServices.map(service=><option key={service.id} value={service.id}>{service.name}</option>)}</select></label>{invoicePreview&&<p><strong>{invoicePreview.serviceName} · ${(invoicePreview.amountCents/100).toFixed(2)}</strong> · {invoicePreview.depositRequired?'Deposit required before confirmation':'Full service price'}</p>}<p>Prepares a Square payment link and an unsent reply for review. No notification or automatic charge. Deposit bookings stay awaiting payment.</p><div className="reply-tools"><button type="button" disabled={working||!invoiceService} onClick={()=>prepareConversationInvoice(Boolean(invoicePreview))}>{working?'Preparing…':invoicePreview?'Prepare invoice & reply':'Review amount'}</button><button type="button" disabled={working} onClick={()=>setInvoiceOpen(false)}>Cancel</button></div></section>}
                 {!detail.booking && detail.quoteServices.length > 0 && (detail.conversation.mode === 'HUMAN' || detail.conversation.replyMode === 'DRAFT') && <>
                   <div className={`reply-estimate ${!detail.quote?'reply-estimate-empty':''}`} aria-label="Artist estimate">
                     <div>{detail.quote ? <><strong>${(detail.quote.priceCents / 100).toFixed(2)} · {detail.quote.durationMinutes} min</strong><span className="reply-estimate-status">{estimateLabel}</span></> : <strong>Artist estimate</strong>}</div>
