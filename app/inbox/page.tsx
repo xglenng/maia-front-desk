@@ -108,6 +108,23 @@ export default function InboxPage() {
   useEffect(() => { setManualComposerOpen(false); setInlineDraft(null); setEstimateEditorOpen(false); }, [selectedId]);
   const [quoteService, setQuoteService] = useState("");
   const manualReplyRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      document.querySelectorAll<HTMLDetailsElement>('.conversation-options[open], .reply-composer-options[open]').forEach(menu => {
+        if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+      });
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      document.querySelectorAll<HTMLDetailsElement>('.conversation-options[open], .reply-composer-options[open]').forEach(menu => {
+        menu.open = false; menu.querySelector('summary')?.focus();
+      });
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); };
+  }, []);
+
   const [quotePrice, setQuotePrice] = useState("");
   const [quoteDuration, setQuoteDuration] = useState("");
   const [squareBookingId, setSquareBookingId] = useState("");
@@ -422,11 +439,10 @@ export default function InboxPage() {
             <div className="chat-person" style={{borderLeft:`4px solid ${artistColor(detail.artist.id,detail.artist.calendarColor)}`,paddingLeft:12}}><span className="thread-avatar large">{initials(detail.client.name)}</span><div><h2>{detail.client.name}</h2><p>{detail.conversation.channel === "SMS" ? detail.client.phone ?? "No phone" : `${detail.conversation.channel} · ${detail.conversation.externalParticipantId ?? "Unknown sender"}`} · {detail.artist.displayName}</p></div></div>
             <div className="chat-actions">
               <span className={`mode-badge ${detail.conversation.mode.toLowerCase()}`}>{detail.conversation.status === "BOOKING_LINKED" ? "Booked" : detail.conversation.status === "QUOTE_APPROVED" ? "Estimate approved" : detail.conversation.status === "AWAITING_QUOTE" ? "Awaiting quote" : detail.conversation.mode === "AI" ? detail.conversation.replyMode === 'DRAFT' ? 'AI drafting' : "AI responding" : detail.conversation.mode === "HUMAN" ? "AI off" : "Closed"}</span>
-              {features?.aiReplies&&detail.conversation.mode !== "CLOSED" && <button role="switch" aria-checked={detail.conversation.aiEnabled} aria-label="AI replies" disabled={working} onClick={() => action(detail.conversation.aiEnabled ? "TAKE_OVER" : "RETURN_TO_AI")} className="ai-btn">AI {detail.conversation.aiEnabled ? 'on' : 'off'}</button>}
-              <details className="conversation-options" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}><summary aria-label="Conversation options" title="Conversation options"><UiIcon name="wand" /></summary><div className="conversation-options-panel">
-              {features?.aiReplies&&<label className="reply-mode-label">Reply mode<select aria-label="Conversation reply mode" value={detail.conversation.aiReplyMode || 'DEFAULT'} disabled={working || detail.artist.requiresSupervisorApproval} onChange={event => changeReplyMode(event.target.value)}><option value="DEFAULT">Use artist default</option><option value="ASSISTED">Automatic replies</option><option value="DRAFT">Draft for review</option></select></label>}
+              <details className="conversation-options" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}><summary aria-label="Conversation settings" title="Conversation settings"><UiIcon name="settings" /></summary><div className="conversation-options-panel">              {features?.aiReplies&&detail.conversation.mode !== "CLOSED" && <button role="switch" aria-checked={detail.conversation.aiEnabled} aria-label="AI assistance for this conversation" disabled={working} onClick={() => action(detail.conversation.aiEnabled ? "TAKE_OVER" : "RETURN_TO_AI")} className="ai-btn">{detail.conversation.aiEnabled ? 'Pause AI assistance' : 'Enable AI assistance'}</button>}<p className="draft-mode-note">{detail.conversation.aiEnabled ? 'AI assistance is enabled.' : 'AI assistance is paused. You can still generate a draft manually.'}</p>
+              {features?.aiReplies&&<label className="reply-mode-label">When AI assistance is enabled<select aria-label="Conversation reply mode" value={detail.conversation.aiReplyMode || 'DEFAULT'} disabled={working || detail.artist.requiresSupervisorApproval} onChange={event => changeReplyMode(event.target.value)}><option value="DEFAULT">Use artist default</option><option value="ASSISTED">Send automatically</option><option value="DRAFT">Draft only · review before sending</option></select></label>}
               {detail.quote?.action === "QUOTE_AI_SCHEDULING" && <button disabled={working} className="plain-btn" onClick={() => quoteScheduling("MANUAL_SCHEDULE")}>Book manually</button>}
-                <p className="draft-mode-note">{detail.artist.requiresSupervisorApproval ? 'Owner approval required. Automatic replies are disabled.' : 'Applies only to this conversation.'} Artist default: {detail.artist.aiMode === 'DRAFT' ? 'Draft for review' : 'Automatic replies'}.</p>
+                <p className="draft-mode-note">{detail.artist.requiresSupervisorApproval ? 'Owner approval required. Automatic replies are disabled.' : 'Applies only to this conversation.'} Artist default: {detail.artist.aiMode === 'DRAFT' ? 'Draft only · review before sending' : 'Send automatically'}.</p>
               {detail.conversation.mode === "CLOSED" ? <button disabled={working} onClick={() => action("REOPEN")} className="plain-btn">Reopen</button> : <button disabled={working} onClick={() => action("CLOSE")} className="plain-btn">Close conversation</button>}
               </div></details>
             </div>
