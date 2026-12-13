@@ -15,4 +15,4 @@ const sharedSettingsPaths=new Set([
  '/api/twilio/port','/api/twilio/port/status','/api/twilio/portability',
 ]);
 export function sharedStudioSettingsPath(path:string){return sharedSettingsPaths.has(path)||/^\/api\/services\/[a-f0-9-]{36}$/i.test(path);}
-export function ownerSettingsPage(path:string){return path==='/settings/team'||path==='/banking'||path==='/settings/payments'||path.startsWith('/settings/payments/');}
+export function ownerSettingsPage(path:string){return path==='/settings/billing/card'||path==='/settings/billing'||path==='/settings/team'||path==='/banking'||path==='/settings/payments'||path.startsWith('/settings/payments/');}

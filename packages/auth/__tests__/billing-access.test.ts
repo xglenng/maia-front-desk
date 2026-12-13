@@ -20,4 +20,5 @@ test('subscription routes require the studio owner and reject foreign tenant req
  assert.equal((await POST(request({promoCode:'invalid'}),undefined)).status,400);
  assert.equal((await POST(request({promoCode:3}),undefined)).status,400);
  assert.equal((await POST(request({aiAddon:'true'}),undefined)).status,400);
+ assert.equal((await POST(request({embedded:'true'}),undefined)).status,400);
 });

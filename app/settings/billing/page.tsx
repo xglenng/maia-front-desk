@@ -12,10 +12,10 @@ export default function Billing(){
  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
  useEffect(()=>{const selection=billingSelection(window.location.search);setPlan(selection.plan);setAiAddon(selection.aiAddon);const abort=new AbortController();fetch('/api/billing',{cache:'no-store',signal:abort.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to load billing.');setConfig(data);}).catch(reason=>{if(!abort.signal.aborted)setError(reason.message);});return()=>abort.abort();},[]);
  async function submit(event:FormEvent){event.preventDefault();await beginCheckout(plan);}
- async function beginCheckout(selectedPlan:PlanId){if(!config?.enabled){setError('Subscription checkout is not available yet.');return;}if(busy)return;setBusy(true);setError('');try{
-  const response=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan:selectedPlan,aiAddon:selectedPlan===plan&&aiAddon&&selectedPlan!=='premium'})});const data=await response.json();if(!response.ok){if(data.verificationUrl)setVerificationUrl(data.verificationUrl);throw Error(data.error||'Unable to open billing.');}
-  const url=new URL(data.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('Invalid billing destination.');window.location.assign(url.href);
- }catch(reason){setError(reason instanceof Error?reason.message:'Unable to open billing.');setBusy(false);}}
+ async function beginCheckout(selectedPlan:PlanId){
+  if(!config?.enabled){setError('Subscription checkout is not available yet.');return;}
+  window.location.assign('/settings/billing/card?'+new URLSearchParams({plan:selectedPlan,...(selectedPlan===plan&&aiAddon&&selectedPlan!=='premium'?{ai:'1'}:{})}));
+ }
  useEffect(()=>{
   if(new URLSearchParams(window.location.search).get('checkout')!=='complete')return;
   let active=true;const refresh=async()=>{try{const r=await fetch('/api/auth/session',{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(active&&data.access?.state==='ready')window.location.replace('/');}catch{}};
@@ -31,7 +31,7 @@ export default function Billing(){
  <p><strong>{selected.name}: ${monthlyTotal(plan,aiAddon)/100} USD/month after your trial.</strong> Stripe shows the exact trial end date and recurring charge before you confirm. A payment method is required; cancel before the trial ends to avoid subscription charges.</p>
  <p>Client payment processing fees are separate from your Maia subscription.</p>
  {!available&&<p role="status">This plan is temporarily unavailable. Contact Maia support.</p>}
- <button disabled={busy||!available} style={{padding:'12px 20px',minHeight:44}}>{busy?'Opening Stripe…':'Continue to Stripe / manage subscription'}</button></>}
+ <button disabled={busy||!available} style={{padding:'12px 20px',minHeight:44}}>{busy?'Opening Stripe…':'Continue to card setup / manage subscription'}</button></>}
  </form>{config&&!config.enabled&&<p>Subscription checkout is not available yet. Contact Maia support; your account has not been subscribed.</p>}
  {error&&<p role="alert">{error}</p>}{verificationUrl&&<p><a href={verificationUrl}>Verify your email to continue</a></p>}</main>;
 }

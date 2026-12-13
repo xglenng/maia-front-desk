@@ -42,8 +42,8 @@ export async function studioAccess(organizationId:string):Promise<StudioAccess>{
   const config=billingConfiguration(),key=JSON.stringify([organizationId,config.testMode,config.prices,config.aiAddonPriceId,config.tieredStartsAt]);
   const old=cache.get(key);if(old&&old.until>Date.now())return old.value;
   if(cache.size>1000)for(const [k,v]of cache)if(v.until<=Date.now())cache.delete(k);
-  const value=(async():Promise<StudioAccess>=>config.enabled&&await subscriptionHasCard(getStripe(),organizationId,config)?{state:'ready',next:'/'}:{state:'checkout_required',next:'/settings/billing'})().catch(():StudioAccess=>({state:'unavailable',next:'/settings/billing'}));
+  const value=(async():Promise<StudioAccess>=>config.enabled&&await subscriptionHasCard(getStripe(),organizationId,config)?{state:'ready',next:'/'}:{state:'checkout_required',next:'/settings/billing/card'})().catch(():StudioAccess=>({state:'unavailable',next:'/settings/billing/card'}));
   cache.set(key,{until:Date.now()+5000,value});return value;
- }catch{return {state:'unavailable',next:'/settings/billing'};}
+ }catch{return {state:'unavailable',next:'/settings/billing/card'};}
 }
 export async function requireStudioAccess(organizationId:string){const access=await studioAccess(organizationId);if(access.state!=='ready')throw new StudioAccessRequired(access);}

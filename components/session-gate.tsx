@@ -128,7 +128,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
         if (userRef.current) {
           setSessionError('Your session expired. Copy any unsaved work before signing in again.');
         } else {
-          window.location.replace(path === '/onboarding' || path === '/help' ? `/login?next=${encodeURIComponent(path)}` : '/login');
+          window.location.replace(path === '/onboarding' || path === '/help' || path === '/settings/billing/card' ? `/login?next=${encodeURIComponent(path+(path==='/settings/billing/card'?window.location.search:''))}` : '/login');
         }
         return;
       }

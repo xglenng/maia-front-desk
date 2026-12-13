@@ -12,7 +12,8 @@ export async function POST(request:NextRequest){
   const body=await request.json();
   if(body?.action==='complete'){
    if(await verificationRateLimited('complete',120))return NextResponse.json({error:'Too many attempts. Try again later.'},{status:429,headers});
-   if(typeof body.token!=='string'||!await completeStudioEmailVerification(body.token))return NextResponse.json({error:'This link is invalid or expired. Request a new verification email.'},{status:400,headers});
+   const current=await identity(request);
+   if(typeof body.token!=='string'||!await completeStudioEmailVerification(body.token,current?{ownerId:current.id,organizationId:current.organization_id}:undefined))return NextResponse.json({error:'This link is invalid or expired. Request a new verification email.'},{status:400,headers});
    return NextResponse.json({verified:true,message:'Email verified. You can now start your trial and activate messaging.'},{headers});
   }
   if(body?.action!=='resend')return NextResponse.json({error:'Invalid request'},{status:400,headers});

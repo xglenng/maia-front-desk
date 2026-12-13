@@ -23,8 +23,18 @@ Unit/security suite, TypeScript checks, Next.js build, and disposable PostgreSQL
 
 ## Access gate follow-up
 
-The initial email-only release allowed ordinary setup and dashboard access. The follow-up closes that gap on browser navigation, protected JSON/multipart APIs, custom logo/usage routes, public booking requests, and shared outbound/AI entry points. Unverified owners return to `/verify-email`; verified owners without a valid card-backed subscription return to `/settings/billing`. Staff see an owner-setup notice. Existing studios without a verification row remain exempt and do not depend on Stripe availability for base access.
+The initial email-only release allowed ordinary setup and dashboard access. The follow-up closes that gap on browser navigation, protected JSON/multipart APIs, custom logo/usage routes, public booking requests, and shared outbound/AI entry points. Unverified owners return to `/verify-email`; verified owners without a valid card-backed subscription return to `/settings/billing/card`. Staff see an owner-setup notice. Existing studios without a verification row remain exempt and do not depend on Stripe availability for base access.
 
 Checkout explicitly collects a card. Access checks validate tenant metadata, plan prices, subscription status/trial expiry, customer binding and the saved card's ownership and mode. Stripe failures fail closed for new studios. Results cache for five seconds; email verification is checked fresh. Checkout return polls the session until entitlement confirmation and then opens Maia. Selected plan/AI options are preserved through the verification email. No additional migration is required.
 
 The obsolete dashboard verification banner and duplicate invoice navigation item were removed. These checks use mock providers and disposable databases; they do not create a live subscription or send customer messages.
+
+## Embedded trial checkout
+
+Verification now sends the signed-in owner directly to `/settings/billing/card` with the selected plan and optional AI add-on. Opening an email on another device requires sign-in, with only a validated local billing destination preserved. A different signed-in owner cannot redeem another studio's token. Existing subscriptions continue through the billing portal and are never replaced or extended.
+
+The card screen automatically requests an embedded Checkout Session. Stripe.js mounts Stripe's own iframe; Maia never receives card numbers or CVC. The server requires a same-mode `MAIA_BILLING_PUBLISHABLE_KEY` (or existing `STRIPE_PUBLISHABLE_KEY`). This key is public browser configuration and must match the platform billing Stripe account. Secret billing credentials remain server-only. No schema migration is needed.
+
+Sessions use `ui_mode=embedded`, card collection, and `redirect_on_completion=never`. They retain the 30-day trial and existing server-side access checks. Completion callbacks only start a server-status poll; they do not grant access. Pending sessions resume under the studio advisory lock. Changing plan, add-on or hosted/embedded presentation expires the prior open session before replacement, and uses a distinct idempotency key. A completion race fails closed. Closing the iframe or returning to plans does not start a subscription; an abandoned session expires normally or is expired when the selection changes.
+
+Deployment requires the correct publishable key before routing signup to card setup. Validate the actual Stripe iframe without confirming a live trial or making a charge. Unit/provider mocks and disposable PostgreSQL cover embedded parameters, protected secrets, resumed sessions, concurrent requests, mode changes, price/tenant validation and preservation of existing subscriptions. Keep production draft settings unchanged and do not send customer messages during release checks.

@@ -20,3 +20,6 @@ native/ios/build/
 
 # Private disposable Square local database
 .env.square-local.json
+
+# Private local embedded checkout configuration
+.env.embedded-checkout.local

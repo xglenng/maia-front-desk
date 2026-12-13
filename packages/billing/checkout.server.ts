@@ -7,8 +7,10 @@ import {billingConfiguration,requestedTrial} from './policy';
 const headers={'Cache-Control':'private, no-store'};
 
 // Provider dependency is explicit so billing is tested without live calls.
-export async function openSubscriptionCheckout(user:Identity,input:{promoCode?:string;plan?:PlanId;aiAddon?:boolean},stripe:Stripe,config=billingConfiguration()) {
+export async function openSubscriptionCheckout(user:Identity,input:{promoCode?:string;plan?:PlanId;aiAddon?:boolean;embedded?:boolean},stripe:Stripe,config=billingConfiguration()) {
   const {origin}=config;
+  const embedded=input.embedded===true;
+  if(embedded&&!config.embeddedAvailable)return NextResponse.json({error:'Secure card setup is not configured yet.'},{status:503,headers});
   const planId=input.plan??'starter';
   if(!isPlanId(planId))return NextResponse.json({error:'Choose a valid plan.'},{status:400,headers});
   const plan=BILLING_PLANS.find(item=>item.id===planId)!;
@@ -62,12 +64,22 @@ export async function openSubscriptionCheckout(user:Identity,input:{promoCode?:s
     if(sessions.has_more)throw Error('Billing checkout history needs review');
     const existing = sessions.data.find(session => session.mode === 'subscription' && session.metadata?.maiaBillingStudio === user.organization_id);
     if (existing?.status === 'complete') throw Error('Trial checkout is still syncing');
-    if (existing?.status === 'open' && existing.url) {
-      if(existing.metadata?.maiaPlanCatalog===BILLING_CATALOG_VERSION&&(existing.metadata?.maiaAiAddon==='true')===aiAddon&&(existing.metadata?.maiaOffer||'')===offer&&(existing.metadata?.maiaPlan||'starter')===planId)return NextResponse.json({url:existing.url},{headers});
-      // A changed selection must not leave an older payable checkout open.
+    async function checkoutResponse(session:Stripe.Checkout.Session){
+      if(embedded){
+        if(session.ui_mode!=='embedded'||session.metadata?.maiaBillingStudio!==user.organization_id||session.customer!==customer.id)throw Error('Embedded checkout scope mismatch');
+        const full=session.client_secret?session:await stripe.checkout.sessions.retrieve(session.id);
+        if(full.ui_mode!=='embedded'||full.metadata?.maiaBillingStudio!==user.organization_id||full.customer!==customer.id||full.status!=='open'||!full.client_secret)throw Error('Embedded checkout is unavailable');
+        return NextResponse.json({clientSecret:full.client_secret,publishableKey:config.publishableKey},{headers});
+      }
+      if(!session.url)throw Error('Missing trial checkout URL');
+      return NextResponse.json({url:session.url},{headers});
+    }
+    if (existing?.status === 'open') {
+      const sameMode=embedded?existing.ui_mode==='embedded':existing.ui_mode!=='embedded';
+      if(sameMode&&existing.metadata?.maiaPlanCatalog===BILLING_CATALOG_VERSION&&(existing.metadata?.maiaAiAddon==='true')===aiAddon&&(existing.metadata?.maiaOffer||'')===offer&&(existing.metadata?.maiaPlan||'starter')===planId)return checkoutResponse(existing);
+      // Changing plan or presentation must leave only one payable session.
       try{const expired=await stripe.checkout.sessions.expire(existing.id);if(expired.status!=='expired')throw Error('Checkout changed');}
       catch{return NextResponse.json({error:'The previous checkout changed. Refresh billing before trying again.'},{status:409,headers});}
-
     }
     const trial=requestedTrial(input.promoCode,config.promoEnabled,Math.floor(Date.now()/1000));
 
@@ -79,11 +91,9 @@ export async function openSubscriptionCheckout(user:Identity,input:{promoCode?:s
       payment_method_collection:'always',
       payment_method_types:['card'],
       subscription_data: { ...trial, trial_settings:{end_behavior:{missing_payment_method:'cancel'}}, metadata: { maiaBillingStudio: user.organization_id,maiaOffer:offer,maiaPlan:planId,maiaPlanCatalog:BILLING_CATALOG_VERSION,maiaAiAddon:String(aiAddon) } },
-      success_url: returnUrl+'&checkout=complete',
-      cancel_url: returnUrl,
-    }, { idempotencyKey: `${lockKey}:checkout:${existing?.id ?? 'first'}:${BILLING_CATALOG_VERSION}:${planId}:${aiAddon?'ai':'no-ai'}:${offer||'standard'}` });
-    if (!session.url) throw Error('Missing trial checkout URL');
-    return NextResponse.json({ url: session.url }, { headers });
+      ...(embedded?{ui_mode:'embedded' as const,redirect_on_completion:'never' as const}:{success_url:returnUrl+'&checkout=complete',cancel_url:returnUrl}),
+    }, { idempotencyKey: `${lockKey}:checkout:${existing?.id ?? 'first'}:${BILLING_CATALOG_VERSION}:${planId}:${aiAddon?'ai':'no-ai'}:${offer||'standard'}${embedded?':embedded':''}` });
+    return checkoutResponse(session);
   } finally {
     try {
       await lock.query('SELECT pg_advisory_unlock(hashtextextended($1,0))', [lockKey]);

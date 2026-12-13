@@ -68,6 +68,7 @@ test('verification protects trials and messaging, preserves existing studios and
   await local.query("UPDATE studio_email_verifications SET last_requested_at=now()-interval '2 minutes' WHERE organization_id=$1",[newOrg]);
   await Promise.all([requestStudioEmailVerification(newOrg,row.owner_id),requestStudioEmailVerification(newOrg,row.owner_id)]);assert.equal(sends.length,2,'Concurrent resends send once');
   const second=sends[1].body.text.match(/#token=([a-f0-9]{64})/)[1];assert.equal(await completeStudioEmailVerification(raw),false,'Resend invalidates old link');
+  assert.equal(await completeStudioEmailVerification(second,{ownerId:owner,organizationId:org}),false,'A different signed-in studio cannot redeem this link');
   const answers=await Promise.all([completeStudioEmailVerification(second),completeStudioEmailVerification(second)]);assert.deepEqual(answers.sort(),[false,true]);assert.equal((await studioEmailStatus(newOrg)).verified,true);
   // Email verification alone does not unlock messaging; card-backed access is tested separately.
   await local.query("UPDATE users SET email='changed@example.test' WHERE id=$1",[row.owner_id]);assert.equal((await studioEmailStatus(newOrg)).verified,false,'Changing email requires re-verification');

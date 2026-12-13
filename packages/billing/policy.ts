@@ -9,8 +9,10 @@ export function billingConfiguration(env: Record<string,string|undefined> = proc
   const prices:Record<PlanId,string|undefined>={starter:env.MAIA_STRIPE_STARTER_PRICE_ID||priceId,professional:env.MAIA_STRIPE_PROFESSIONAL_PRICE_ID,premium:env.MAIA_STRIPE_PREMIUM_PRICE_ID};
   let origin='';
   try { const url=new URL(env.MAIA_BILLING_APP_URL||env.NEXT_PUBLIC_APP_URL||''); if(!url.username&&!url.password&&(url.protocol==='https:'||(testMode&&url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname))))origin=url.origin; } catch {}
+  const publishableKey=env.MAIA_BILLING_PUBLISHABLE_KEY||env.STRIPE_PUBLISHABLE_KEY||'';
+  const embeddedAvailable=(testMode?/^pk_test_[A-Za-z0-9]+$/:/^pk_live_[A-Za-z0-9]+$/).test(publishableKey);
   const tieredStartsAt=env.MAIA_TIERED_BILLING_STARTS_AT;
-  return {tieredStartsAt,aiAddonPriceId:env.MAIA_STRIPE_AI_ADDON_PRICE_ID,enabled:Boolean(tieredBillingStartsAt(tieredStartsAt)&&Object.values(prices).some(Boolean)&&origin&&(testMode||(liveMode&&env.MAIA_BILLING_ENABLED==='true'))),testMode,priceId:prices.starter,prices,origin,portalConfigurationId:env.MAIA_STRIPE_PORTAL_CONFIGURATION_ID,promoEnabled:false};
+  return {publishableKey,embeddedAvailable,tieredStartsAt,aiAddonPriceId:env.MAIA_STRIPE_AI_ADDON_PRICE_ID,enabled:Boolean(tieredBillingStartsAt(tieredStartsAt)&&Object.values(prices).some(Boolean)&&origin&&(testMode||(liveMode&&env.MAIA_BILLING_ENABLED==='true'))),testMode,priceId:prices.starter,prices,origin,portalConfigurationId:env.MAIA_STRIPE_PORTAL_CONFIGURATION_ID,promoEnabled:false};
 }
 export function threeMonthTrialEnd(startSeconds:number) {
   const start=new Date(startSeconds*1000),end=new Date(start);
