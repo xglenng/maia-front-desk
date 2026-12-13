@@ -119,3 +119,23 @@
 .reply-tools button{min-height:34px;padding:5px 9px}
 .reply-help{padding:4px 12px}
 @media(max-width:900px){.reply-composer textarea{min-height:120px;max-height:32dvh;font-size:16px}.reply-composer>div{padding:6px 10px}.reply-estimate,.reply-tools{padding:5px 10px}.reply-panel-heading>span{font-size:10px}.reply-tools button{font-size:11px}.reply-help{padding:4px 10px}}
+
+/* Message composer: accessible icon controls inside the input outline. */
+.reply-composer{display:grid;grid-template-columns:40px minmax(0,1fr);gap:6px 8px;padding:10px 12px;overflow:visible;align-items:end}
+.reply-composer>.reply-input-shell{position:relative;display:block;padding:0;background:#fff;border:1px solid var(--line);border-radius:18px;min-width:0;overflow:hidden}
+.reply-composer .reply-input-shell textarea{padding:12px 14px 58px;min-height:120px;background:transparent}
+.reply-inline-actions{position:absolute;right:6px;bottom:6px;display:flex;gap:6px;align-items:center}
+.reply-composer .reply-inline-actions button{display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;cursor:pointer}
+.reply-composer .reply-inline-actions .reply-draft-icon{background:#f4f0ff;color:#57418d}
+.reply-inline-actions svg,.reply-composer-options svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.reply-composer-options{position:relative;align-self:end;margin-bottom:7px}
+.reply-composer-options summary{list-style:none;width:40px;height:44px;display:grid;place-items:center;cursor:pointer;background:#f2efeb;border-radius:50%;color:var(--ink)}
+.reply-composer-options summary::-webkit-details-marker{display:none}
+.reply-options-menu{position:absolute;bottom:54px;left:0;width:min(250px,65vw);z-index:12;padding:8px;display:grid;gap:6px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px #0002}
+.reply-composer .reply-options-menu button{text-align:left;background:#faf9f7;color:var(--ink);font:inherit;font-size:13px;min-height:44px}
+.reply-options-menu>span{padding:4px;font-size:11px}
+.reply-character-count{grid-column:2;font-size:10px;color:var(--muted);margin:0 4px}
+.reply-estimate-empty{display:none}
+.reply-composer-options summary:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+@media(max-width:900px){.reply-composer{padding:8px;gap:4px 6px}.reply-composer>.reply-input-shell{padding:0}.reply-composer .reply-input-shell textarea{padding:10px 12px 58px}}
+.reply-panel:has(.reply-composer-options[open]){overflow:visible}
