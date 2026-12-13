@@ -1,3 +1,4 @@
+import {requireStudioEmailVerified} from '@/packages/auth/email-verification.server';
 import { reopenAfterClientMessage } from '@/packages/inbox/inbound-reopen.server';
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@db/index";
@@ -17,6 +18,7 @@ export async function processSocialInbound(event: SocialInboundEvent, origin: st
   const routing=await resolveChannelRouting(event.provider,event.externalAccountId);
   if(!routing.connection)return {accepted:false,reason:routing.reason} as const;
   const connection=routing.connection;
+  await requireStudioEmailVerified(connection.organizationId);
   if (!connection?.accessTokenEncrypted) return { accepted: false, reason: "connection_not_found" } as const;
   await db.update(channelConnections).set({ lastWebhookAt: new Date(), lastError: null, updatedAt: new Date() }).where(eq(channelConnections.id, connection.id));
   const [duplicate] = await db.select({ id: messages.id }).from(messages).where(eq(messages.externalMessageId, event.externalMessageId)).limit(1);

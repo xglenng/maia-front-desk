@@ -41,7 +41,7 @@ test('preflight refuses invalid encryption, missing credentials, mocks and misma
 test('actual owner endpoint refuses configuration before any provider call or resource write', async t => {
   config(t); delete process.env.TWILIO_ENCRYPTION_KEY;
   const org = '11111111-1111-4111-8111-111111111111', artist = '22222222-2222-4222-8222-222222222222';
-  t.mock.method(pool, 'query', async () => ({ rows: [{ id: org, organization_id: org, role: 'OWNER' }], rowCount: 1 }));
+  t.mock.method(pool, 'query', async (sql:string) => sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({ rows: [{ id: org, organization_id: org, role: 'OWNER' }], rowCount: 1 }));
   t.mock.method(db, 'select', (() => ({ from: (table: unknown) => ({ innerJoin: () => ({ innerJoin: () => ({ where: () => ({ limit: async () => table === legalCustomerAccounts ? [{ legalCustomerId: 'customer', accountId: 'account', accountSid: 'AC' + 'b'.repeat(32), status: 'ACTIVE' }] : [] }) }) }), where: async () => table === organizations ? [{ id: org, name: 'Synthetic Studio' }] : table === artists ? [{ id: artist, organizationId: org, displayName: 'Synthetic Artist' }] : [] }) })) as never);
   let writes = 0, calls = 0;
   t.mock.method(db, 'insert', (() => { writes++; throw new Error('Unexpected write'); }) as never);
@@ -57,7 +57,7 @@ test('partial live setup resumes the existing number without purchasing another'
   const account = { id: 'account', accountSid: 'AC' + 'b'.repeat(32), authTokenEncrypted: encryptSecret('synthetic-child-token'), status: 'ACTIVE' };
   const number = { id: 'number', phoneNumber: '+15555550123', twilioAccountId: account.id, twilioPhoneNumberSid: 'PN' + 'd'.repeat(32), twilioMessagingServiceSid: null };
   const service = { id: 'service', serviceSid: 'MG' + 'c'.repeat(32), twilioAccountId: account.id, status: 'ACTIVE' };
-  t.mock.method(pool, 'query', async () => ({ rows: [{ id: org, organization_id: org, role: 'OWNER' }], rowCount: 1 }));
+  t.mock.method(pool, 'query', async (sql:string) => sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({ rows: [{ id: org, organization_id: org, role: 'OWNER' }], rowCount: 1 }));
   t.mock.method(db, 'select', (() => ({ from: (table: unknown) => ({ innerJoin: () => ({ innerJoin: () => ({ where: () => ({ limit: async () => table === legalCustomerAccounts ? [{ legalCustomerId: 'customer', accountId: 'account', accountSid: 'AC' + 'b'.repeat(32), status: 'ACTIVE' }] : [] }) }) }), where: async () => table === organizations ? [{ id: org, name: 'Synthetic Studio' }] : table === artists ? [{ id: artist, displayName: 'Synthetic Artist' }] : table === twilioAccounts ? [account] : table === phoneNumbers ? [number] : [] }) })) as never);
   let created = 0, updates = 0;
   t.mock.method(db, 'insert', ((table: unknown) => { assert.equal(table, twilioMessagingServices); created++; return { values: () => ({ returning: async () => [service] }) }; }) as never);
@@ -77,7 +77,7 @@ test('partial live setup resumes the existing number without purchasing another'
 test('unbound live artist cannot create an account or make provider requests', async t => {
   config(t);
   const org='11111111-1111-4111-8111-111111111111', artist='22222222-2222-4222-8222-222222222222';
-  t.mock.method(pool,'query',async()=>({rows:[{id:org,organization_id:org,role:'OWNER'}],rowCount:1}));
+  t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({rows:[{id:org,organization_id:org,role:'OWNER'}],rowCount:1}));
   t.mock.method(db,'select',(()=>({from:(table:unknown)=>({
     where:async()=>table===organizations?[{id:org,name:'Synthetic'}]:table===artists?[{id:artist,displayName:'Synthetic'}]:[],
     innerJoin:()=>({innerJoin:()=>({where:()=>({limit:async()=>[]})})})

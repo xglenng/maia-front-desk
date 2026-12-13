@@ -1,3 +1,4 @@
+import {requireStudioEmailVerified} from '@/packages/auth/email-verification.server';
 import {isConsentService,consentFormMatchesService} from '@/packages/waivers/selection';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
 import { getConversationQuote } from '@/packages/inbox/quote-state.server';
@@ -229,6 +230,7 @@ async function processAiResponse(job: ClaimedAutomationJob, payload: Record<stri
     if (!connection?.accessTokenEncrypted) throw new Error('Meta channel connection is no longer active.');
     const accessToken = decryptComplianceSecret(connection.accessTokenEncrypted);
     try {
+      await requireStudioEmailVerified(job.organizationId);
       const sent = await sendMetaMessage({ externalAccountId: connection.externalAccountId, recipientId: conversation.externalParticipantId, accessToken, text: resultMessage.content });
       await db.update(messages).set({ externalMessageId: sent.message_id ?? sent.id ?? null, metadata: { ...(resultMessage?.metadata as Record<string, unknown> ?? {}), automationJobId: job.id, channel: job.channel.toLowerCase(), source: 'ai-receptionist', provider: job.channel.toLowerCase(), status: 'sent' } }).where(eq(messages.id, resultMessage.id));
     } catch (error) {

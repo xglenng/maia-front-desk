@@ -31,7 +31,8 @@ test('signup PostgreSQL transactions, identity constraints, and concurrency', {s
       CREATE TABLE auth_credentials(user_id uuid PRIMARY KEY REFERENCES users(id),password_hash text,active boolean);
       CREATE TABLE artists(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid REFERENCES organizations(id),user_id uuid REFERENCES users(id),display_name text,ai_mode text);
       CREATE TABLE auth_sessions(token_hash text PRIMARY KEY,user_id uuid REFERENCES users(id),expires_at timestamptz);
-      CREATE TABLE auth_login_attempts(key text PRIMARY KEY,attempts integer,reset_at timestamptz);`);
+      CREATE TABLE auth_login_attempts(key text PRIMARY KEY,attempts integer,reset_at timestamptz);
+      CREATE TABLE studio_email_verifications(organization_id uuid PRIMARY KEY REFERENCES organizations(id),owner_id uuid REFERENCES users(id),email text,verified_at timestamptz,token_hash text,expires_at timestamptz,last_requested_at timestamptz);`);
     t.mock.method(pool,'query',local.query.bind(local));
     t.mock.method(pool,'connect',local.connect.bind(local));
     const migration=readFileSync('packages/db/drizzle/0003_signup_identity_uniqueness.sql','utf8');

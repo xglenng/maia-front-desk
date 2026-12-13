@@ -6,7 +6,7 @@ import {GET,POST} from '@/app/api/billing/route';
 const org='11111111-1111-4111-8111-111111111111';
 test('subscription routes require the studio owner and reject foreign tenant requests and invalid codes',async t=>{
  let role='OWNER';
- t.mock.method(pool,'query',async()=>({rows:[{id:'owner',organization_id:org,role,email:'owner@example.test',name:'Owner'}],rowCount:1}) as never);
+ t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({rows:[{id:'owner',organization_id:org,role,email:'owner@example.test',name:'Owner'}],rowCount:1}) as never);
  const prior={...process.env};
  Object.assign(process.env,{MAIA_TIERED_BILLING_STARTS_AT:'2026-12-01T00:00:00Z',STRIPE_SECRET_KEY:'sk_test_synthetic',MAIA_STRIPE_PRICE_ID:'price_synthetic',NEXT_PUBLIC_APP_URL:'http://localhost',MAIA_THREE_MONTH_PROMO_ENABLED:'true'});
  t.after(()=>{for(const key of ['MAIA_TIERED_BILLING_STARTS_AT','STRIPE_SECRET_KEY','MAIA_STRIPE_PRICE_ID','NEXT_PUBLIC_APP_URL','MAIA_THREE_MONTH_PROMO_ENABLED']){if(prior[key]===undefined)delete process.env[key];else process.env[key]=prior[key];}});

@@ -323,6 +323,13 @@
       "when": 1796860800000,
       "tag": "0045_review_followup_two_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797033600000,
+      "tag": "0046_studio_email_verification",
+      "breakpoints": true
     }
   ]
 }

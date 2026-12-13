@@ -1,6 +1,7 @@
 'use client';
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
+import EmailVerificationNotice from './email-verification-notice';
 import UiIcon from './ui-icon';
 import SetupReturn from './setup-return';
 import './session-gate.css';
@@ -25,6 +26,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
   path === '/login' ||
   path === '/forgot-password' ||
   path === '/reset-password' ||
+  path === '/verify-email' ||
   path === '/signup' ||
   path === '/join' ||
   path === '/install' ||
@@ -227,6 +229,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       <a href="/?view=Clients" aria-current={path==='/'&&dashboardView==='Clients'?'page':undefined}><UiIcon name="clients"/>Clients</a>
       <a href="/more" aria-current={path==='/more'||path==='/help'||path==='/items'||path.startsWith('/settings')?'page':undefined}><UiIcon name="more"/>More</a>
     </nav>
+    <EmailVerificationNotice organizationId={user.organization_id}/>
     <Fragment key={pageRefresh.generation}>{children}</Fragment>
     <SetupReturn path={path} user={user} />
   </RefreshContext.Provider></SessionContext.Provider>;

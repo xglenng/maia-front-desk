@@ -25,7 +25,7 @@ import {complianceProfiles,twilioAccounts} from '../../db/src/schema';
 
 test('owner adoption without a prebound account never tries parent credentials or provider calls',async(t)=>{
   const org='11111111-1111-4111-8111-111111111111';
-  t.mock.method(pool,'query',async()=>({rows:[{id:org,organization_id:org,role:'OWNER'}],rowCount:1}));
+  t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({rows:[{id:org,organization_id:org,role:'OWNER'}],rowCount:1}));
   t.mock.method(db,'select',(()=>({from:(table:unknown)=>{
     const rows=table===complianceProfiles?[{organizationId:org}]:[];
     const chain={where:()=>chain,limit:async()=>rows,then:(resolve:(rows:unknown[])=>unknown)=>Promise.resolve(rows).then(resolve)};
@@ -54,7 +54,7 @@ test('adoption endpoint checks senders before writes and activates one primary',
   try {
     const account={id:'account-a',organizationId:org,artistId:'artist-a',accountSid,authTokenEncrypted:encryptSecret('fake-token'),status:'ACTIVE'};
     const service={id:'service-a',organizationId:org,artistId:'artist-a',twilioAccountId:account.id,serviceSid};
-    t.mock.method(pool,'query',async()=>({rows:[{id:org,organization_id:org,role:'OWNER'}],rowCount:1}));
+    t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({rows:[{id:org,organization_id:org,role:'OWNER'}],rowCount:1}));
     const chain=(rows:unknown[])=>{
       const result={where:()=>result,limit:()=>Promise.resolve(rows),for:()=>Promise.resolve(rows),then:(resolve:(r:unknown[])=>unknown)=>Promise.resolve(rows).then(resolve)};
       return result;

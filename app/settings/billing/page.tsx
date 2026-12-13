@@ -8,10 +8,11 @@ export default function Billing(){
  const [config,setConfig]=useState<{enabled:boolean;testMode:boolean;promoEnabled:boolean;plans:{id:PlanId;available:boolean}[]}|null>(null);
  const [plan,setPlan]=useState<PlanId>('starter');
  const [aiAddon,setAiAddon]=useState(false);
+ const [verificationUrl,setVerificationUrl]=useState('');
  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
  useEffect(()=>{const selection=billingSelection(window.location.search);setPlan(selection.plan);setAiAddon(selection.aiAddon);const abort=new AbortController();fetch('/api/billing',{cache:'no-store',signal:abort.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to load billing.');setConfig(data);}).catch(reason=>{if(!abort.signal.aborted)setError(reason.message);});return()=>abort.abort();},[]);
  async function submit(event:FormEvent){event.preventDefault();if(busy)return;setBusy(true);setError('');try{
-  const response=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan,aiAddon:aiAddon&&plan!=='premium'})});const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to open billing.');
+  const response=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan,aiAddon:aiAddon&&plan!=='premium'})});const data=await response.json();if(!response.ok){if(data.verificationUrl)setVerificationUrl(data.verificationUrl);throw Error(data.error||'Unable to open billing.');}
   const url=new URL(data.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('Invalid billing destination.');window.location.assign(url.href);
  }catch(reason){setError(reason instanceof Error?reason.message:'Unable to open billing.');setBusy(false);}}
  const selected=BILLING_PLANS.find(item=>item.id===plan)!;
@@ -26,5 +27,5 @@ export default function Billing(){
  {!available&&<p role="status">This plan is temporarily unavailable. Contact Maia support.</p>}
  <button disabled={busy||!available} style={{padding:'12px 20px',minHeight:44}}>{busy?'Opening Stripe…':'Continue to Stripe / manage subscription'}</button></>}
  </form>{config&&!config.enabled&&<p>Subscription checkout is not available yet. Contact Maia support; your account has not been subscribed.</p>}
- {error&&<p role="alert">{error}</p>}<p><a href="/onboarding">Continue studio setup</a></p></main>;
+ {error&&<p role="alert">{error}</p>}{verificationUrl&&<p><a href={verificationUrl}>Verify your email to continue</a></p>}<p><a href="/onboarding">Continue studio setup</a></p></main>;
 }

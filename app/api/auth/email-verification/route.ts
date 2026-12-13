@@ -1,0 +1,25 @@
+import {NextRequest,NextResponse} from 'next/server';
+import {identity,sameOrigin} from '@/packages/auth/server';
+import {completeStudioEmailVerification,requestStudioEmailVerification,studioEmailStatus,verificationRateLimited} from '@/packages/auth/email-verification.server';
+const headers={'Cache-Control':'no-store'};
+export async function GET(request:NextRequest){
+ const user=await identity(request);if(!user)return NextResponse.json({error:'Sign in required'},{status:401,headers});
+ try{return NextResponse.json(await studioEmailStatus(user.organization_id),{headers});}catch{return NextResponse.json({error:'Verification status is unavailable.'},{status:503,headers});}
+}
+export async function POST(request:NextRequest){
+ if(!sameOrigin(request))return NextResponse.json({error:'Invalid request origin'},{status:403,headers});
+ try{
+  const body=await request.json();
+  if(body?.action==='complete'){
+   if(await verificationRateLimited('complete',120))return NextResponse.json({error:'Too many attempts. Try again later.'},{status:429,headers});
+   if(typeof body.token!=='string'||!await completeStudioEmailVerification(body.token))return NextResponse.json({error:'This link is invalid or expired. Request a new verification email.'},{status:400,headers});
+   return NextResponse.json({verified:true,message:'Email verified. You can now start your trial and activate messaging.'},{headers});
+  }
+  if(body?.action!=='resend')return NextResponse.json({error:'Invalid request'},{status:400,headers});
+  const user=await identity(request);if(!user||user.role!=='OWNER')return NextResponse.json({error:'Studio owner sign-in required.'},{status:403,headers});
+  if(await verificationRateLimited('resend:'+user.id,5))return NextResponse.json({error:'Too many resend attempts. Try again later.'},{status:429,headers});
+  const result=await requestStudioEmailVerification(user.organization_id,user.id);
+  if(result.deliveryFailed)return NextResponse.json({error:'Email delivery is temporarily unavailable. Try again in one minute.'},{status:503,headers});
+  return NextResponse.json({message:result.sent?'Verification email sent. Check your inbox.':'If verification is needed, check your inbox or wait one minute before resending.'},{headers});
+ }catch{return NextResponse.json({error:'Email verification is temporarily unavailable.'},{status:503,headers});}
+}

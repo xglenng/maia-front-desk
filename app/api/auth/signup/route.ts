@@ -4,6 +4,8 @@ import { cookieName, sameOrigin } from "@/packages/auth/server";
 import { digest, hashPassword, token } from "@/packages/auth/crypto";
 import { isSignupRateLimited } from "@/packages/auth/signup-rate-limit";
 
+import {requestStudioEmailVerification} from '@/packages/auth/email-verification.server';
+
 function slugify(value: string) {
   return value
     .trim()
@@ -172,6 +174,8 @@ export async function POST(req: NextRequest) {
 
     const artist = artistResult.rows[0];
 
+    await client.query(`INSERT INTO studio_email_verifications(organization_id,owner_id,email) VALUES($1,$2,$3)`,[organization.id,user.id,email]);
+
     const rawToken = token();
 
     await client.query(
@@ -196,9 +200,14 @@ export async function POST(req: NextRequest) {
 
     await client.query("COMMIT");
 
+    // Sending failure never loses the new account; the owner can resend after signing in.
+    try { await requestStudioEmailVerification(organization.id,user.id); }
+    catch { console.error('Studio verification email could not be requested'); }
+
     const response = NextResponse.json(
       {
         ok: true,
+        emailVerificationRequired: true,
         organizationId: organization.id,
         organizationSlug: organization.slug,
         artistId: artist.id

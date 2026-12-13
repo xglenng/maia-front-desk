@@ -14,7 +14,7 @@ test('first account creation is disabled by default and in mock mode',t=>{
 test('HTTP requires explicit account authorization and staff tenant scope before writes',async t=>{
   const org='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';let role='OWNER',connections=0;
   const prev=process.env.TWILIO_ACCOUNT_CREATION_ENABLED;delete process.env.TWILIO_ACCOUNT_CREATION_ENABLED;t.after(()=>{if(prev===undefined)delete process.env.TWILIO_ACCOUNT_CREATION_ENABLED;else process.env.TWILIO_ACCOUNT_CREATION_ENABLED=prev;});
-  t.mock.method(pool,'query',async()=>({rows:[{id:org,organization_id:org,role}],rowCount:1}));
+  t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({rows:[{id:org,organization_id:org,role}],rowCount:1}));
   t.mock.method(pool,'connect',(async()=>{connections++;throw new Error('Unexpected connection');}) as never);
   t.mock.method(globalThis,'fetch',async()=>{throw new Error('Unexpected provider request');});
   const command={organizationId:org,legalCustomerId:org,artistId:org,liveAccountCreationAuthorized:true};

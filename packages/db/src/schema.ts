@@ -33,6 +33,21 @@ export const users = pgTable("users", {
   normalizedEmailUnique: uniqueIndex("users_normalized_email_uidx").on(sql`lower(btrim(${table.email}))`),
 }));
 
+// Only new self-service studios receive a row; existing studios retain access.
+export const studioEmailVerifications = pgTable('studio_email_verifications', {
+  organizationId: uuid('organization_id').primaryKey().references(() => organizations.id),
+  ownerId: uuid('owner_id').notNull(),
+  email: text('email').notNull(),
+  tokenHash: text('token_hash').unique(),
+  expiresAt: timestamp('expires_at', {withTimezone:true}),
+  verifiedAt: timestamp('verified_at', {withTimezone:true}),
+  lastRequestedAt: timestamp('last_requested_at', {withTimezone:true}),
+  createdAt: timestamp('created_at', {withTimezone:true}).notNull().defaultNow(),
+}, table => ({
+  ownerTenant: foreignKey({name:'studio_email_verifications_owner_tenant_fk',columns:[table.ownerId,table.organizationId],foreignColumns:[users.id,users.organizationId]}),
+  tokenCheck: check('studio_email_verifications_token_check',sql`(${table.tokenHash} IS NULL AND ${table.expiresAt} IS NULL) OR (${table.tokenHash} ~ '^[a-f0-9]{64}$' AND ${table.expiresAt} IS NOT NULL)`),
+}));
+
 export const authCredentials = pgTable('auth_credentials', {
   userId: uuid('user_id').primaryKey().references(()=>users.id,{onDelete:'cascade'}),
   passwordHash: text('password_hash').notNull(), active: boolean('active').notNull().default(true)

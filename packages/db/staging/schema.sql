@@ -1,5 +1,5 @@
 -- Synthetic staging bootstrap only; not a production migration.
--- schema-source-sha256: cefa37a000bb51a98a7cdb1b4e59a34bfb761a57a045a31393dcac3203cc1ad2
+-- schema-source-sha256: 6096d3283c99280bc12f6cd13a630521ce4d4aaee26e656a86a6df50d3827538
 CREATE TABLE "a2p_campaigns" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -1054,6 +1054,19 @@ CREATE TABLE "studio_business_hours" (
 	CONSTRAINT "studio_business_hours_valid_range_check" CHECK ("studio_business_hours"."start_minute" < "studio_business_hours"."end_minute")
 );
 --> statement-breakpoint
+CREATE TABLE "studio_email_verifications" (
+	"organization_id" uuid PRIMARY KEY NOT NULL,
+	"owner_id" uuid NOT NULL,
+	"email" text NOT NULL,
+	"token_hash" text,
+	"expires_at" timestamp with time zone,
+	"verified_at" timestamp with time zone,
+	"last_requested_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "studio_email_verifications_token_hash_unique" UNIQUE("token_hash"),
+	CONSTRAINT "studio_email_verifications_token_check" CHECK (("studio_email_verifications"."token_hash" IS NULL AND "studio_email_verifications"."expires_at" IS NULL) OR ("studio_email_verifications"."token_hash" ~ '^[a-f0-9]{64}$' AND "studio_email_verifications"."expires_at" IS NOT NULL))
+);
+--> statement-breakpoint
 CREATE TABLE "studio_faqs" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -1866,6 +1879,10 @@ ALTER TABLE "studio_aftercare" ADD CONSTRAINT "studio_aftercare_tenant_location_
 ALTER TABLE "studio_business_hours" ADD CONSTRAINT "studio_business_hours_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "studio_business_hours" ADD CONSTRAINT "studio_business_hours_tenant_location_fk" FOREIGN KEY ("location_id","organization_id") REFERENCES "public"."studio_locations"("id","organization_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "studio_email_verifications" ADD CONSTRAINT "studio_email_verifications_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "studio_email_verifications" ADD CONSTRAINT "studio_email_verifications_owner_tenant_fk" FOREIGN KEY ("owner_id","organization_id") REFERENCES "public"."users"("id","organization_id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "studio_faqs" ADD CONSTRAINT "studio_faqs_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint

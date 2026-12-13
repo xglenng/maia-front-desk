@@ -23,6 +23,7 @@ test('signup queues exactly one welcome, delivery retries safely, and failures n
     const calls: Array<{ key: string; body: string }> = [];
     t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, init?: RequestInit) => {
       assert.equal(String(url), 'https://api.resend.com/emails');
+      if(JSON.parse(String(init?.body)).subject==='Verify your Maia studio email')return Response.json({}, {status:200});
       calls.push({ key: new Headers(init?.headers).get('idempotency-key')!, body: String(init?.body) });
       return Response.json({}, { status: calls.length === 1 ? 503 : 200 });
     });

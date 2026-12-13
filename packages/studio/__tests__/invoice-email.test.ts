@@ -1,3 +1,4 @@
+import {pool} from '@/packages/db/src';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PgDialect } from 'drizzle-orm/pg-core';
@@ -10,6 +11,7 @@ import { sendInvoiceEmail } from '../../invoices/email.server';
 import { invoiceDelivery } from '../../invoices/delivery';
 
 test('invoice email uses the invoice studio name and verified address safely', async t => {
+  t.mock.method(pool,'query',async()=>({rows:[],rowCount:0}) as never);
   const previousKey = process.env.RESEND_API_KEY;
   const previousFrom = process.env.AUTH_EMAIL_FROM;
   const originalFetch = globalThis.fetch;
