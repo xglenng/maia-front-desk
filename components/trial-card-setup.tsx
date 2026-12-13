@@ -22,10 +22,11 @@ export default function TrialCardSetup(){
   async function mount(){
    setError('');setStatus('Loading secure card setup…');
    const current=await fetch('/api/auth/session',{cache:'no-store',signal:abort.signal});
-   if(current.ok){const session=await current.json();if(disposed)return;if(session.access?.state==='ready'&&!session.access.legacy){window.location.replace('/');return;}}
+   if(current.ok){const session=await current.json();if(disposed)return;}
    const response=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...selection,embedded:true}),cache:'no-store',signal:abort.signal});
    const data=await response.json();if(disposed)return;
    if(!response.ok)throw Error(data.error||'Unable to open secure card setup.');
+   if(data.reviewUrl==='/settings/billing/ai'){window.location.assign(data.reviewUrl);return;}
    if(data.url){const url=new URL(data.url);if(url.protocol!=='https:'||url.hostname!=='billing.stripe.com')throw Error('Invalid subscription management link.');window.location.assign(url.href);return;}
    if(typeof data.clientSecret!=='string'||!/^pk_(live|test)_[A-Za-z0-9]+$/.test(data.publishableKey||''))throw Error('Secure card setup is unavailable.');
    const stripe=await loadStripe(data.publishableKey);if(disposed)return;if(!stripe)throw Error('Unable to load Stripe. Check your connection and retry.');

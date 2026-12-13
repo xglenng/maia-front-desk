@@ -34,6 +34,7 @@ export async function studioFeatures(organizationId:string):Promise<StudioFeatur
  const value=(async()=>{const [organization]=await db.select({createdAt:organizations.createdAt}).from(organizations).where(eq(organizations.id,organizationId));if(!organization)return NO_PREMIUM_FEATURES;return resolveStudioFeatures(getStripe(),organizationId,organization.createdAt,config);})().catch(()=>NO_PREMIUM_FEATURES);
  cache.set(key,{expires:Date.now()+30_000,value});return value;
 }
+export function invalidateStudioFeatures(organizationId:string){for(const key of cache.keys())if(JSON.parse(key)[0]===organizationId)cache.delete(key);}
 export async function requireStudioFeature(organizationId:string,feature:'consentForms'|'aiReplies'){
  if(!(await studioFeatures(organizationId))[feature])throw Error(feature==='consentForms'?'Consent forms require a Professional or Premium subscription.':'AI replies require a Premium subscription.');
 }

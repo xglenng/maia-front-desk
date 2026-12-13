@@ -57,6 +57,7 @@ export async function openSubscriptionCheckout(user:Identity,input:{promoCode?:s
 
     const subscriptions = await stripe.subscriptions.list({ customer: customer.id, status: 'all', limit: 1 });
     if (subscriptions.data.length) {
+      if(planId==='starter'&&aiAddon&&subscriptions.data[0].metadata?.maiaBillingStudio===user.organization_id&&subscriptions.data[0].metadata?.maiaPlan==='starter')return NextResponse.json({reviewUrl:'/settings/billing/ai'},{headers});
       const portal = await stripe.billingPortal.sessions.create({ customer: customer.id, return_url: returnUrl, ...(config.portalConfigurationId?{configuration:config.portalConfigurationId}:{}) });
       return NextResponse.json({ url: portal.url }, { headers });
     }

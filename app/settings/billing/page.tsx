@@ -6,6 +6,8 @@ import {BILLING_PLANS,billingSelection,monthlyTotal,type PlanId} from '@/package
 export default function Billing(){
  const user=useSession();
  const [config,setConfig]=useState<{enabled:boolean;testMode:boolean;promoEnabled:boolean;plans:{id:PlanId;available:boolean}[]}|null>(null);
+ const [existingStarter,setExistingStarter]=useState<{state:string}|null>(null);
+ useEffect(()=>{const c=new AbortController();fetch('/api/billing/ai',{cache:'no-store',signal:c.signal}).then(async r=>{if(r.ok)setExistingStarter(await r.json());}).catch(()=>{});return()=>c.abort();},[]);
  const [plan,setPlan]=useState<PlanId>('starter');
  const [aiAddon,setAiAddon]=useState(false);
  const [verificationUrl,setVerificationUrl]=useState('');
@@ -26,6 +28,7 @@ export default function Billing(){
  return <main style={{maxWidth:1040,margin:'0 auto',padding:'40px 20px 100px'}}><a href="/settings">← Settings</a><h1>Choose your Maia subscription</h1>
  <p>Pick the plan that fits your studio. New subscribers receive 30 days free. Existing subscriptions and trials keep their current terms.</p>
  {config?.testMode&&<p role="status">Stripe test mode. No real subscription charges will be collected.</p>}
+ {existingStarter&&<section style={{padding:20,border:'1px solid #ccc',borderRadius:12,marginBottom:24}}><h2>Your Starter subscription</h2>{existingStarter.state==='included'?<p>AI is already included. Consent forms remain excluded.</p>:<p><a href="/settings/billing/ai">Add AI to Starter — $50/month</a></p>}</section>}
  <form onSubmit={submit}><BillingPlanSelector value={plan} onChange={selected=>{setPlan(selected);if(selected==='premium')setAiAddon(false);}} aiAddon={aiAddon} onAiAddonChange={setAiAddon} disabled={busy} onContinue={selected=>void beginCheckout(selected)}/>
  {user?.role==='OWNER'&&config?.enabled&&<>
  <p><strong>{selected.name}: ${monthlyTotal(plan,aiAddon)/100} USD/month after your trial.</strong> Stripe shows the exact trial end date and recurring charge before you confirm. A payment method is required; cancel before the trial ends to avoid subscription charges.</p>
