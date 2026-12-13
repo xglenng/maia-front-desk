@@ -27,6 +27,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
   path === '/forgot-password' ||
   path === '/reset-password' ||
   path === '/verify-email' ||
+  path === '/setup-account' ||
   path === '/signup' ||
   path === '/join' ||
   path === '/install' ||

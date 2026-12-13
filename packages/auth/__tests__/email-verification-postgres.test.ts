@@ -47,7 +47,7 @@ test('verification protects trials and messaging, preserves existing studios and
   assert.equal(response.status,201);const result=await response.json(),newOrg=result.organizationId;
   const cookie=response.headers.get('set-cookie')!.split(';')[0];assert.equal(result.emailVerificationRequired,true);
   assert.equal(sends.length,1);assert.deepEqual(sends[0].body.to,['new@example.test']);
-  assert.match(sends[0].body.text,/verify-email\?plan=professional&ai=1#token=/);
+  assert.match(sends[0].body.text,/verify-email\?owner=[a-f0-9-]+&plan=professional&ai=1#token=/);
   const raw=sends[0].body.text.match(/#token=([a-f0-9]{64})/)[1];
   const row=(await local.query('SELECT * FROM studio_email_verifications WHERE organization_id=$1',[newOrg])).rows[0];assert.equal(row.token_hash,digest(raw));assert.notEqual(row.token_hash,raw);assert.equal(row.verified_at,null);
   assert.equal((await studioEmailStatus(newOrg)).verified,false);
@@ -67,7 +67,17 @@ test('verification protects trials and messaging, preserves existing studios and
   assert.equal(await completeStudioEmailVerification(raw),false,'Expired links fail');
   await local.query("UPDATE studio_email_verifications SET last_requested_at=now()-interval '2 minutes' WHERE organization_id=$1",[newOrg]);
   await Promise.all([requestStudioEmailVerification(newOrg,row.owner_id),requestStudioEmailVerification(newOrg,row.owner_id)]);assert.equal(sends.length,2,'Concurrent resends send once');
+  const {verificationAccountMismatch}=await import('../email-verification.server');
   const second=sends[1].body.text.match(/#token=([a-f0-9]{64})/)[1];assert.equal(await completeStudioEmailVerification(raw),false,'Resend invalidates old link');
+  const legacySession='a'.repeat(64);
+  await local.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[digest(legacySession),owner]);
+  const wrongAccount=await POST(request('/api/auth/email-verification',{action:'complete',token:second},'inkflow_session='+legacySession));
+  assert.equal(wrongAccount.status,409);
+  assert.equal((await wrongAccount.json()).code,'ACCOUNT_MISMATCH');
+  assert.equal((await studioEmailStatus(newOrg)).verified,false,'Mismatch does not verify or consume the link');
+  assert.equal((await local.query('SELECT user_id FROM auth_sessions WHERE token_hash=$1',[digest(legacySession)])).rows[0].user_id,owner,'Mismatch never reassigns a session');
+  assert.equal(await verificationAccountMismatch(second,{ownerId:owner,organizationId:org}),true);
+  assert.equal(await verificationAccountMismatch(second,{ownerId:row.owner_id,organizationId:newOrg}),false);
   assert.equal(await completeStudioEmailVerification(second,{ownerId:owner,organizationId:org}),false,'A different signed-in studio cannot redeem this link');
   const answers=await Promise.all([completeStudioEmailVerification(second),completeStudioEmailVerification(second)]);assert.deepEqual(answers.sort(),[false,true]);assert.equal((await studioEmailStatus(newOrg)).verified,true);
   // Email verification alone does not unlock messaging; card-backed access is tested separately.

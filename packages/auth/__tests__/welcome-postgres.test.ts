@@ -27,7 +27,7 @@ test('signup queues exactly one welcome, delivery retries safely, and failures n
       calls.push({ key: new Headers(init?.headers).get('idempotency-key')!, body: String(init?.body) });
       return Response.json({}, { status: calls.length === 1 ? 503 : 200 });
     });
-    Object.assign(process.env, { NEXT_PUBLIC_APP_URL: 'https://maia.example', RESEND_API_KEY: 'synthetic', AUTH_EMAIL_FROM: 'Maia <sender@example.test>' });
+    Object.assign(process.env, { NEXT_PUBLIC_APP_URL: 'https://maia.example', MAIA_BILLING_APP_URL:'https://app.maia.example', RESEND_API_KEY: 'synthetic', AUTH_EMAIL_FROM: 'Maia <sender@example.test>' });
     delete process.env.MAIA_STAGING_ISOLATED;
     delete process.env.MAIA_STRIPE_TRIAL_TEST_PRICE_ID;
     const { POST: signup } = await import('../../../app/api/auth/signup/route');
@@ -46,6 +46,8 @@ test('signup queues exactly one welcome, delivery retries safely, and failures n
     assert.equal(calls.length, 2);
     assert.equal(calls[0].key, `studio-welcome/${organizationId}`);
     assert.deepEqual(calls[0], calls[1]);
+    assert.match(JSON.parse(calls[0].body).text,/https:\/\/app.maia.example\/setup-account\?owner=/);
+    assert.doesNotMatch(JSON.parse(calls[0].body).text,/https:\/\/maia.example/);
     assert.match(JSON.parse(calls[0].body).html, /Welcome to Maia, Val!/);
     assert.deepEqual(await processWelcomeEmails(), []);
     assert.equal(calls.length, 2);
@@ -79,7 +81,7 @@ test('signup queues exactly one welcome, delivery retries safely, and failures n
     assert.equal((await signup(request('second@example.test'))).status, 201);
     assert.equal((await local.query("SELECT count(*)::int n FROM users WHERE email='second@example.test'")).rows[0].n, 1);
   } finally {
-    for (const key of ['NEXT_PUBLIC_APP_URL', 'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'MAIA_STAGING_ISOLATED', 'MAIA_STRIPE_TRIAL_TEST_PRICE_ID', 'STRIPE_SECRET_KEY']) {
+    for (const key of ['MAIA_BILLING_APP_URL', 'NEXT_PUBLIC_APP_URL', 'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'MAIA_STAGING_ISOLATED', 'MAIA_STRIPE_TRIAL_TEST_PRICE_ID', 'STRIPE_SECRET_KEY']) {
       if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];
     }
     await local.end();

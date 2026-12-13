@@ -1,3 +1,4 @@
+import {setupAccountPath} from './setup-account';
 export type WelcomeTrial = { planName: string; endsAt: Date };
 export type WelcomeEmail = { subject: string; html: string; text: string };
 
@@ -11,10 +12,10 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
 }
 
-export function welcomeEmail(input: { ownerName: string | null; studioName: string | null; origin: string; trial?: WelcomeTrial | null }): WelcomeEmail {
+export function welcomeEmail(input: { ownerName: string | null; studioName: string | null; origin: string; ownerId: string; trial?: WelcomeTrial | null }): WelcomeEmail {
   const firstName = input.ownerName?.trim().split(/\s+/)[0]?.replace(/[\r\n]/g, '') || 'there';
   const studio = input.studioName?.replace(/[\r\n]/g, ' ').trim() || 'your studio';
-  const setupUrl = new URL('/onboarding', input.origin).href;
+  const setupUrl = new URL(setupAccountPath(input.ownerId), input.origin).href;
   const helpUrl = new URL('/help', input.origin).href;
   const intro = 'Maia helps you respond to new inquiries quickly while you’re with clients, so potential bookings don’t sit unanswered. It uses the services, availability, and policies you configure to help clients take the next step.';
   const trial = input.trial && input.trial.planName.trim() && Number.isFinite(input.trial.endsAt.getTime()) && input.trial.endsAt > new Date()

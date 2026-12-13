@@ -1,0 +1,29 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {setupAccountMatches,setupAccountPath} from '@/packages/auth/setup-account';
+export default function SetupAccount(){
+ const [state,setState]=useState('loading'),[error,setError]=useState(''),[next,setNext]=useState('');
+ useEffect(()=>{let active=true;
+  async function check(){try{
+   const owner=new URLSearchParams(window.location.search).get('owner')||'';
+   const query=new URLSearchParams(window.location.search);
+   const path=setupAccountPath(owner,query.has('plan')?query.toString():undefined);setNext(path);
+   const response=await fetch('/api/auth/session',{cache:'no-store'});
+   if(!active)return;
+   if(response.status===401){setState('signed_out');return;}
+   const data=await response.json();if(!response.ok)throw Error();
+   if(!setupAccountMatches(owner,data.user)){setState('mismatch');return;}
+   // Normal session gating still enforces verification and card setup at the destination.
+   const destination=data.access?.state==='ready'?'/onboarding':data.access?.next||'/verify-email';
+   const selection=new URLSearchParams(path.split('?')[1]);selection.delete('owner');
+   window.location.replace(destination+(selection.size?'?'+selection:''));
+  }catch{if(active){setState('error');setError('Unable to open this setup link. Check the link and try again.');}}}
+  void check();return()=>{active=false;};
+ },[]);
+ async function switchAccount(){try{const r=await fetch('/api/auth/session',{method:'DELETE'});if(!r.ok)throw Error();window.location.assign('/login?next='+encodeURIComponent(next));}catch{setError('Unable to sign out. Please try again.');}}
+ return <main style={{maxWidth:480,margin:'50px auto',padding:24,lineHeight:1.6}}><p>Maia</p><h1>Finish setting up Maia</h1>
+ {state==='loading'&&<p>Checking your account…</p>}
+ {state==='mismatch'&&<><p role="alert">This setup link belongs to a different Maia account. Sign in with the account that received the email.</p><button onClick={switchAccount}>Sign out and switch account</button></>}
+ {state==='signed_out'&&<a href={'/login?next='+encodeURIComponent(next)}>Sign in to continue</a>}
+ <p role="alert">{error}</p></main>;
+}

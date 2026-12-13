@@ -1,3 +1,4 @@
+import {emailOrigin} from './email-origin';
 import {isPlanId} from '@/packages/billing/plans';
 import 'server-only';
 import {pool} from '@/packages/db/src';
@@ -17,7 +18,7 @@ export async function requireStudioEmailVerified(organizationId:string){
   if(!(await studioEmailStatus(organizationId)).verified)throw new EmailVerificationRequired();
 }
 export async function requestStudioEmailVerification(organizationId:string,ownerId:string,selection:{plan?:string;aiAddon?:boolean}={}){
-  const origin=new URL(process.env.MAIA_BILLING_APP_URL||process.env.NEXT_PUBLIC_APP_URL||'');
+  const origin=emailOrigin();
   if(origin.protocol!=='https:'||origin.username||origin.password||!process.env.RESEND_API_KEY||!process.env.AUTH_EMAIL_FROM)throw Error('Verification email is not configured');
   const config={origin:origin.origin,apiKey:process.env.RESEND_API_KEY,from:process.env.AUTH_EMAIL_FROM};
   if(process.env.MAIA_STAGING_ISOLATED==='1')throw Error('Verification email is disabled in isolated staging.');
@@ -31,7 +32,7 @@ export async function requestStudioEmailVerification(organizationId:string,owner
       AND (v.last_requested_at IS NULL OR v.last_requested_at<now()-interval '1 minute')
     RETURNING v.email`,[organizationId,ownerId,hash]);
   if(!rows.length)return {sent:false};
-  const query=new URLSearchParams({plan:isPlanId(selection.plan)?selection.plan:'starter',...(selection.aiAddon&&selection.plan!=='premium'?{ai:'1'}:{})});
+  const query=new URLSearchParams({owner:ownerId,plan:isPlanId(selection.plan)?selection.plan:'starter',...(selection.aiAddon&&selection.plan!=='premium'?{ai:'1'}:{})});
   const url=`${config.origin}/verify-email?${query}#token=${raw}`;
   try{
     const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json','Idempotency-Key':`studio-email-verification/${hash}`},body:JSON.stringify({from:config.from,to:[rows[0].email],subject:'Verify your Maia studio email',text:`Verify your email to start your Maia trial and activate messaging:\n\n${url}\n\nThis link expires in 30 minutes and can be used once. If you did not create this studio, ignore this email.`}),signal:AbortSignal.timeout(10000)});
@@ -59,4 +60,15 @@ export async function verificationRateLimited(scope:string,limit:number){
  ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN auth_login_attempts.reset_at<now() THEN 1 ELSE auth_login_attempts.attempts+1 END,
  reset_at=CASE WHEN auth_login_attempts.reset_at<now() THEN now()+interval '1 hour' ELSE auth_login_attempts.reset_at END RETURNING attempts`,[digest('studio-email-verification:'+scope)]);
  return Number(result.rows[0]?.attempts||0)>limit;
+}
+
+export async function verificationAccountMismatch(raw:string,current:{ownerId:string;organizationId:string}){
+ if(!/^[a-f0-9]{64}$/.test(raw))return false;
+ const {rows}=await pool.query(`SELECT 1 FROM studio_email_verifications v
+ JOIN users u ON u.id=v.owner_id AND u.organization_id=v.organization_id
+ JOIN auth_credentials c ON c.user_id=u.id
+ WHERE v.token_hash=$1 AND v.expires_at>now() AND v.verified_at IS NULL
+ AND c.active=true AND u.role='OWNER' AND v.email=lower(btrim(u.email))
+ AND (v.owner_id<>$2 OR v.organization_id<>$3)`,[digest(raw),current.ownerId,current.organizationId]);
+ return rows.length>0;
 }

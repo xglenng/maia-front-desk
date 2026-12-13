@@ -1,4 +1,5 @@
 import 'server-only';
+import {emailOrigin} from './email-origin';
 import { pool } from '@db';
 import { getStripe } from '@/packages/integrations/payments';
 import { welcomeEmail, type WelcomeTrial } from './welcome-email';
@@ -50,10 +51,10 @@ async function deliver(job: WelcomeJob) {
         JOIN organizations o ON o.id=u.organization_id JOIN auth_credentials c ON c.user_id=u.id
         WHERE u.id=$1 AND u.organization_id=$2 AND u.role='OWNER' AND c.active=true`, [job.owner_id, job.organization_id]);
       if (!rows[0]) return finish(job, 'FAILED', 'OWNER_NOT_AVAILABLE');
-      const origin = new URL(process.env.NEXT_PUBLIC_APP_URL || '');
+      const origin = emailOrigin();
       if (origin.protocol !== 'https:' || origin.username || origin.password || !process.env.RESEND_API_KEY || !process.env.AUTH_EMAIL_FROM || process.env.MAIA_STAGING_ISOLATED === '1') return finish(job, 'RETRY', 'EMAIL_NOT_CONFIGURED');
       const trial = await trialForStudio(job.organization_id);
-      const email = welcomeEmail({ ownerName: rows[0].owner_name, studioName: rows[0].studio_name, origin: origin.origin, trial });
+      const email = welcomeEmail({ ownerName: rows[0].owner_name, studioName: rows[0].studio_name, origin: origin.origin, ownerId: job.owner_id, trial });
       payload = { from: process.env.AUTH_EMAIL_FROM, to: [rows[0].email], ...email };
       const saved = await pool.query(`UPDATE owner_welcome_emails SET email_payload=$3::jsonb,first_send_at=now(),updated_at=now()
         WHERE organization_id=$1 AND lock_token=$2 AND status='PROCESSING' RETURNING organization_id`, [job.organization_id, job.lock_token, JSON.stringify(payload)]);
