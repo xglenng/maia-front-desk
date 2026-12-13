@@ -82,3 +82,10 @@ test('natural okay-sounds-good replies accept only the exact sent estimate',()=>
  assert.equal(estimateProgress(quote,[sent,question,{...reply,content:'Ok sounds good'}]).status,'AWAITING_ACCEPTANCE');
  assert.equal(estimateProgress({...quote,revisionId:'revised'},[sent,{...reply,content:'Ok sounds good'}]).status,'UNSENT');
 });
+
+test('clear natural agreements accept the current sent estimate without accepting conditions or changed scope',()=>{
+ for(const content of ['That price works for me','Perfect!','Sure','Absolutely','Looks good','Yes, please','The estimate sounds good','I agree to the estimate',"I'm happy with the price",'That’s fine','Yes, let’s do it','Perfect. Are you available Friday?'])assert.equal(estimateProgress(quote,[sent,{...reply,content}]).status,'ACCEPTED',content);
+ for(const content of ['Perfect if you lower the price','Sure, but only for $100','That price works for me?','Thanks','The picture looks good','I agree to the estimate unless it takes 3 hours','Perfect. Is a cheaper price available?','Yes, but can we change the design?'])assert.equal(estimateProgress(quote,[sent,{...reply,content}]).status,'AWAITING_ACCEPTANCE',content);
+ const question={...sent,id:'other-question',content:'Is that the right arm?',metadata:{},createdAt:new Date('2026-12-08T18:00:30Z')};
+ assert.equal(estimateProgress(quote,[sent,question,{...reply,content:'Perfect'}]).status,'AWAITING_ACCEPTANCE');
+});

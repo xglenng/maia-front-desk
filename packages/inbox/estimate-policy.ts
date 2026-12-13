@@ -2,13 +2,17 @@ import { availabilityOptions } from '@/packages/scheduling/presentation';
 import { explicitQuoteAgreement } from './quote-policy';
 export type EstimateSnapshot = { revisionId: string; serviceId: string; priceCents: number; durationMinutes: number };
 type EvidenceMessage = { id: string; senderType: string; role: string; content: string; createdAt: Date; metadata: unknown };
-// Accept a direct affirmative followed only by a scheduling question, never revised terms.
+// Only unqualified agreement to the current sent estimate may unlock dates.
+function clearEstimateAgreement(value:string){
+ const text=value.trim().replace(/[’]/g,"'").replace(/\s+/g,' ');
+ return explicitQuoteAgreement(text)||/^(?:(?:ok(?:ay)?[,.! ]+)?(?:that )?sounds good(?: to me)?|i accept|yes,? please|(?:yes|yeah|yep|sure|absolutely|perfect|great)(?:,? (?:that works(?: for me)?|let's (?:do it|proceed|book it)))?|(?:that|the) (?:price|estimate|quote) (?:works for me|sounds good|is fine|is good)|(?:i'm|i am) (?:happy|good|fine) with (?:that|the (?:price|estimate|quote))|i (?:accept|agree to) (?:that|the (?:estimate|quote|price))|works for me|looks good|that's (?:fine|good))[.! ]*$/i.test(text);
+}
 export function acceptsSentEstimate(text: string) {
-  if (explicitQuoteAgreement(text) || /^(?:(?:ok(?:ay)?[,.! ]+)?(?:that )?sounds good(?: to me)?|i accept)[.! ]*$/i.test(text.trim())) return true;
-  const parts = text.trim().match(/^((?:ok(?:ay)?[,.! ]+)?(?:that )?sounds good(?: to me)?|yes(?: that works(?: for me)?)?|that works(?: for me)?|i accept(?: the estimate)?)[.!]\s+(.+)$/i);
-  if (!parts) return false;
-  return /^(?:do you have (?:any )?(?:openings?|availability)|are you available|is .+ available|can (?:we|i) (?:book|schedule)|what (?:dates|times|days) (?:are|do)|when (?:are you|can we)).*\?$/i.test(parts[2]) &&
-    !/\b(?:but|if|unless|price|cost|cheaper|discount|instead|only|cancel)\b|[$€£]|\b\d+\s*(?:dollars?|minutes?|hours?)\b/i.test(parts[2]);
+ if(clearEstimateAgreement(text))return true;
+ const parts=text.trim().match(/^(.+?)[.!]\s+(.+)$/);
+ if(!parts||!clearEstimateAgreement(parts[1]))return false;
+ return /^(?:do you have (?:any )?(?:openings?|availability)|are you available|is .+ available|can (?:we|i) (?:book|schedule)|what (?:dates|times|days) (?:are|do)|when (?:are you|can we)).*\?$/i.test(parts[2])&&
+ !/\b(?:but|if|unless|price|cost|cheaper|discount|instead|only|cancel)\b|[$€£]|\b\d+\s*(?:dollars?|minutes?|hours?)\b/i.test(parts[2]);
 }
 export function estimateProgress(quote: EstimateSnapshot | null, rows: EvidenceMessage[]) {
   if (!quote) return { status: 'UNSENT' as const };
