@@ -43,16 +43,17 @@ test('verification protects trials and messaging, preserves existing studios and
   const request=(path:string,body?:unknown,cookie?:string)=>new NextRequest('https://maia.example'+path,{method:body?'POST':'GET',headers:{origin:'https://maia.example','content-type':'application/json',...(cookie?{cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});
   assert.equal((await studioEmailStatus(org)).verified,true,'Existing studio is grandfathered');
   assert.equal((await local.query('SELECT count(*)::int n FROM studio_email_verifications')).rows[0].n,0);
-  const response=await signup(request('/api/auth/signup',{studioName:'New fixture',ownerName:'Owner',artistName:'Artist',email:'new@example.test',password:'synthetic-password'}));
+  const response=await signup(request('/api/auth/signup',{studioName:'New fixture',ownerName:'Owner',artistName:'Artist',email:'new@example.test',password:'synthetic-password',plan:'professional',aiAddon:true}));
   assert.equal(response.status,201);const result=await response.json(),newOrg=result.organizationId;
   const cookie=response.headers.get('set-cookie')!.split(';')[0];assert.equal(result.emailVerificationRequired,true);
   assert.equal(sends.length,1);assert.deepEqual(sends[0].body.to,['new@example.test']);
+  assert.match(sends[0].body.text,/verify-email\?plan=professional&ai=1#token=/);
   const raw=sends[0].body.text.match(/#token=([a-f0-9]{64})/)[1];
   const row=(await local.query('SELECT * FROM studio_email_verifications WHERE organization_id=$1',[newOrg])).rows[0];assert.equal(row.token_hash,digest(raw));assert.notEqual(row.token_hash,raw);assert.equal(row.verified_at,null);
   assert.equal((await studioEmailStatus(newOrg)).verified,false);
   let called=0;const gated=protectedRoute(async()=>{called++;return NextResponse.json({ok:true});});
   for(const path of ['/api/billing','/api/onboarding','/api/twilio/provision','/api/twilio/send','/api/channels','/api/invoices','/api/integrations/meta/connect']){
-   const r=await gated(request(path,{},cookie),{});assert.equal(r.status,403,path);assert.equal((await r.json()).verificationUrl,'/verify-email');
+   const r=await gated(request(path,{},cookie),{});assert.equal(r.status,403,path);const body=await r.json();assert.equal(body.verificationUrl||body.access?.next,'/verify-email');
   }
   assert.equal(called,0);assert.equal(sends.length,1,'Blocked actions never call providers');
   assert.equal((await gated(request('/api/billing',{organizationId:org},cookie),{})).status,403,'Cannot use an existing studio to bypass verification');
@@ -68,7 +69,7 @@ test('verification protects trials and messaging, preserves existing studios and
   await Promise.all([requestStudioEmailVerification(newOrg,row.owner_id),requestStudioEmailVerification(newOrg,row.owner_id)]);assert.equal(sends.length,2,'Concurrent resends send once');
   const second=sends[1].body.text.match(/#token=([a-f0-9]{64})/)[1];assert.equal(await completeStudioEmailVerification(raw),false,'Resend invalidates old link');
   const answers=await Promise.all([completeStudioEmailVerification(second),completeStudioEmailVerification(second)]);assert.deepEqual(answers.sort(),[false,true]);assert.equal((await studioEmailStatus(newOrg)).verified,true);
-  assert.equal((await gated(request('/api/twilio/send',{},cookie),{})).status,200,'Verified owner passes gate');
+  // Email verification alone does not unlock messaging; card-backed access is tested separately.
   await local.query("UPDATE users SET email='changed@example.test' WHERE id=$1",[row.owner_id]);assert.equal((await studioEmailStatus(newOrg)).verified,false,'Changing email requires re-verification');
   await local.query("UPDATE studio_email_verifications SET last_requested_at=now()-interval '2 minutes' WHERE organization_id=$1",[newOrg]);fail=true;
   const delivery=await requestStudioEmailVerification(newOrg,row.owner_id);assert.equal(delivery.deliveryFailed,true);assert.equal((await studioEmailStatus(newOrg)).verified,false);

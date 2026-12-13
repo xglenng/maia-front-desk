@@ -20,6 +20,7 @@ test('staff recovery endpoint scopes queries and omits credentials; foreign tena
   let role='OWNER',queries=0;
   t.mock.method(globalThis,'fetch',async()=>{throw new Error('Provider requests forbidden');});
   t.mock.method(pool,'query',(async(sql:string,values:unknown[])=>{
+    if(sql.includes('studio_email_verifications'))return {rows:[],rowCount:0};
     if(sql.includes('FROM auth_sessions'))return {rows:[{id:org,organization_id:org,role}],rowCount:1};
     assert.deepEqual(values,[org]);assert.ok(sql.includes('WHERE o.organization_id=$1'));queries++;
     return {rows:[{...row,auth_token_encrypted:'must-not-return'}],rowCount:1};

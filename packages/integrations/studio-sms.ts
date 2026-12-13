@@ -1,4 +1,4 @@
-import {requireStudioEmailVerified} from '@/packages/auth/email-verification.server';
+import {requireStudioAccess} from '@/packages/billing/access.server';
 import {hasInvoiceSmsPermission} from '@/packages/invoices/sms-permission.server';
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@db/index";
@@ -14,7 +14,7 @@ export class StudioSmsUnavailableError extends Error {
 }
 
 async function studioSmsSender(input: { organizationId: string; artistId: string; allowCustomerCareReply?: boolean; useAssignedNumber?: boolean }) {
-  await requireStudioEmailVerified(input.organizationId);
+  await requireStudioAccess(input.organizationId);
   const [number] = await db.select().from(phoneNumbers).where(and(
     eq(phoneNumbers.organizationId, input.organizationId),
     eq(phoneNumbers.artistId, input.artistId),

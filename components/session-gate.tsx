@@ -1,7 +1,7 @@
 'use client';
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import EmailVerificationNotice from './email-verification-notice';
+import {setupPage,type StudioAccess} from '@/packages/billing/access-policy';
 import UiIcon from './ui-icon';
 import SetupReturn from './setup-return';
 import './session-gate.css';
@@ -41,6 +41,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
   useEffect(()=>{const update=()=>setDashboardView(new URLSearchParams(window.location.search).get('view')||'Overview');update();window.addEventListener('maia-view',update);return()=>window.removeEventListener('maia-view',update);},[path]);
   const [user, setUser] = useState<SessionUser | null>(null);
   const userRef = useRef<SessionUser | null>(null);
+  const [access,setAccess]=useState<StudioAccess|null>(null);
   const [sessionError, setSessionError] = useState('');
   const [sessionRetry, setSessionRetry] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
@@ -73,11 +74,16 @@ export default function SessionGate({ children }: { children: ReactNode }) {
     }
   },[]);
   useEffect(()=>{
-    if(publicPage||!user||user.role==='PLATFORM_ADMIN')return;
+    if(publicPage||!user||user.role==='PLATFORM_ADMIN'||access?.state!=='ready')return;
     void loadNotifications();
     const timer=window.setInterval(()=>void loadNotifications(notificationPageRef.current),30000);
     return ()=>window.clearInterval(timer);
   },[publicPage,user?.id,user?.organization_id,path,pageRefresh.generation,loadNotifications]);
+  async function signOut(){
+    setSigningOut(true);setSignOutError('');
+    try{const response=await fetch('/api/auth/session',{method:'DELETE'});if(!response.ok)throw Error();window.location.assign('/login');}
+    catch{setSignOutError('Unable to sign out. Please try again.');setSigningOut(false);}
+  }
   async function markNotification(id:string,kind:Notification['kind']) {
     try {
       const response=await fetch('/api/request-notifications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,kind})});
@@ -127,12 +133,20 @@ export default function SessionGate({ children }: { children: ReactNode }) {
         return;
       }
       if (!response.ok) throw new Error('Session check failed');
-      const current = (await response.json()).user as SessionUser;
+      const payload=await response.json();
+      const current = payload.user as SessionUser;
+      const gate=payload.access as StudioAccess|undefined;
+      if(current?.role!=='PLATFORM_ADMIN'){
+        if(!gate)throw Error('Access status missing');
+        if(current.role==='OWNER'&&gate.state==='verify_email'){window.location.replace('/verify-email'+window.location.search);return;}
+        if(current.role==='OWNER'&&gate.state!=='ready'&&!setupPage(path)){window.location.replace(gate.next+window.location.search);return;}
+        setAccess(gate);
+      }
       if (!current || typeof current.id !== 'string' || typeof current.name !== 'string' ||
           typeof current.email !== 'string' || typeof current.organization_id !== 'string' || typeof current.role !== 'string') throw new Error('Invalid session response');
       if (!active) return;
       if(current.role==='PLATFORM_ADMIN'&&path!=='/platform'){window.location.replace('/platform');return;}
-      if (current.role !== 'OWNER' && current.role !== 'PLATFORM_ADMIN' && ownerPage) { window.location.replace('/?access=owner-required'); return; }
+      if (current.role !== 'OWNER' && current.role !== 'PLATFORM_ADMIN' && ownerPage && gate?.state==='ready') { window.location.replace('/?access=owner-required'); return; }
       userRef.current = current;
       setUser(current);
     }).catch(() => {
@@ -172,6 +186,9 @@ export default function SessionGate({ children }: { children: ReactNode }) {
     </div>
   </main>;
   if(user.role==='PLATFORM_ADMIN')return <SessionContext.Provider value={user}>{children}</SessionContext.Provider>;
+  if(access&&access.state!=='ready'&&user.role==='ARTIST')return <main style={{padding:24}}><h1>Studio setup required</h1><p>Your studio owner must verify their email and complete trial checkout before Maia is available.</p><button onClick={()=>void signOut()}>Sign out</button></main>;
+  if(access&&access.state!=='ready'&&!setupPage(path))return <main style={{padding:24}}>Complete email verification and trial checkout to continue.</main>;
+  if(access&&access.state!=='ready')return <SessionContext.Provider value={user}><main style={{maxWidth:1080,margin:'0 auto',padding:'12px 16px'}}><p role="status">{access.state==='unavailable'?'Unable to confirm your subscription. Retry or contact support.':'Complete Stripe checkout with a card to unlock Maia.'}</p>{children}<button onClick={()=>void signOut()}>Sign out</button></main></SessionContext.Provider>;
   return <SessionContext.Provider value={user}><RefreshContext.Provider value={pageRefresh.registry}>
     <header className="session-bar">
       <a href="/" className="session-brand" aria-label="Maia home"><img src={`${BRAND_ASSET_ROOT}/icon-48.png`} width={32} height={32} alt="" /> Maia</a>
@@ -209,11 +226,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
               </label>
               <small id="session-theme-remember-help">Keep your theme across visits in this browser.</small>
             </div>
-            <button className="session-signout" disabled={signingOut} onClick={async () => {
-              setSigningOut(true); setSignOutError('');
-              try { const response = await fetch('/api/auth/session', { method: 'DELETE' }); if (!response.ok) throw new Error(); window.location.assign('/login'); }
-              catch { setSignOutError('Unable to sign out. Please try again.'); setSigningOut(false); }
-            }}><UiIcon name="logout" />{signingOut ? 'Signing out…' : 'Sign out'}</button>
+            <button className="session-signout" disabled={signingOut} onClick={()=>void signOut()}><UiIcon name="logout" />{signingOut ? 'Signing out…' : 'Sign out'}</button>
             {signOutError && <p role="alert">{signOutError}</p>}
           </div>
         </details>
@@ -229,7 +242,6 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       <a href="/?view=Clients" aria-current={path==='/'&&dashboardView==='Clients'?'page':undefined}><UiIcon name="clients"/>Clients</a>
       <a href="/more" aria-current={path==='/more'||path==='/help'||path==='/items'||path.startsWith('/settings')?'page':undefined}><UiIcon name="more"/>More</a>
     </nav>
-    <EmailVerificationNotice organizationId={user.organization_id}/>
     <Fragment key={pageRefresh.generation}>{children}</Fragment>
     <SetupReturn path={path} user={user} />
   </RefreshContext.Provider></SessionContext.Provider>;

@@ -1,3 +1,4 @@
+import {requireStudioAccess,StudioAccessRequired,setupApi} from '@/packages/billing/access.server';
 import {verificationRequiredForRoute} from './email-verification-policy';
 import {requireStudioEmailVerified,EmailVerificationRequired} from './email-verification.server';
 import {studioFeatures} from '@/packages/billing/features.server';
@@ -107,6 +108,7 @@ export function protectedRoute<C>(handler: (req: NextRequest, context: C) => Pro
         const found = await pool.query(`SELECT id FROM ${tables[key]} WHERE id=$1 AND organization_id=$2`, [id,user.organization_id]);
         if (!found.rowCount || (!settingsAccess&&!await assignedArtistReference(user,key,id))) return NextResponse.json({error:'Record not found'}, {status:404});
       }
+      if(!setupApi(url.pathname))await requireStudioAccess(user.organization_id);
       if(verificationRequiredForRoute(url.pathname,req.method))await requireStudioEmailVerified(user.organization_id);
       const paidFeature=paidConsentMutation(url.pathname,req.method)?'consentForms':paidAiMutation(url.pathname,req.method)?'aiReplies':null;
       if(paidFeature&&!(await studioFeatures(user.organization_id))[paidFeature])return NextResponse.json({error:paidFeature==='consentForms'?'Consent forms require Professional or Premium.':'AI replies require Premium.',upgradeUrl:'/settings/billing'},{status:403});
@@ -123,6 +125,7 @@ export function protectedRoute<C>(handler: (req: NextRequest, context: C) => Pro
       response.headers.set('Cache-Control','no-store');
       return response;
     } catch (e) {
+      if(e instanceof StudioAccessRequired)return NextResponse.json({error:e.message,access:e.access},{status:e.access.state==='unavailable'?503:403,headers:{'Cache-Control':'no-store'}});
       if(e instanceof EmailVerificationRequired)return NextResponse.json({error:e.message,verificationUrl:'/verify-email'},{status:403,headers:{'Cache-Control':'no-store'}});
       return NextResponse.json({error:e instanceof SyntaxError ? 'Invalid JSON' : 'Request failed'}, {status:e instanceof SyntaxError ? 400 : 500});
     }
@@ -140,6 +143,7 @@ export function protectedFormRoute<C>(handler: (req: NextRequest, context: C) =>
       if (!sameOrigin(req)) return NextResponse.json({ error: 'Invalid request origin' }, { status: 403 });
       const ownerRequired=owner&&!(sharedSettings&&sharedStudioSettingsPath(new URL(req.url).pathname)&&canManageStudioSettings(user.role));
       if (!permitted(user, user.organization_id, ownerRequired)) return NextResponse.json({ error: 'Owner access required' }, { status: 403 });
+      await requireStudioAccess(user.organization_id);
       const form = await req.clone().formData();
       const organizationId = form.get('organizationId');
       if (typeof organizationId !== 'string' || !permitted(user, organizationId, ownerRequired)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -151,6 +155,7 @@ export function protectedFormRoute<C>(handler: (req: NextRequest, context: C) =>
       response.headers.set('Cache-Control', 'no-store');
       return response;
     } catch (error) {
+      if(error instanceof StudioAccessRequired)return NextResponse.json({error:error.message,access:error.access},{status:error.access.state==='unavailable'?503:403,headers:{'Cache-Control':'no-store'}});
       console.error(error);
       return NextResponse.json({ error: 'Request failed' }, { status: 500 });
     }

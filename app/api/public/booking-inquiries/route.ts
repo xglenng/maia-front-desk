@@ -1,3 +1,4 @@
+import {studioAccess} from '@/packages/billing/access.server';
 import { publicIntakeLimit } from "@/packages/consent/rate-limit.server";
 import { PublicBodyError, readPublicJson } from "@/packages/consent/public-body";
 import { randomUUID } from "node:crypto";
@@ -42,6 +43,7 @@ export async function POST(request: NextRequest) {
       .limit(1);
     if (!surface) return NextResponse.json({ error: "This appointment request form is not available." }, { status: 404 });
 
+    if((await studioAccess(surface.organization.id)).state!=='ready')return NextResponse.json({error:'This studio is not accepting requests yet.'},{status:403});
     const limit = await publicIntakeLimit(surface.form.id, "HOSTED");
     if (!limit.allowed) return NextResponse.json({ error: "Too many submissions. Please try again later." }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
 

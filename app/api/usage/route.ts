@@ -1,3 +1,4 @@
+import {studioAccess} from '@/packages/billing/access.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { identity } from '@/packages/auth/server';
 import { pool } from '@/packages/db/src';
@@ -11,6 +12,7 @@ export async function GET(request: NextRequest) {
   const isAdmin = platformAdmin(user.id);
   if (platform && !isAdmin) return respond({ error: 'Platform administrator access required.' }, 403);
   if (!platform && !['OWNER', 'ARTIST'].includes(user.role)) return respond({ error: 'Access denied.' }, 403);
+  if(!platform){const access=await studioAccess(user.organization_id);if(access.state!=='ready')return respond({error:'Complete studio verification and trial checkout.',access},access.state==='unavailable'?503:403);}
   let range;
   const month = request.nextUrl.searchParams.get('month') || new Date().toISOString().slice(0, 7);
   try { range = monthRange(month); } catch { return respond({ error: 'Use YYYY-MM for month.' }, 400); }

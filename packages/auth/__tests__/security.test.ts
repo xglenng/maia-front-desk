@@ -160,7 +160,7 @@ test('signed waiver rejects tampering and expiry',()=>{process.env.WAIVER_SIGNIN
 test('route guard blocks unauthenticated callers before handler',async()=>{let called=false;const route=protectedRoute(async()=>{called=true;return NextResponse.json({});});const response=await route(new NextRequest('http://localhost/api/services'),undefined);assert.equal(response.status,401);assert.equal(called,false);});
 test('route guard enforces tenant, foreign record, role and CSRF boundaries',async(t)=>{
   let called=0;
-  t.mock.method(pool,'query',async(sql:string)=>sql.includes('FROM auth_sessions')?{rows:[user],rowCount:1}:{rows:[],rowCount:0});
+  t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:sql.includes('FROM auth_sessions')?{rows:[user],rowCount:1}:{rows:[],rowCount:0});
   const headers={cookie:'inkflow_session='+ 'a'.repeat(64),origin:configuredOrigin()};
   const handler=async(req:NextRequest)=>{called++;return NextResponse.json({org:new URL(req.url).searchParams.get('organizationId')});};
   const route=protectedRoute(handler);
@@ -176,7 +176,7 @@ test('route guard enforces tenant, foreign record, role and CSRF boundaries',asy
 test('expired or revoked session cannot enter handler',async(t)=>{t.mock.method(pool,'query',async()=>({rows:[],rowCount:0}));const route=protectedRoute(async()=>{throw new Error('Must not run');});assert.equal((await route(new NextRequest('http://localhost/api/dashboard',{headers:{cookie:'inkflow_session='+ 'a'.repeat(64)}}),undefined)).status,401);});
 test('multipart guard enforces owner and tenant before uploads reach a handler',async(t)=>{
   const owner={...user,role:'OWNER'};let called=0;
-  t.mock.method(pool,'query',async(sql:string)=>sql.includes('FROM auth_sessions')?{rows:[owner],rowCount:1}:{rows:[{id:org}],rowCount:1});
+  t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:sql.includes('FROM auth_sessions')?{rows:[owner],rowCount:1}:{rows:[{id:org}],rowCount:1});
   const headers={cookie:'inkflow_session='+ 'a'.repeat(64),origin:configuredOrigin()};
   const route=protectedFormRoute(async()=>{called++;return NextResponse.json({ok:true});},true);
   const bad=new FormData();bad.set('organizationId',other);bad.set('artistId',org);

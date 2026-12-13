@@ -27,7 +27,7 @@ test('initial compliance GET returns defaults without a profile and rejects anot
  const previous=process.env.NEXT_PUBLIC_APP_URL;process.env.NEXT_PUBLIC_APP_URL='https://maia.example.com';
  t.after(()=>{if(previous===undefined)delete process.env.NEXT_PUBLIC_APP_URL;else process.env.NEXT_PUBLIC_APP_URL=previous;});
  let reads=0;
- t.mock.method(pool,'query',async()=>({rows:[{id:tenant,organization_id:tenant,role:'OWNER'}],rowCount:1}));
+ t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({rows:[{id:tenant,organization_id:tenant,role:'OWNER'}],rowCount:1}));
  t.mock.method(db,'select',(()=>({from:(table:unknown)=>({where:()=>{
   reads++;const rows=table===organizations?[{id:tenant,...org}]:table===legalCustomers?[{legalName:'Saved Legal LLC'}]:[];
   return {then:(resolve:(rows:unknown[])=>unknown)=>Promise.resolve(rows).then(resolve),orderBy:async()=>rows};

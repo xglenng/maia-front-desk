@@ -43,7 +43,9 @@ export default function SignupPage() {
           artistName,
           email,
           password,
-          timezone
+          timezone,
+          plan,
+          aiAddon
         })
       });
 

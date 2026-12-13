@@ -18,7 +18,7 @@ Production catalog creation, configuration and deployment require explicit appro
 
 ## Access and compatibility
 
-Verified subscription metadata, tenant ownership, mode, price IDs, amounts, cadence and quantities determine paid feature access. Existing studios created before the rollout retain legacy access unless they have a new catalog subscription. New studios without a verified subscription cannot use paid AI or create service consent forms. The existing ability to continue studio setup without checkout remains unchanged.
+Verified subscription metadata, tenant ownership, mode, price IDs, amounts, cadence and quantities determine paid feature access. Existing studios created before the rollout retain legacy access unless they have a new catalog subscription. New studios without a verified subscription cannot use paid AI or create service consent forms. New self-service studios must now verify email and complete card-backed checkout before accessing studio setup or operational features. Existing studios retain access.
 
 SMS consent collection is distinct from paid service consent forms. Signed form history and access to existing forms remain available. Starter plus AI does not unlock service consent forms. Feature checks cache results for 30 seconds; Stripe customer-search propagation can also delay activation. Provider failures fail closed for new paid access.
 

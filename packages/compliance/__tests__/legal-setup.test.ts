@@ -10,7 +10,7 @@ test('legal setup snapshot requires the owning tenant and excludes credential co
   const saved = { isolated: process.env.MAIA_STAGING_ISOLATED, mode: process.env.TWILIO_PROVISION_MODE, enabled: process.env.TWILIO_ACCOUNT_CREATION_ENABLED };
   t.after(() => { for (const [key, value] of Object.entries({ MAIA_STAGING_ISOLATED: saved.isolated, TWILIO_PROVISION_MODE: saved.mode, TWILIO_ACCOUNT_CREATION_ENABLED: saved.enabled })) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
   process.env.MAIA_STAGING_ISOLATED = '1'; process.env.TWILIO_PROVISION_MODE = 'live'; process.env.TWILIO_ACCOUNT_CREATION_ENABLED = 'true';
-  t.mock.method(pool, 'query', (async () => ({ rows: [{ id: org, organization_id: org, role }], rowCount: 1 })) as never);
+  t.mock.method(pool, 'query', (async (sql:string) => sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({ rows: [{ id: org, organization_id: org, role }], rowCount: 1 })) as never);
   t.mock.method(db, 'select', ((selection: Record<string, unknown>) => {
     reads++;
     assert.ok(!Object.keys(selection).some(key => /token|secret|credential/i.test(key)));

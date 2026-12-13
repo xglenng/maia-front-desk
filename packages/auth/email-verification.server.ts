@@ -1,3 +1,4 @@
+import {isPlanId} from '@/packages/billing/plans';
 import 'server-only';
 import {pool} from '@/packages/db/src';
 import {digest,token} from './crypto';
@@ -15,7 +16,7 @@ export async function studioEmailStatus(organizationId:string){
 export async function requireStudioEmailVerified(organizationId:string){
   if(!(await studioEmailStatus(organizationId)).verified)throw new EmailVerificationRequired();
 }
-export async function requestStudioEmailVerification(organizationId:string,ownerId:string){
+export async function requestStudioEmailVerification(organizationId:string,ownerId:string,selection:{plan?:string;aiAddon?:boolean}={}){
   const origin=new URL(process.env.MAIA_BILLING_APP_URL||process.env.NEXT_PUBLIC_APP_URL||'');
   if(origin.protocol!=='https:'||origin.username||origin.password||!process.env.RESEND_API_KEY||!process.env.AUTH_EMAIL_FROM)throw Error('Verification email is not configured');
   const config={origin:origin.origin,apiKey:process.env.RESEND_API_KEY,from:process.env.AUTH_EMAIL_FROM};
@@ -30,7 +31,8 @@ export async function requestStudioEmailVerification(organizationId:string,owner
       AND (v.last_requested_at IS NULL OR v.last_requested_at<now()-interval '1 minute')
     RETURNING v.email`,[organizationId,ownerId,hash]);
   if(!rows.length)return {sent:false};
-  const url=`${config.origin}/verify-email#token=${raw}`;
+  const query=new URLSearchParams({plan:isPlanId(selection.plan)?selection.plan:'starter',...(selection.aiAddon&&selection.plan!=='premium'?{ai:'1'}:{})});
+  const url=`${config.origin}/verify-email?${query}#token=${raw}`;
   try{
     const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json','Idempotency-Key':`studio-email-verification/${hash}`},body:JSON.stringify({from:config.from,to:[rows[0].email],subject:'Verify your Maia studio email',text:`Verify your email to start your Maia trial and activate messaging:\n\n${url}\n\nThis link expires in 30 minutes and can be used once. If you did not create this studio, ignore this email.`}),signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw Error('Email provider rejected verification');

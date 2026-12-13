@@ -1,4 +1,4 @@
-import {studioEmailStatus} from '@/packages/auth/email-verification.server';
+import {studioAccess} from '@/packages/billing/access.server';
 import { reopenAfterClientMessage } from '@/packages/inbox/inbound-reopen.server';
 import { incomingTwilioAttachments, type TwilioAttachment } from '@/packages/inbox/twilio-media-policy';
 import { finalizeQuoteHandoff } from '@/packages/inbox/quote-handoff.server';
@@ -197,7 +197,7 @@ export async function POST(request: NextRequest) {
     await recordInbound(conv.id, text, params.MessageSid, to, now, attachments);
     await cancelUndeliveredAiResponses(conv.id, 'SMS_OPT_OUT');
     conv = { ...conv, lastInboundAt: now, lastMessageAt: now };
-  if(!(await studioEmailStatus(number.organizationId)).verified)return xmlResponse();
+  if((await studioAccess(number.organizationId)).state!=='ready')return xmlResponse();
     await revokeStudioSmsConsent({ organizationId: number.organizationId, clientId: client.id, phone: from });
     const pending = await pendingConfirmation(conv.id);
     if (pending.message) {

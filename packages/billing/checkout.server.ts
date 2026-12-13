@@ -77,8 +77,9 @@ export async function openSubscriptionCheckout(user:Identity,input:{promoCode?:s
       line_items: [{ price: priceId, quantity: 1 },...(aiAddon?[{price:config.aiAddonPriceId!,quantity:1}]:[])],
       metadata: { maiaBillingStudio: user.organization_id, maiaOffer:offer,maiaPlan:planId,maiaPlanCatalog:BILLING_CATALOG_VERSION,maiaAiAddon:String(aiAddon) },
       payment_method_collection:'always',
+      payment_method_types:['card'],
       subscription_data: { ...trial, trial_settings:{end_behavior:{missing_payment_method:'cancel'}}, metadata: { maiaBillingStudio: user.organization_id,maiaOffer:offer,maiaPlan:planId,maiaPlanCatalog:BILLING_CATALOG_VERSION,maiaAiAddon:String(aiAddon) } },
-      success_url: returnUrl,
+      success_url: returnUrl+'&checkout=complete',
       cancel_url: returnUrl,
     }, { idempotencyKey: `${lockKey}:checkout:${existing?.id ?? 'first'}:${BILLING_CATALOG_VERSION}:${planId}:${aiAddon?'ai':'no-ai'}:${offer||'standard'}` });
     if (!session.url) throw Error('Missing trial checkout URL');

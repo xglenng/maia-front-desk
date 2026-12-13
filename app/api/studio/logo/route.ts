@@ -1,3 +1,4 @@
+import {requireStudioAccess,StudioAccessRequired} from '@/packages/billing/access.server';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
 import {and,eq} from 'drizzle-orm';
@@ -61,6 +62,7 @@ export async function POST(request:NextRequest){
  if(!user)return NextResponse.json({error:'Sign in required.'},{status:401});
  if(!canManageStudioSettings(user.role))return NextResponse.json({error:'Access denied.'},{status:403});
  if(!sameOrigin(request))return NextResponse.json({error:'Invalid request origin.'},{status:403});
+ try{await requireStudioAccess(user.organization_id);}catch(e){if(e instanceof StudioAccessRequired)return NextResponse.json({error:e.message,access:e.access},{status:e.access.state==='unavailable'?503:403});throw e;}
  const response=await withLogoSchema(()=>handlePOST(request));response.headers.set('Cache-Control','no-store');return response;
 }
 export const DELETE=protectedSettingsRoute(request=>withLogoSchema(()=>handleDELETE(request)),false);

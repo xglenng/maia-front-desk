@@ -8,6 +8,7 @@ test('usage API denies anonymous and nonplatform owners; scopes artists and igno
   let user: any = null;
   const queries: {sql:string; args:any[]}[] = [];
   t.mock.method(pool,'query',async (sql:string,args:any[])=>{
+    if(sql.includes('studio_email_verifications'))return {rows:[]};
     if(sql.includes('FROM auth_sessions'))return {rows:user?[user]:[]};
     queries.push({sql,args});return {rows:[]};
   });

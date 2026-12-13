@@ -11,6 +11,7 @@ test('shared guard rejects another artist before handlers run for reads and muta
   const handler=async()=>{calls++;return NextResponse.json({ok:true});};
   const route=protectedRoute(handler);
   t.mock.method(pool,'query',async(sql:string,params:unknown[])=>{
+    if(sql.includes('studio_email_verifications'))return {rows:[],rowCount:0};
     if(sql.includes('FROM auth_sessions'))return {rows:[artistUser],rowCount:1};
     const assigned=sql.includes('user_id=$3');
     const allowed=!assigned || params[0]===own;
@@ -33,7 +34,7 @@ test('shared guard rejects another artist before handlers run for reads and muta
   }
 });
 test('owners retain organization access while foreign-tenant references are rejected',async(t)=>{
-  t.mock.method(pool,'query',async(sql:string,params:unknown[])=>sql.includes('FROM auth_sessions')?{rows:[{...artistUser,role:'OWNER'}],rowCount:1}:{rows:params[0]===own?[{id:own}]:[],rowCount:params[0]===own?1:0});
+  t.mock.method(pool,'query',async(sql:string,params:unknown[])=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:sql.includes('FROM auth_sessions')?{rows:[{...artistUser,role:'OWNER'}],rowCount:1}:{rows:params[0]===own?[{id:own}]:[],rowCount:params[0]===own?1:0});
   const route=protectedRoute(async()=>NextResponse.json({ok:true}));
   assert.equal((await route(new NextRequest(`http://localhost/api/appointments?artistId=${own}`,{headers}),undefined)).status,200);
   assert.equal((await route(new NextRequest(`http://localhost/api/appointments?artistId=${other}`,{headers}),undefined)).status,404);
@@ -45,7 +46,7 @@ import {GET as listAppointments} from '../../../app/api/appointments/route';
 import {POST as sendSms} from '../../../app/api/twilio/send/route';
 import {POST as hold} from '../../../app/api/booking/hold/route';
 test('actual appointment, hold, and direct SMS endpoints deny peer artists before data or provider actions',async(t)=>{
-  t.mock.method(pool,'query',async(sql:string)=>sql.includes('FROM auth_sessions')?{rows:[artistUser],rowCount:1}:sql.includes('user_id=$3')?{rows:[],rowCount:0}:{rows:[{id:other}],rowCount:1});
+  t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:sql.includes('FROM auth_sessions')?{rows:[artistUser],rowCount:1}:sql.includes('user_id=$3')?{rows:[],rowCount:0}:{rows:[{id:other}],rowCount:1});
   t.mock.method(db,'select',(()=>{throw new Error('Unauthorized handler must not query tenant records');}) as never);
   t.mock.method(db,'insert',(()=>{throw new Error('Unauthorized handler must not mutate tenant records');}) as never);
   t.mock.method(globalThis,'fetch',async()=>{throw new Error('Unauthorized handler must not contact providers');});

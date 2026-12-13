@@ -10,7 +10,7 @@ export default function EmailVerification(){
  },[]);
  async function submit(action:'complete'|'resend'){
   setBusy(true);setError('');setMessage('');
-  try{const r=await fetch('/api/auth/email-verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(action==='complete'?{token}:{})})});const b=await r.json();if(!r.ok)throw Error(b.error||'Unable to verify email.');setMessage(b.message);if(b.verified){setVerified(true);setToken('');}}
+  try{const r=await fetch('/api/auth/email-verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(action==='complete'?{token}:{plan:billingSelection(billing.split('?')[1]||'').plan,aiAddon:billingSelection(billing.split('?')[1]||'').aiAddon})})});const b=await r.json();if(!r.ok)throw Error(b.error||'Unable to verify email.');setMessage(b.message);if(b.verified){setVerified(true);setToken('');}}
   catch(e){setError(e instanceof Error?e.message:'Unable to connect. Please try again.');}finally{setBusy(false);}
  }
  return <main style={{maxWidth:480,margin:'50px auto',padding:24,lineHeight:1.6}}>
@@ -21,7 +21,7 @@ export default function EmailVerification(){
   {verified&&<a href={signedIn?billing:'/login'} style={{display:'inline-block',...button}}>{signedIn?'Continue to plans and trial':'Sign in to continue'}</a>}
   {!signedIn&&!verified&&<p><a href="/login">Sign in</a> to request a new verification email.</p>}
   <p role="status">{message}</p><p role="alert">{error}</p>
-  <p><a href="/onboarding">Continue studio setup</a></p>
+  {!verified&&<p>Maia unlocks after email verification and trial checkout.</p>}
  </main>;
 }
 const button={padding:'12px 18px',borderRadius:24,border:'1px solid #666',margin:'6px 8px 6px 0',background:'#181716',color:'#fff',fontSize:16,cursor:'pointer'};

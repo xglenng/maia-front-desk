@@ -1,4 +1,4 @@
-import {requireStudioEmailVerified} from '@/packages/auth/email-verification.server';
+import {requireStudioAccess} from '@/packages/billing/access.server';
 import { createHash } from 'node:crypto';
 import { db } from '@/packages/db/src';
 import { studioInvoices, organizations, studioLogoAssets } from '@/packages/db/src/schema';
@@ -48,7 +48,7 @@ export async function sendInvoiceEmail(
   delivery: InvoiceDelivery,
   resendRequestId?:string,
 ) {
-  await requireStudioEmailVerified(invoice.organizationId);
+  await requireStudioAccess(invoice.organizationId);
   const email = recipientEmail || invoice.clientEmail;
   if (!email) throw new Error('Client email is required to send invoice.');
   if (invoice.emailStatus === 'SENT'&&!resendRequestId) return { invoice, message: 'Invoice already sent by email.' };

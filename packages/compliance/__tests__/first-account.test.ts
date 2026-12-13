@@ -28,6 +28,7 @@ test('HTTP requires explicit account authorization and staff tenant scope before
 test('studio staff can inspect only its scoped account creation intents without secrets',async t=>{
   const org='11111111-1111-4111-8111-111111111111',foreign='22222222-2222-4222-8222-222222222222';let role='OWNER',reports=0;
   t.mock.method(pool,'query',(async(sql:string,values:unknown[])=>{
+    if(sql.includes('studio_email_verifications'))return {rows:[],rowCount:0};
     if(sql.includes('FROM auth_sessions'))return {rows:[{id:org,organization_id:org,role}],rowCount:1};
     assert.ok(!sql.includes('auth_token'));assert.deepEqual(values,[org]);reports++;return {rows:[{id:'intent',status:'INTENT'}],rowCount:1};
   }) as never);

@@ -18,7 +18,7 @@ export async function POST(request:NextRequest){
   if(body?.action!=='resend')return NextResponse.json({error:'Invalid request'},{status:400,headers});
   const user=await identity(request);if(!user||user.role!=='OWNER')return NextResponse.json({error:'Studio owner sign-in required.'},{status:403,headers});
   if(await verificationRateLimited('resend:'+user.id,5))return NextResponse.json({error:'Too many resend attempts. Try again later.'},{status:429,headers});
-  const result=await requestStudioEmailVerification(user.organization_id,user.id);
+  const result=await requestStudioEmailVerification(user.organization_id,user.id,{plan:typeof body.plan==='string'?body.plan:undefined,aiAddon:body.aiAddon===true});
   if(result.deliveryFailed)return NextResponse.json({error:'Email delivery is temporarily unavailable. Try again in one minute.'},{status:503,headers});
   return NextResponse.json({message:result.sent?'Verification email sent. Check your inbox.':'If verification is needed, check your inbox or wait one minute before resending.'},{headers});
  }catch{return NextResponse.json({error:'Email verification is temporarily unavailable.'},{status:503,headers});}

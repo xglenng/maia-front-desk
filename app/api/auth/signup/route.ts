@@ -201,7 +201,7 @@ export async function POST(req: NextRequest) {
     await client.query("COMMIT");
 
     // Sending failure never loses the new account; the owner can resend after signing in.
-    try { await requestStudioEmailVerification(organization.id,user.id); }
+    try { await requestStudioEmailVerification(organization.id,user.id,{plan:typeof body.plan==='string'?body.plan:undefined,aiAddon:body.aiAddon===true}); }
     catch { console.error('Studio verification email could not be requested'); }
 
     const response = NextResponse.json(
