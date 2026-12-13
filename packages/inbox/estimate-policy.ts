@@ -4,8 +4,8 @@ export type EstimateSnapshot = { revisionId: string; serviceId: string; priceCen
 type EvidenceMessage = { id: string; senderType: string; role: string; content: string; createdAt: Date; metadata: unknown };
 // Accept a direct affirmative followed only by a scheduling question, never revised terms.
 export function acceptsSentEstimate(text: string) {
-  if (explicitQuoteAgreement(text) || /^(?:that sounds good|i accept)[.! ]*$/i.test(text.trim())) return true;
-  const parts = text.trim().match(/^(that sounds good|sounds good(?: to me)?|yes(?: that works(?: for me)?)?|that works(?: for me)?|i accept(?: the estimate)?)[.!]\s+(.+)$/i);
+  if (explicitQuoteAgreement(text) || /^(?:(?:ok(?:ay)?[,.! ]+)?(?:that )?sounds good(?: to me)?|i accept)[.! ]*$/i.test(text.trim())) return true;
+  const parts = text.trim().match(/^((?:ok(?:ay)?[,.! ]+)?(?:that )?sounds good(?: to me)?|yes(?: that works(?: for me)?)?|that works(?: for me)?|i accept(?: the estimate)?)[.!]\s+(.+)$/i);
   if (!parts) return false;
   return /^(?:do you have (?:any )?(?:openings?|availability)|are you available|is .+ available|can (?:we|i) (?:book|schedule)|what (?:dates|times|days) (?:are|do)|when (?:are you|can we)).*\?$/i.test(parts[2]) &&
     !/\b(?:but|if|unless|price|cost|cheaper|discount|instead|only|cancel)\b|[$€£]|\b\d+\s*(?:dollars?|minutes?|hours?)\b/i.test(parts[2]);

@@ -74,3 +74,11 @@ test('accepted saved estimates allow availability reads without granting booking
     assert.equal(quoteAllowsScheduling(action, 'BOOKING'), false);
   }
 });
+
+test('natural okay-sounds-good replies accept only the exact sent estimate',()=>{
+ for(const content of ['Ok sounds good','Okay, sounds good!','OK. That sounds good to me.','Ok sounds good. Do you have availability Friday?'])assert.equal(estimateProgress(quote,[sent,{...reply,content}]).status,'ACCEPTED',content);
+ for(const content of ['Ok sounds good but can you lower the price','Ok sounds good if it is $50','Ok sounds good?','Ok sounds good. Can we book for only 30 minutes?'])assert.equal(estimateProgress(quote,[sent,{...reply,content}]).status,'AWAITING_ACCEPTANCE',content);
+ const question={...sent,id:'question',content:'Do you want color?',metadata:{},createdAt:new Date('2026-12-08T18:00:30Z')};
+ assert.equal(estimateProgress(quote,[sent,question,{...reply,content:'Ok sounds good'}]).status,'AWAITING_ACCEPTANCE');
+ assert.equal(estimateProgress({...quote,revisionId:'revised'},[sent,{...reply,content:'Ok sounds good'}]).status,'UNSENT');
+});
