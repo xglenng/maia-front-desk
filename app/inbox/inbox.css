@@ -139,3 +139,12 @@
 .reply-composer-options summary:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
 @media(max-width:900px){.reply-composer{padding:8px;gap:4px 6px}.reply-composer>.reply-input-shell{padding:0}.reply-composer .reply-input-shell textarea{padding:10px 12px 58px}}
 .reply-panel:has(.reply-composer-options[open]){overflow:visible}
+
+/* Native button semantics keep keyboard and screen-reader switch support. */
+.conversation-options-panel .ai-assistance-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:0;border:0;background:transparent;color:var(--ink);text-align:left;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.ai-assistance-toggle-track{position:relative;display:block;width:46px;height:28px;flex:none;border-radius:999px;background:#8b8491;transition:background-color .18s ease}
+.ai-assistance-toggle-track>span{position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .18s ease}
+.ai-assistance-toggle[aria-checked=true] .ai-assistance-toggle-track{background:var(--violet)}
+.ai-assistance-toggle[aria-checked=true] .ai-assistance-toggle-track>span{transform:translateX(18px)}
+.ai-assistance-toggle:focus-visible{outline:2px solid var(--violet);outline-offset:4px;border-radius:5px}
+@media(prefers-reduced-motion:reduce){.ai-assistance-toggle-track,.ai-assistance-toggle-track>span{transition:none}}

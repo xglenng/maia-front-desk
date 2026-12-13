@@ -158,6 +158,7 @@ export default function InboxPage() {
         setDetail(current => current ? { ...current, conversation: { ...current.conversation, unreadCount: 0 } } : current);
         await loadList();
       }
+      return data;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load conversation");
     }
@@ -327,7 +328,15 @@ export default function InboxPage() {
     setWorking(true);
     try {
       await json(await fetch(`/api/inbox/${selectedId}/quote`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(link ? { action: "LINK_BOOKING", bookingId: squareBookingId.trim() } : { action: "APPROVE", serviceId: quoteService || detail?.quoteServices[0]?.id, priceCents: Math.round(Number(quotePrice) * 100), durationMinutes: Number(quoteDuration) }) }));
-      await Promise.all([loadDetail(selectedId, false), loadList()]);
+      const [saved] = await Promise.all([loadDetail(selectedId, false), loadList()]);
+      if (!link && saved?.quote) {
+        const service = saved.quoteServices.find(item => item.id === saved.quote!.serviceId);
+        setEstimateRevisionId(saved.quote.revisionId || null);
+        setDraft(preparedEstimateReply(service?.name || '', saved.quote.priceCents, saved.quote.durationMinutes));
+        setManualComposerOpen(true);
+        setDraftNotice('Estimate saved and drafted. Review before sending.');
+        window.requestAnimationFrame(() => { manualReplyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); manualReplyRef.current?.focus({ preventScroll: true }); });
+      }
       setError(null); setEstimateEditorOpen(false);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to save quote"); }
     finally { setWorking(false); }
@@ -363,7 +372,6 @@ export default function InboxPage() {
   }
 
   const reviewingDraft = Boolean(detail?.conversation.replyMode === 'DRAFT' && detail.draft && !manualComposerOpen);
-  const canGenerateReply = detail?.messages.at(-1)?.senderType === 'CLIENT';
   const replyBody = reviewingDraft ? inlineDraft?.id === detail?.draft?.id ? inlineDraft!.body : detail?.draft?.body || '' : draft;
   useEffect(()=>{const editor=manualReplyRef.current;if(!editor)return;const resize=()=>{editor.style.height='auto';editor.style.height=Math.min(Math.max(editor.scrollHeight,120),Math.max(140,Math.min(320,window.innerHeight*.32)))+'px';};resize();window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize);},[replyBody,selectedId,reviewingDraft]);
   const hasUnbookedEstimate = Boolean(detail?.quote && ['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(detail.quote.action));
@@ -439,7 +447,7 @@ export default function InboxPage() {
             <div className="chat-person" style={{borderLeft:`4px solid ${artistColor(detail.artist.id,detail.artist.calendarColor)}`,paddingLeft:12}}><span className="thread-avatar large">{initials(detail.client.name)}</span><div><h2>{detail.client.name}</h2><p>{detail.conversation.channel === "SMS" ? detail.client.phone ?? "No phone" : `${detail.conversation.channel} · ${detail.conversation.externalParticipantId ?? "Unknown sender"}`} · {detail.artist.displayName}</p></div></div>
             <div className="chat-actions">
               <span className={`mode-badge ${detail.conversation.mode.toLowerCase()}`}>{detail.conversation.status === "BOOKING_LINKED" ? "Booked" : detail.conversation.status === "QUOTE_APPROVED" ? "Estimate approved" : detail.conversation.status === "AWAITING_QUOTE" ? "Awaiting quote" : detail.conversation.mode === "AI" ? detail.conversation.replyMode === 'DRAFT' ? 'AI drafting' : "AI responding" : detail.conversation.mode === "HUMAN" ? "AI off" : "Closed"}</span>
-              <details className="conversation-options" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}><summary aria-label="Conversation settings" title="Conversation settings"><UiIcon name="settings" /></summary><div className="conversation-options-panel">              {features?.aiReplies&&detail.conversation.mode !== "CLOSED" && <button role="switch" aria-checked={detail.conversation.aiEnabled} aria-label="AI assistance for this conversation" disabled={working} onClick={() => action(detail.conversation.aiEnabled ? "TAKE_OVER" : "RETURN_TO_AI")} className="ai-btn">{detail.conversation.aiEnabled ? 'Pause AI assistance' : 'Enable AI assistance'}</button>}<p className="draft-mode-note">{detail.conversation.aiEnabled ? 'AI assistance is enabled.' : 'AI assistance is paused. You can still generate a draft manually.'}</p>
+              <details className="conversation-options" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}><summary aria-label="Conversation settings" title="Conversation settings"><UiIcon name="settings" /></summary><div className="conversation-options-panel">              {features?.aiReplies&&detail.conversation.mode !== "CLOSED" && <button role="switch" aria-checked={detail.conversation.aiEnabled} aria-label="AI assistance for this conversation" disabled={working} onClick={() => action(detail.conversation.aiEnabled ? "TAKE_OVER" : "RETURN_TO_AI")} className="ai-assistance-toggle"><span>AI assistance</span><span className="ai-assistance-toggle-track" aria-hidden="true"><span /></span><span className="reply-sr-only">{detail.conversation.aiEnabled ? 'On' : 'Off'}</span></button>}<p className="draft-mode-note">{detail.conversation.aiEnabled ? 'AI assistance is enabled.' : 'AI assistance is paused. You can still generate a draft manually.'}</p>
               {features?.aiReplies&&<label className="reply-mode-label">When AI assistance is enabled<select aria-label="Conversation reply mode" value={detail.conversation.aiReplyMode || 'DEFAULT'} disabled={working || detail.artist.requiresSupervisorApproval} onChange={event => changeReplyMode(event.target.value)}><option value="DEFAULT">Use artist default</option><option value="ASSISTED">Send automatically</option><option value="DRAFT">Draft only · review before sending</option></select></label>}
               {detail.quote?.action === "QUOTE_AI_SCHEDULING" && <button disabled={working} className="plain-btn" onClick={() => quoteScheduling("MANUAL_SCHEDULE")}>Book manually</button>}
                 <p className="draft-mode-note">{detail.artist.requiresSupervisorApproval ? 'Owner approval required. Automatic replies are disabled.' : 'Applies only to this conversation.'} Artist default: {detail.artist.aiMode === 'DRAFT' ? 'Draft only · review before sending' : 'Send automatically'}.</p>
@@ -473,7 +481,7 @@ export default function InboxPage() {
                   </div></details>
                   <div className="reply-input-shell">
                   <textarea id="reply-editor" ref={manualReplyRef} aria-label={reviewingDraft ? 'Edit Maia draft' : 'Reply as the studio'} value={replyBody} onChange={event => { if (reviewingDraft && detail.draft) setInlineDraft({ id: detail.draft.id, body: event.target.value }); else { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); } }} rows={5} placeholder={requiresReview ? 'Generate a draft to submit for owner review…' : 'Reply as the studio…'} maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason) || (requiresReview && !reviewingDraft)} />
-                    <div className="reply-inline-actions">{features?.aiReplies&&detail.conversation.replyMode === 'DRAFT' && <button className="reply-draft-icon" aria-label={draftAction === 'generate' ? 'Preparing draft' : reviewingDraft ? 'Regenerate draft' : 'Draft reply'} type="button" disabled={working || !canGenerateReply} title={!canGenerateReply ? 'Wait for a client message before drafting a reply.' : undefined} onClick={() => manageDraft()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 12-12 4 4L8 24M13 11l4 4M5 3v4M3 5h4M18 1v4M16 3h4M21 17v4M19 19h4" transform="translate(0 -2)"/></svg></button>}<button type="submit" className="reply-send-icon" aria-label={working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`} title={working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`} disabled={working || !replyBody.trim() || Boolean(detail.smsReplyBlockReason) || (requiresReview && (!reviewingDraft || inlineDraft?.id !== detail.draft?.id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div>
+                    <div className="reply-inline-actions">{features?.aiReplies&&detail.conversation.replyMode === 'DRAFT' && <button className="reply-draft-icon" aria-label={draftAction === 'generate' ? 'Preparing draft' : reviewingDraft ? 'Regenerate draft' : 'Draft reply'} type="button" disabled={working} title="Draft a reply to the latest unanswered client message" onClick={() => manageDraft()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 12-12 4 4L8 24M13 11l4 4M5 3v4M3 5h4M18 1v4M16 3h4M21 17v4M19 19h4" transform="translate(0 -2)"/></svg></button>}<button type="submit" className="reply-send-icon" aria-label={working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`} title={working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`} disabled={working || !replyBody.trim() || Boolean(detail.smsReplyBlockReason) || (requiresReview && (!reviewingDraft || inlineDraft?.id !== detail.draft?.id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div>
                   </div>
                   <p className="reply-character-count">{detail.smsReplyBlockReason ?? `${replyBody.length}/1600`}</p>
                 </form>
@@ -486,9 +494,9 @@ export default function InboxPage() {
                     <form onSubmit={event => saveQuote(event)}>
                       <label>Service<select required value={quoteService} onChange={event => chooseQuoteService(event.target.value)}><option value="">Select service</option>{detail.quoteServices.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
                       <div className="reply-estimate-fields"><label>Estimate (USD)<input required type="number" min="0" max="100000" step="0.01" value={quotePrice} onChange={event => setQuotePrice(event.target.value)} /></label><label>Minutes<input required type="number" min="1" max="1440" step="1" value={quoteDuration} onChange={event => setQuoteDuration(event.target.value)} /></label></div>
-                      <div className="reply-estimate-save"><button disabled={working}>Save estimate</button><a href="/settings/services">Manage services</a></div>
+                      <div className="reply-estimate-save"><button disabled={working}>Save &amp; draft estimate</button><a href="/settings/services">Manage services</a></div>
                     </form>
-                    <p>Saving does not send. Prepare the estimate reply when ready.</p>
+                    <p>Saving places the estimate in the reply box for review. Nothing is sent.</p>
                   </div>}
                 </>}
                 <div className="reply-tools">
