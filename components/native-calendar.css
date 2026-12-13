@@ -33,3 +33,10 @@
 /* Modal dialogs render in the top layer, outside the root theme filter. */
 .native-dialog{background:#fff}
 html[data-theme=dark] .native-dialog:modal{filter:invert(1) hue-rotate(180deg)}
+
+/* Maia orange marks the studio's current local time without intercepting calendar clicks. */
+.native-times{position:relative}
+.native-times .native-now-label{position:absolute;right:2px;z-index:4;transform:translateY(-50%);background:#c2410c;color:#fff;border-radius:8px;padding:4px 3px;font-size:9px;font-weight:700;white-space:nowrap;pointer-events:none}
+.native-now-line{position:absolute;left:0;right:0;height:1px;background:#c2410c;z-index:3;pointer-events:none}
+.native-now-line.native-now-today{height:3px;transform:translateY(-1px)}
+.native-day-heading.native-today{font-weight:800;text-decoration:underline;text-underline-offset:4px}
