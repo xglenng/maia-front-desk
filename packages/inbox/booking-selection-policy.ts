@@ -17,7 +17,24 @@ export function conversationBookingSuggestion(rows: SelectionMessage[], timeZone
   const selected = parseSingleTime(text, timeZone, new Date(latest.createdAt));
   // A stated selection must be affirmative, not merely a question about availability.
   const affirmative = acceptsOfferedBooking(text) || explicitQuoteAgreement(text) || /\b(?:i['’]ll take|i will take|book|let['’]s do|works for me|that works)\b/i.test(text);
-  if (!affirmative) return null;
+  const namedTimeWorks = /\b\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s+works(?: for me)?[.! ]*$/i.test(text);
+  if (!affirmative && !namedTimeWorks) return null;
+  // Resolve a weekday/time against the actual list offered, including omitted AM/PM.
+  const weekday = text.match(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i)?.[1];
+  const clocks = [...text.matchAll(/\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?(?![\d:])/gi)];
+  if (weekday && clocks.length === 1 && previous.content.includes('\n') && (affirmative || namedTimeWorks)) {
+    const clock = clocks[0], hour = Number(clock[1]), minute = Number(clock[2] || 0);
+    if (hour >= 1 && hour <= 12 && minute < 60) {
+      const candidates = previous.content.split('\n').map(line => parseSingleTime(line, timeZone, new Date(previous.createdAt))).filter((value): value is string => Boolean(value));
+      const matches = [...new Set(candidates)].filter(value => {
+        const offeredHour = Number(value.slice(11,13));
+        const offeredDay = new Date(value.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long'});
+        return offeredDay.toLowerCase() === weekday.toLowerCase() && Number(value.slice(14,16)) === minute && (clock[3] ? offeredHour === hour%12+(/^p/i.test(clock[3])?12:0) : offeredHour%12 === hour%12);
+      }).filter(value => parseSchedulingDate(value, timeZone) > now);
+      if (matches.length === 1) return { localStart: matches[0], sourceMessageId: latest.id, evidenceMessageId: previous.id };
+      return null;
+    }
+  }
   const offered = parseSingleTime(previous.content, timeZone, new Date(previous.createdAt));
   // If the client names a time, do not silently fall back to a different artist offer.
   const hasClock = /\b\d{1,2}(?::\d{2}|\s*[ap]\.?m\.?)\b/i.test(text);

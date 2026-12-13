@@ -36,3 +36,13 @@ test('nonexistent and repeated daylight-saving clock times are left for manual r
     assert.equal(conversationBookingSuggestion([{...offer,content},client],zone,before),null);
   }
 });
+
+test('weekday selection resolves uniquely against offered dates without repeating estimate acceptance', () => {
+  const offered = { ...offer, content: 'Here are my available dates:\n• Wed, Dec 16, 12:00 PM MST\n• Fri, Dec 18, 10:00 AM MST\n• Wed, Dec 23, 12:00 PM MST\nWhich time works for you?', createdAt: '2026-12-13T23:02:00Z' };
+  const reply = { ...client, content: 'Friday at 10:00 works.', createdAt: '2026-12-13T23:03:00Z' };
+  const current = new Date('2026-12-13T23:03:30Z');
+  assert.equal(conversationBookingSuggestion([offered,reply],zone,current)?.localStart,'2026-12-18T10:00');
+  for (const content of ['Friday at 10:00 works if cheaper.', 'Does Friday at 10:00 work?', 'Friday at 11:00 works.', 'Wednesday at 12:00 works.']) {
+    assert.equal(conversationBookingSuggestion([offered,{...reply,content}],zone,current),null,content);
+  }
+});

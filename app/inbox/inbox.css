@@ -168,3 +168,9 @@
 .reply-booking-status button{flex:none;min-height:36px;font:inherit;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:6px 9px;cursor:pointer}
 html[data-theme=dark] .reply-modal:modal{filter:invert(1) hue-rotate(180deg)}
 @media(max-width:600px){.reply-modal{padding:14px;max-height:90dvh;padding-bottom:max(14px,env(safe-area-inset-bottom))}.reply-modal .reply-estimate-fields{grid-template-columns:minmax(0,1fr)}.reply-booking-status{padding:6px 10px}}
+
+.reply-draft-icon[aria-busy=true]>svg{display:none}
+.reply-draft-spinner{display:block;width:20px;height:20px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:reply-draft-spin .8s linear infinite}
+@keyframes reply-draft-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.reply-draft-spinner{animation:none}}
+.reply-options-menu{max-height:min(60dvh,360px);overflow-y:auto;box-sizing:border-box}

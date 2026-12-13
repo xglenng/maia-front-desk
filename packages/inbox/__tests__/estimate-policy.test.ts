@@ -89,3 +89,8 @@ test('clear natural agreements accept the current sent estimate without acceptin
  const question={...sent,id:'other-question',content:'Is that the right arm?',metadata:{},createdAt:new Date('2026-12-08T18:00:30Z')};
  assert.equal(estimateProgress(quote,[sent,question,{...reply,content:'Perfect'}]).status,'AWAITING_ACCEPTANCE');
 });
+
+test('two clear agreement sentences accept the sent estimate without accepting conditions',()=>{
+ for(const content of ["Sounds good. Let's do it.",'Sounds good! Let’s do it.','Perfect. Yes please.'])assert.equal(estimateProgress(quote,[sent,{...reply,content}]).status,'ACCEPTED',content);
+ for(const content of ["Sounds good. Let's do it if cheaper.",'Sounds good. But only for $20.',"Sounds good. Let's change the design."])assert.equal(estimateProgress(quote,[sent,{...reply,content}]).status,'AWAITING_ACCEPTANCE',content);
+});

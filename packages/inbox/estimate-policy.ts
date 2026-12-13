@@ -11,6 +11,7 @@ export function acceptsSentEstimate(text: string) {
  if(clearEstimateAgreement(text))return true;
  const parts=text.trim().match(/^(.+?)[.!]\s+(.+)$/);
  if(!parts||!clearEstimateAgreement(parts[1]))return false;
+ if(clearEstimateAgreement(parts[2]))return true;
  return /^(?:do you have (?:any )?(?:openings?|availability)|are you available|is .+ available|can (?:we|i) (?:book|schedule)|what (?:dates|times|days) (?:are|do)|when (?:are you|can we)).*\?$/i.test(parts[2])&&
  !/\b(?:but|if|unless|price|cost|cheaper|discount|instead|only|cancel)\b|[$€£]|\b\d+\s*(?:dollars?|minutes?|hours?)\b/i.test(parts[2]);
 }
