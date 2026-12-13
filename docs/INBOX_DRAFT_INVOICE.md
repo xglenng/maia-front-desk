@@ -9,3 +9,7 @@ Deposit services require an already approved, matching PAYMENT_PENDING appointme
 Tenant/artist/client scope comes from authenticated conversation access; supervised artists retain the existing owner-approval restriction. Draft mode and open conversation are required. No database migration or provider configuration change.
 
 Validation: unit pricing/error cases; disposable PostgreSQL with mocked Square tests covers invoice creation/issue retries, stale review, foreign tenant/service, no customer messages, and deposit-before-approval rejection. Existing Square payment tests cover deposit confirmation. Do not use a live invoice or a live charge to test this UI.
+
+## Compact Reply selections
+
+Estimate, invoice and available-date/booking controls open in a native modal, leaving a compact estimate/booking summary in the composer. Escape, close and backdrop dismiss the modal when no action is running. Dialogs trap focus and restore it on close; errors remain visible inside the modal. Date drafting retains estimate acceptance checks; appointment approval remains explicit. Successful preparation closes the dialog and returns an unsent reply to the composer. Modal top-layer styling follows the shared light/dark theme.

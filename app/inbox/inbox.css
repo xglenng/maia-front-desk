@@ -150,3 +150,21 @@
 @media(prefers-reduced-motion:reduce){.ai-assistance-toggle-track,.ai-assistance-toggle-track>span{transition:none}}
 
 .reply-invoice-review{padding:12px}.reply-invoice-review h4{font-size:14px;margin:0 0 10px}.reply-invoice-review label{display:grid;gap:6px;font-size:12px}.reply-invoice-review select{width:100%;min-width:0;min-height:44px;font:inherit;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+
+.reply-modal{margin:auto;width:min(540px,calc(100vw - 28px));max-height:85dvh;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--ink);padding:18px;box-shadow:0 16px 60px #0003}
+.reply-modal::backdrop{background:#0008}
+.reply-modal>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.reply-modal h2{font-size:19px;margin:0}.reply-modal h3{font-size:15px}
+.reply-modal button{font:inherit;font-size:13px;min-height:44px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);padding:8px 12px;cursor:pointer}
+.reply-modal>header button{width:44px;flex:none;font-size:24px;padding:0}
+.reply-modal button:disabled{opacity:.45;cursor:default}.reply-modal button:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+.reply-modal .reply-estimate-editor{padding:0;border:0;background:#fff}.reply-modal .reply-estimate-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.reply-modal .reply-estimate-save button,.reply-dates-intro>button{background:var(--accent);border-color:var(--accent);color:#fff}
+.reply-modal .booking-summary{padding:0;border:0}.reply-modal p{font-size:13px;line-height:1.5;color:var(--muted)}.reply-modal .reply-modal-error{color:#a12424;background:#fff2f0;padding:10px;border-radius:8px}
+.reply-modal .reply-tools{padding:10px 0}.reply-modal .reply-estimate-save{flex-wrap:wrap}
+.reply-modal input,.reply-modal select{box-sizing:border-box;min-width:0;max-width:100%;font-size:16px}
+.reply-dates-intro{margin-bottom:16px}.reply-dates-intro hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+.reply-booking-status{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+.reply-booking-status button{flex:none;min-height:36px;font:inherit;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:6px 9px;cursor:pointer}
+html[data-theme=dark] .reply-modal:modal{filter:invert(1) hue-rotate(180deg)}
+@media(max-width:600px){.reply-modal{padding:14px;max-height:90dvh;padding-bottom:max(14px,env(safe-area-inset-bottom))}.reply-modal .reply-estimate-fields{grid-template-columns:minmax(0,1fr)}.reply-booking-status{padding:6px 10px}}

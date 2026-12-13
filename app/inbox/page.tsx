@@ -8,6 +8,7 @@ import {usePlanFeatures} from '@/components/plan-features';
 import { useSession } from "@/components/session-gate";
 import "./inbox.css";
 import { artistColor } from '@/packages/studio/artist-colors';
+import ReplyModal from '@/components/reply-modal';
 import UiIcon from "@/components/ui-icon";
 
 type InboxItem = {
@@ -108,9 +109,10 @@ export default function InboxPage() {
   const [bookingAutomations, setBookingAutomations] = useState(true);
   useEffect(() => { setManualComposerOpen(false); setInlineDraft(null); setEstimateEditorOpen(false); }, [selectedId]);
   const [quoteService, setQuoteService] = useState("");
+  const [datesOpen,setDatesOpen]=useState(false);
   const [invoiceOpen,setInvoiceOpen]=useState(false),[invoiceService,setInvoiceService]=useState('');
   const [invoicePreview,setInvoicePreview]=useState<{serviceName:string;amountCents:number;depositRequired:boolean;fingerprint:string}|null>(null);
-  useEffect(()=>{setInvoiceOpen(false);setInvoicePreview(null);setInvoiceService('');},[selectedId]);
+  useEffect(()=>{setInvoiceOpen(false);setInvoicePreview(null);setInvoiceService('');setEstimateEditorOpen(false);setDatesOpen(false);},[selectedId]);
   async function prepareConversationInvoice(prepare=false){
     if(!selectedId||!invoiceService||working)return;
     setWorking(true);setError(null);
@@ -296,7 +298,7 @@ export default function InboxPage() {
     setWorking(true);
     try {
       const data = await json<{ warning?: string; scheduled?: string[]; automationsSuppressed?: boolean }>(await fetch(`/api/inbox/${selectedId}/booking`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revisionId: detail.quote.revisionId, sourceMessageId: source.id, localStart: savedLocal || bookingStart || detail.bookingSuggestion?.localStart, clientAccepted: true, scheduleAutomations: savedApproval ? !savedApproval.suppressAutomatedMessages : bookingAutomations }) }));
-      setInlineDraft(null); setManualComposerOpen(false); setBookingEditorOpen(false);
+      setInlineDraft(null); setManualComposerOpen(false); setBookingEditorOpen(false); setDatesOpen(false);
       setSchedulingNotice(data.warning || (data.automationsSuppressed ? 'Booking saved and reply prepared. No consent or reminder messages scheduled.' : `Booking saved and reply prepared. Nothing sent.${data.scheduled?.includes('APPOINTMENT_WAIVER_SEND') ? ' Consent form scheduled under your automation settings.' : ' Consent follows your automation settings after confirmation.'}`));
       await Promise.all([loadDetail(selectedId, false), loadList()]); setError(null);
     } catch (cause) {
@@ -311,7 +313,7 @@ export default function InboxPage() {
     try {
       await json(await fetch(`/api/inbox/${selectedId}/quote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) }));
       await Promise.all([loadDetail(selectedId, false), loadList()]); setError(null);
-      if (action === 'AI_SCHEDULE') setManualComposerOpen(false);
+      if (action === 'AI_SCHEDULE') {setManualComposerOpen(false);setDatesOpen(false);}
       setSchedulingNotice(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to change scheduling mode'); }
     finally { setWorking(false); }
@@ -391,6 +393,7 @@ export default function InboxPage() {
   const hasUnbookedEstimate = Boolean(detail?.quote && ['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(detail.quote.action));
   const estimateLabel = detail?.booking?.status==='CONFIRMED' ? 'Confirmed' : detail?.booking?.status==='PAYMENT_PENDING' ? 'Awaiting deposit' : !hasUnbookedEstimate ? 'Appointment linked' : detail?.estimateProgress.status === 'ACCEPTED' ? 'Accepted' : detail?.estimateProgress.status === 'AWAITING_ACCEPTANCE' ? 'Awaiting acceptance' : 'Not sent';
   function openEstimateEditor() {
+    setInvoiceOpen(false);setDatesOpen(false);setError(null);
     chooseQuoteService(detail?.quote?.serviceId || detail?.quoteServices[0]?.id || '');
     setEstimateEditorOpen(current => !current);
   }
@@ -491,7 +494,8 @@ export default function InboxPage() {
                   <details className="reply-composer-options"><summary aria-label="Reply options" title="Reply options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><div className="reply-options-menu">
                 {!detail.booking && detail.quoteServices.length > 0 && (detail.conversation.mode === 'HUMAN' || detail.conversation.replyMode === 'DRAFT') && (!detail.quote || hasUnbookedEstimate) && <button type="button" disabled={working || requiresReview} aria-expanded={estimateEditorOpen} aria-controls="reply-estimate-editor" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');openEstimateEditor();}}>{detail.quote ? 'Edit estimate' : 'Add estimate'}</button>}
                   {hasUnbookedEstimate && !requiresReview && detail.estimateProgress.status === 'UNSENT' && estimateRevisionId!==detail.quote?.revisionId && <button type="button" disabled={working || Boolean(detail.smsReplyBlockReason)} onClick={prepareEstimateReply}>Prepare estimate</button>}
-                    {!requiresReview&&detail.conversation.replyMode==='DRAFT'&&<button type="button" disabled={working} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');setInvoiceService(detail.quote?.serviceId||detail.invoiceServices[0]?.id||'');setInvoicePreview(null);setInvoiceOpen(value=>!value);}}>Draft invoice</button>}
+                    {!requiresReview&&detail.conversation.replyMode==='DRAFT'&&<button type="button" disabled={working} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');setEstimateEditorOpen(false);setDatesOpen(false);setError(null);setInvoiceService(detail.quote?.serviceId||detail.invoiceServices[0]?.id||'');setInvoicePreview(null);setInvoiceOpen(value=>!value);}}>Draft invoice</button>}
+                  {hasUnbookedEstimate && detail.estimateProgress.status === 'ACCEPTED' && <button type="button" disabled={working || requiresReview || detail.estimateProgress.status !== 'ACCEPTED' || detail.conversation.replyMode !== 'DRAFT'} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');setEstimateEditorOpen(false);setInvoiceOpen(false);setError(null);setDatesOpen(true);}}>{working && !draftAction ? 'Checking…' : 'Draft available dates'}</button>}
                     <span>Saving an estimate does not send a message.</span>
                   </div></details>
                   <div className="reply-input-shell">
@@ -500,32 +504,33 @@ export default function InboxPage() {
                   </div>
                   <p className="reply-character-count">{detail.smsReplyBlockReason ?? `${replyBody.length}/1600`}</p>
                 </form>
-                    {invoiceOpen&&<section className="reply-estimate-editor reply-invoice-review" aria-label="Draft invoice"><h4>Draft Square invoice</h4><label>Service<select aria-label="Invoice service" disabled={working} value={invoiceService} onChange={event=>{setInvoiceService(event.target.value);setInvoicePreview(null);}}><option value="">Choose service</option>{detail.invoiceServices.map(service=><option key={service.id} value={service.id}>{service.name}</option>)}</select></label>{invoicePreview&&<p><strong>{invoicePreview.serviceName} · ${(invoicePreview.amountCents/100).toFixed(2)}</strong> · {invoicePreview.depositRequired?'Deposit required before confirmation':'Full service price'}</p>}<p>Prepares a Square payment link and an unsent reply for review. No notification or automatic charge. Deposit bookings stay awaiting payment.</p><div className="reply-tools"><button type="button" disabled={working||!invoiceService} onClick={()=>prepareConversationInvoice(Boolean(invoicePreview))}>{working?'Preparing…':invoicePreview?'Prepare invoice & reply':'Review amount'}</button><button type="button" disabled={working} onClick={()=>setInvoiceOpen(false)}>Cancel</button></div></section>}
+                    {invoiceOpen&&<ReplyModal title="Draft invoice" busy={working} error={error} onClose={()=>setInvoiceOpen(false)}><section className="reply-estimate-editor reply-invoice-review" aria-label="Draft invoice"><label>Service<select aria-label="Invoice service" disabled={working} value={invoiceService} onChange={event=>{setInvoiceService(event.target.value);setInvoicePreview(null);}}><option value="">Choose service</option>{detail.invoiceServices.map(service=><option key={service.id} value={service.id}>{service.name}</option>)}</select></label>{invoicePreview&&<p><strong>{invoicePreview.serviceName} · ${(invoicePreview.amountCents/100).toFixed(2)}</strong> · {invoicePreview.depositRequired?'Deposit required before confirmation':'Full service price'}</p>}<p>Prepares a Square payment link and an unsent reply for review. No notification or automatic charge. Deposit bookings stay awaiting payment.</p><div className="reply-tools"><button type="button" disabled={working||!invoiceService} onClick={()=>prepareConversationInvoice(Boolean(invoicePreview))}>{working?'Preparing…':invoicePreview?'Prepare invoice & reply':'Review amount'}</button><button type="button" disabled={working} onClick={()=>setInvoiceOpen(false)}>Cancel</button></div></section></ReplyModal>}
                 {!detail.booking && detail.quoteServices.length > 0 && (detail.conversation.mode === 'HUMAN' || detail.conversation.replyMode === 'DRAFT') && <>
                   <div className={`reply-estimate ${!detail.quote?'reply-estimate-empty':''}`} aria-label="Artist estimate">
                     <div>{detail.quote ? <><strong>${(detail.quote.priceCents / 100).toFixed(2)} · {detail.quote.durationMinutes} min</strong><span className="reply-estimate-status">{estimateLabel}</span></> : <strong>Artist estimate</strong>}</div>
                     {(!detail.quote || hasUnbookedEstimate) && <button type="button" aria-expanded={estimateEditorOpen} aria-controls="reply-estimate-editor" disabled={working || requiresReview} onClick={openEstimateEditor}>{estimateEditorOpen ? 'Close' : detail.quote ? 'Edit estimate' : 'Add estimate'}</button>}
                   </div>
-                  {estimateEditorOpen && <div id="reply-estimate-editor" className="reply-estimate-editor quote-controls">
+                  {estimateEditorOpen && <ReplyModal title="Artist estimate" busy={working} error={error} onClose={()=>setEstimateEditorOpen(false)}><div id="reply-estimate-editor" className="reply-estimate-editor quote-controls">
                     <form onSubmit={event => saveQuote(event)}>
                       <label>Service<select required value={quoteService} onChange={event => chooseQuoteService(event.target.value)}><option value="">Select service</option>{detail.quoteServices.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
                       <div className="reply-estimate-fields"><label>Estimate (USD)<input required type="number" min="0" max="100000" step="0.01" value={quotePrice} onChange={event => setQuotePrice(event.target.value)} /></label><label>Minutes<input required type="number" min="1" max="1440" step="1" value={quoteDuration} onChange={event => setQuoteDuration(event.target.value)} /></label></div>
                       <div className="reply-estimate-save"><button disabled={working}>Save &amp; draft estimate</button><a href="/settings/services">Manage services</a></div>
                     </form>
                     <p>Saving places the estimate in the reply box for review. Nothing is sent.</p>
-                  </div>}
+                  </div></ReplyModal>}
                 </>}
                 <div className="reply-tools">
-                  {hasUnbookedEstimate && detail.estimateProgress.status === 'ACCEPTED' && <button type="button" disabled={working || detail.estimateProgress.status !== 'ACCEPTED' || detail.conversation.replyMode !== 'DRAFT'} onClick={() => quoteScheduling('AI_SCHEDULE')}>{working && !draftAction ? 'Checking…' : 'Draft available dates'}</button>}
                 </div>
-                {!requiresReview && detail.conversation.replyMode === 'DRAFT' && detail.schedulingProvider === 'INTERNAL' && detail.quote && (detail.estimateProgress.status === 'ACCEPTED' || Boolean(detail.quote.startsAt)) && <section className="booking-summary" aria-label="Booking">
+                {!requiresReview && detail.conversation.replyMode === 'DRAFT' && detail.schedulingProvider === 'INTERNAL' && detail.quote && (detail.estimateProgress.status === 'ACCEPTED' || Boolean(detail.quote.startsAt)) && <> <div className="reply-booking-status"><span>{detail.booking ? appointmentDateLabel(detail.booking.startsAt,detail.timezone) : 'Client-selected time'} · {detail.booking?.status==='CONFIRMED'?'Confirmed':detail.booking?.status==='PAYMENT_PENDING'?'Awaiting deposit':'Needs artist review'}</span><button type="button" disabled={working} onClick={()=>{setEstimateEditorOpen(false);setInvoiceOpen(false);setError(null);setDatesOpen(true);}}>Review booking</button></div>{datesOpen&&<ReplyModal title="Dates & booking" busy={working} error={error} onClose={()=>setDatesOpen(false)}><section className="booking-summary" aria-label="Booking">
+                  {!detail.booking&&<div className="reply-dates-intro"><p>Prepare the next available dates for this accepted estimate. Nothing is reserved or sent.</p><button type="button" disabled={working||detail.estimateProgress.status!=='ACCEPTED'} onClick={()=>quoteScheduling('AI_SCHEDULE')}>{working?'Checking…':'Prepare dates draft'}</button><hr/><h3>Review client-selected time</h3><p>Only approve a date and time the client has agreed to. Deposit bookings await payment before confirmation.</p></div>}
                   <div className="booking-summary-top"><div><strong>{detail.booking ? appointmentDateLabel(detail.booking.startsAt,detail.timezone) : bookingStart || detail.bookingSuggestion?.localStart ? new Date((bookingStart || detail.bookingSuggestion!.localStart)+':00').toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'Choose the agreed time'}</strong><span>{detail.quoteServices.find(service=>service.id===detail.quote?.serviceId)?.name || 'Appointment'} · {detail.quote.durationMinutes} min · ${(detail.quote.priceCents/100).toFixed(2)}</span></div><span className={`booking-status ${detail.booking?.status==='CONFIRMED'?'confirmed':''}`}>{detail.booking?.status==='CONFIRMED'?'Confirmed':detail.booking?.status==='PAYMENT_PENDING'?'Awaiting deposit':'Review time'}</span></div>
                   {detail.booking ? <><p className="booking-next-step">{detail.booking.status==='PAYMENT_PENDING'?'Send the prepared deposit request. Confirmation is drafted after payment.':detail.booking.status==='CONFIRMED'?'Booking saved. Confirmation and consent follow your settings.':'Review this appointment in the calendar.'}</p>{detail.booking.status==='PAYMENT_PENDING' && !detail.draft && <form onSubmit={approveBooking}><button className="booking-primary" disabled={working}>Prepare deposit reply</button></form>}</> : <form onSubmit={approveBooking} className="booking-compact-form">
                     {(bookingEditorOpen || !(bookingStart || detail.bookingSuggestion?.localStart)) && <label>Agreed time ({detail.timezone})<input aria-label="Agreed appointment time" type="datetime-local" required value={bookingStart || detail.bookingSuggestion?.localStart || ''} onChange={event=>setBookingStart(event.target.value)}/></label>}
                     <div className="booking-primary-actions"><button className="booking-primary" disabled={working || !(bookingStart || detail.bookingSuggestion?.localStart)}>{working?'Preparing…':'Approve selected time'}</button><button type="button" onClick={()=>{setBookingEditorOpen(open=>!open);setBookingStart(current=>current||detail.bookingSuggestion?.localStart||'');}}>{bookingEditorOpen?'Done':'Change time'}</button></div>
                     <details className="booking-options"><summary>Booking options</summary><label><input type="checkbox" checked={bookingAutomations} onChange={event=>setBookingAutomations(event.target.checked)}/>Use configured consent and reminders</label></details>
                   </form>}
-                </section>}
+                </section></ReplyModal>}</>}
+                {datesOpen&&detail.schedulingProvider!=='INTERNAL'&&<ReplyModal title="Available dates" busy={working} error={error} onClose={()=>setDatesOpen(false)}><p>Prepare available dates for the accepted estimate. Nothing is booked or sent.</p><button type="button" disabled={working||detail.estimateProgress.status!=='ACCEPTED'} onClick={()=>quoteScheduling('AI_SCHEDULE')}>Prepare dates draft</button></ReplyModal>}
                 {requiresReview && <p className="reply-notice">A studio owner must approve and send your draft.</p>}
                 <details className="reply-help"><summary>How replies work</summary><p>{detail.conversation.replyMode === 'DRAFT' ? 'Maia suggestions stay unsent until reviewed. ' : ''}Send the estimate and wait for client acceptance before drafting dates. Dates are not reserved. After the client chooses, use Review booking to approve the time and prepare the deposit or confirmation reply.</p>{reviewingDraft && <button type="button" disabled={working} onClick={() => manageDraft(true)}>Discard Maia draft</button>}</details>
               </>}
