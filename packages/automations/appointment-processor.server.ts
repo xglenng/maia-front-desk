@@ -1,3 +1,4 @@
+import {studioFeatures} from '@/packages/billing/features.server';
 import {prepareReviewFollowupDraft} from '@/packages/inbox/review-followup.server';
 import {effectiveReplyMode} from '@/packages/inbox/draft-policy';
 import {preparePaidConfirmationDraft} from '@/packages/inbox/paid-confirmation.server';
@@ -323,6 +324,7 @@ export async function processAppointmentAutomationJob(job: ClaimedAutomationJob)
   try {
     if (job.type === 'APPOINTMENT_CONFIRMATION') return await processPaymentConfirmation(job,payload);
     if (job.type === 'APPOINTMENT_REMINDER') return await processAppointmentReminder(job, payload);
+    if(job.type==='APPOINTMENT_WAIVER_SEND'&&!(await studioFeatures(job.organizationId)).consentForms)return cancel(job,'CONSENT_PLAN_REQUIRED');
     if (job.type === 'APPOINTMENT_WAIVER_SEND') return await processAppointmentWaiver(job, payload);
     if (job.type === 'AFTERCARE_FOLLOWUP' || job.type === 'REVIEW_FOLLOWUP') return await processCompletionFollowup(job, payload, job.type);
     return cancel(job, 'UNSUPPORTED_APPOINTMENT_AUTOMATION');

@@ -1,3 +1,4 @@
+import {requireStudioFeature} from '@/packages/billing/features.server';
 import {createHash} from 'node:crypto';
 import {and,desc,eq,isNull,sql} from 'drizzle-orm';
 import {db} from '@/packages/db/src';
@@ -42,6 +43,7 @@ export async function createPublishedConsentVersion(database:ConsentDatabase,for
 }
 /** All issuance paths hold the form lock shared with publishing and settings. No legacy assignments are backfilled. */
 export async function createConsentAssignment(database:ConsentDatabase,values:typeof externalWaiverAssignments.$inferInsert,selected?:{name:string;audience:string}){
+ await requireStudioFeature(values.organizationId,'consentForms');
  await database.execute(sql`SELECT id FROM ${externalWaiverForms} WHERE id=${values.waiverFormId} AND organization_id=${values.organizationId} FOR UPDATE`);
  const [form]=await database.select().from(externalWaiverForms).where(and(eq(externalWaiverForms.id,values.waiverFormId),eq(externalWaiverForms.organizationId,values.organizationId)));
  if(!form||!form.active||(form.metadata as {archived?:boolean})?.archived)throw new ConsentVersionError('Consent form is not available.');

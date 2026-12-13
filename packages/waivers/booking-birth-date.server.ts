@@ -1,3 +1,4 @@
+import {studioFeatures} from '@/packages/billing/features.server';
 import 'server-only';
 import {and,desc,eq,isNull} from 'drizzle-orm';
 import {db} from '@/packages/db/src';
@@ -9,6 +10,7 @@ import {parseClientBirthDate,BIRTH_DATE_REQUEST} from './birth-date-policy';
 export {BIRTH_DATE_REQUEST};
 
 export async function bookingNeedsBirthDate(database:ConsentDatabase,ctx:Pick<MaiaAgentContext,'organizationId'|'artistId'|'clientId'>,serviceId:string){
+ if(!(await studioFeatures(ctx.organizationId)).consentForms)return false;
  const [row]=await database.select({birthDate:clients.dateOfBirth,enabled:organizations.consentFormsEnabled,artistEnabled:artists.appointmentWaiverSendEnabled,serviceType:services.serviceType}).from(clients)
   .innerJoin(organizations,eq(organizations.id,clients.organizationId))
   .innerJoin(artists,and(eq(artists.organizationId,clients.organizationId),eq(artists.id,ctx.artistId)))

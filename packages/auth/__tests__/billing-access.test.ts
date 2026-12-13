@@ -8,8 +8,8 @@ test('subscription routes require the studio owner and reject foreign tenant req
  let role='OWNER';
  t.mock.method(pool,'query',async()=>({rows:[{id:'owner',organization_id:org,role,email:'owner@example.test',name:'Owner'}],rowCount:1}) as never);
  const prior={...process.env};
- Object.assign(process.env,{STRIPE_SECRET_KEY:'sk_test_synthetic',MAIA_STRIPE_PRICE_ID:'price_synthetic',NEXT_PUBLIC_APP_URL:'http://localhost',MAIA_THREE_MONTH_PROMO_ENABLED:'true'});
- t.after(()=>{for(const key of ['STRIPE_SECRET_KEY','MAIA_STRIPE_PRICE_ID','NEXT_PUBLIC_APP_URL','MAIA_THREE_MONTH_PROMO_ENABLED']){if(prior[key]===undefined)delete process.env[key];else process.env[key]=prior[key];}});
+ Object.assign(process.env,{MAIA_TIERED_BILLING_STARTS_AT:'2026-12-01T00:00:00Z',STRIPE_SECRET_KEY:'sk_test_synthetic',MAIA_STRIPE_PRICE_ID:'price_synthetic',NEXT_PUBLIC_APP_URL:'http://localhost',MAIA_THREE_MONTH_PROMO_ENABLED:'true'});
+ t.after(()=>{for(const key of ['MAIA_TIERED_BILLING_STARTS_AT','STRIPE_SECRET_KEY','MAIA_STRIPE_PRICE_ID','NEXT_PUBLIC_APP_URL','MAIA_THREE_MONTH_PROMO_ENABLED']){if(prior[key]===undefined)delete process.env[key];else process.env[key]=prior[key];}});
  const request=(body?:unknown,authenticated=true)=>new NextRequest('http://localhost/api/billing',{method:body?'POST':'GET',headers:{origin:'http://localhost',...(authenticated?{cookie:'inkflow_session='+('a'.repeat(64))}:{}),'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
  assert.equal((await GET(request(undefined,false),undefined)).status,401);
  role='ARTIST';assert.equal((await GET(request(),undefined)).status,403);assert.equal((await POST(request({}),undefined)).status,403);
@@ -19,4 +19,5 @@ test('subscription routes require the studio owner and reject foreign tenant req
  assert.equal((await POST(request({plan:'premium',promoCode:'invalid'}),undefined)).status,400);
  assert.equal((await POST(request({promoCode:'invalid'}),undefined)).status,400);
  assert.equal((await POST(request({promoCode:3}),undefined)).status,400);
+ assert.equal((await POST(request({aiAddon:'true'}),undefined)).status,400);
 });

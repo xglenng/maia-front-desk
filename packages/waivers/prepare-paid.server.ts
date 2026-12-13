@@ -1,3 +1,4 @@
+import {studioFeatures} from '@/packages/billing/features.server';
 import 'server-only';
 import crypto from 'node:crypto';
 import {and,eq,ne,sql} from 'drizzle-orm';
@@ -17,6 +18,7 @@ export function preparedConsentToken(assignment:Assignment):string|null {
 
 /** Called inside payment settlement: preparation never creates or sends a message. */
 export async function preparePaidAppointmentConsent(tx:ConsentDatabase,organizationId:string,appointmentId:string){
+ if(!(await studioFeatures(organizationId)).consentForms)return null;
  await tx.execute(sql`SELECT id FROM ${appointments} WHERE id=${appointmentId} AND organization_id=${organizationId} FOR UPDATE`);
  const [row]=await tx.select({appointment:appointments,artist:artists,client:clients,organization:organizations,service:services}).from(appointments)
   .innerJoin(artists,and(eq(artists.id,appointments.artistId),eq(artists.organizationId,appointments.organizationId)))

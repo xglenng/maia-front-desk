@@ -1,3 +1,4 @@
+import {studioFeatures} from '@/packages/billing/features.server';
 import {isConsentService} from '@/packages/waivers/selection';
 import 'server-only';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -77,7 +78,7 @@ export async function scheduleConfirmedAppointmentAutomations(appointmentId: str
     }
   }
 
-  if (isConsentService(row.service?.serviceType) && row.artist.appointmentWaiverSendEnabled && row.organization.consentFormsEnabled) {
+  if ((await studioFeatures(row.appointment.organizationId)).consentForms && isConsentService(row.service?.serviceType) && row.artist.appointmentWaiverSendEnabled && row.organization.consentFormsEnabled) {
     const plan = appointmentConsentPlan({
       now,
       startsAt: row.appointment.startsAt,

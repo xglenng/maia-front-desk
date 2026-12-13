@@ -10,8 +10,8 @@ export default function SignupPage() {
   const router = useRouter();
 
   const [plan,setPlan]=useState<PlanId>('starter');
-  const [promoCode,setPromoCode]=useState('');
-  useEffect(()=>{const selection=billingSelection(window.location.search);setPlan(selection.plan);setPromoCode(selection.promoCode);},[]);
+ const [aiAddon,setAiAddon]=useState(false);
+  useEffect(()=>{const selection=billingSelection(window.location.search);setPlan(selection.plan);setAiAddon(selection.aiAddon);},[]);
 
   const [studioName, setStudioName] = useState("");
   const [ownerName, setOwnerName] = useState("");
@@ -55,7 +55,7 @@ export default function SignupPage() {
       }
 
       // Subscription checkout is offered to every new studio owner.
-      router.push(`/settings/billing?${new URLSearchParams({plan,...(promoCode.trim()?{offer:promoCode.trim()}:{})}).toString()}`);
+      router.push(`/settings/billing?${new URLSearchParams({plan,...(aiAddon&&plan!=='premium'?{ai:'1'}:{})}).toString()}`);
       router.refresh();
     } catch {
       setError("Unable to create your studio.");
@@ -65,7 +65,7 @@ export default function SignupPage() {
   }
 
   return (
-    <main
+    <main className="maia-signup"
       style={{
         minHeight: "100vh",
         background: "#f7f5f2",
@@ -114,9 +114,8 @@ export default function SignupPage() {
             padding: 28
           }}
         >
-          <BillingPlanSelector value={plan} onChange={setPlan} disabled={busy}/>
-          <Field label="Offer code (optional)"><input value={promoCode} maxLength={80} autoCapitalize="characters" autoComplete="off" onChange={event=>setPromoCode(event.target.value)} style={input}/></Field>
-          <p>Start with 30 days free, or use an eligible three-month offer. Review your selected plan and trial in Stripe before confirming your subscription.</p>
+          <BillingPlanSelector value={plan} onChange={selected=>{setPlan(selected);if(selected==='premium')setAiAddon(false);}} aiAddon={aiAddon} onAiAddonChange={setAiAddon} disabled={busy} onContinue={()=>document.getElementById('signup-studio-name')?.focus()}/>
+          <p>Choose a plan, create your studio, then complete Stripe checkout to begin your 30-day free trial.</p>
           <h2>Your studio</h2>
           <Field label="Studio name">
             <input
@@ -124,6 +123,7 @@ export default function SignupPage() {
               maxLength={120}
               value={studioName}
               onChange={(e) => setStudioName(e.target.value)}
+              id="signup-studio-name"
               placeholder="Your business name"
               style={input}
             />

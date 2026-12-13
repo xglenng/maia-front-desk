@@ -1,3 +1,4 @@
+import {studioFeatures} from '@/packages/billing/features.server';
 import { tattooQuoteSearch } from './tattoo-inquiry-policy';
 import { schedulingQuote } from '@/packages/scheduling/approved-quote.server';
 import { getConversationQuote } from '@/packages/inbox/quote-state.server';
@@ -93,7 +94,7 @@ export async function getStudioPromptConfiguration(context: MaiaAgentContext, qu
     locationName,
   });
   if (!configuration) throw new Error('Studio context is not available.');
-  return { ...configuration, clientFacing: { ...configuration.clientFacing, industries: organization.industries, staffTerm: organization.staffTerm, consentFormsEnabled: organization.consentFormsEnabled, requestFormsEnabled: organization.requestFormsEnabled } };
+  return { ...configuration, clientFacing: { ...configuration.clientFacing, industries: organization.industries, staffTerm: organization.staffTerm, consentFormsEnabled: organization.consentFormsEnabled && (await studioFeatures(context.organizationId)).consentForms, requestFormsEnabled: organization.requestFormsEnabled } };
 }
 
 export async function getStudioContext(context: MaiaAgentContext, options: { query?: string; locationName?: string } = {}) {

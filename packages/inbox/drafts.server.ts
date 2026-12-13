@@ -1,3 +1,4 @@
+import {studioFeatures} from '@/packages/billing/features.server';
 import {validReviewFollowup} from './review-followup.server';
 import { getEstimateProgress } from './estimate-progress.server';
 import { getConversationQuote } from './quote-state.server';
@@ -15,6 +16,7 @@ export async function latestDraft(organizationId: string, conversationId: string
     .where(and(eq(conversationEvents.organizationId, organizationId), eq(conversationEvents.conversationId, conversationId), eq(conversationEvents.action, 'AI_DRAFT_CREATED')))
     .orderBy(desc(conversationEvents.createdAt), desc(conversationEvents.id)).limit(1);
   const draft = reviewableDraft(event, inboundVersion, aiMode);
+  if(draft&&!draft.paidConfirmation&&!draft.reviewFollowup&&!draft.estimateRevisionId&&!(await studioFeatures(organizationId)).aiReplies)return null;
   if(draft?.reviewFollowup&&!await validReviewFollowup(db,organizationId,conversationId,draft.reviewFollowup))return null;
   if(draft?.paidConfirmation&&!await validPaidConfirmation(db,organizationId,conversationId,draft.paidConfirmation))return null;
   if (draft?.estimateRevisionId && (await getConversationQuote(organizationId, conversationId))?.revisionId !== draft.estimateRevisionId) return null;
@@ -53,6 +55,7 @@ export async function claimReplyDraft(organizationId: string, conversationId: st
     const [event] = await tx.select().from(conversationEvents).where(and(eq(conversationEvents.organizationId, organizationId), eq(conversationEvents.conversationId, conversationId), eq(conversationEvents.action, 'AI_DRAFT_CREATED'))).orderBy(desc(conversationEvents.createdAt), desc(conversationEvents.id)).limit(1);
     const draft = reviewableDraft(event, conversation.inboundVersion, effectiveReplyMode(conversation.aiReplyMode, artist.aiMode, artist.requiresSupervisorApproval));
     if (!draft || draft.id !== draftId) return false;
+    if(!draft.paidConfirmation&&!draft.reviewFollowup&&!draft.estimateRevisionId&&!(await studioFeatures(organizationId)).aiReplies)return false;
     if (draft.automationJobId && !await legacyQuoteDraftAllowed(organizationId, conversationId, draft.automationJobId)) return false;
     if (draft.estimateRevisionId) { try { await assertDraftQuoteRevision(tx, organizationId, conversationId, draft.estimateRevisionId, draft.bookingAppointmentId); } catch { return false; } }
     if(draft.reviewFollowup&&!await validReviewFollowup(tx,organizationId,conversationId,draft.reviewFollowup))return false;
@@ -68,7 +71,7 @@ export async function autoReplyStillAllowed(context: MaiaAgentContext) {
   const [state] = await db.select({ aiEnabled: conversations.aiEnabled, status: conversations.status, aiMode: artists.aiMode, aiReplyMode: conversations.aiReplyMode, requiresSupervisorApproval: artists.requiresSupervisorApproval }).from(conversations)
     .innerJoin(artists, and(eq(artists.id, conversations.artistId), eq(artists.organizationId, conversations.organizationId)))
     .where(and(eq(conversations.id, context.conversationId), eq(conversations.organizationId, context.organizationId), eq(conversations.artistId, context.artistId), eq(conversations.clientId, context.clientId))).limit(1);
-  return Boolean(state && effectiveReplyMode(state.aiReplyMode, state.aiMode, state.requiresSupervisorApproval) !== 'DRAFT' && shouldRunAi(state));
+  return Boolean((await studioFeatures(context.organizationId)).aiReplies && state && effectiveReplyMode(state.aiReplyMode, state.aiMode, state.requiresSupervisorApproval) !== 'DRAFT' && shouldRunAi(state));
 }
 
 export async function finishReplyDraft(organizationId: string, conversationId: string, draftId: string, status: 'SENT' | 'PENDING' | 'REVIEW_REQUIRED') {

@@ -10,7 +10,7 @@ const headers = { 'Cache-Control': 'private, no-store' };
 async function startTrial(request: NextRequest) {
   const user = (await identity(request))!;
   const config=billingConfiguration();
-  const input=z.object({plan:z.enum(['starter','professional','premium']).optional(),promoCode:z.string().trim().max(80).optional()}).safeParse(await request.json());
+  const input=z.object({plan:z.enum(['starter','professional','premium']).optional(),aiAddon:z.boolean().optional(),promoCode:z.string().trim().max(80).optional()}).safeParse(await request.json());
   if(!input.success)return NextResponse.json({error:'Invalid billing request.'},{status:400,headers});
   if(!config.enabled)return NextResponse.json({error:'Subscription checkout is not configured yet.'},{status:503,headers});
   // Validate before creating any provider resources.
@@ -23,7 +23,7 @@ async function startTrial(request: NextRequest) {
 export const GET = protectedRoute(async () => {
   const config=billingConfiguration();
   const {enabled,testMode,promoEnabled}=config;
-  return NextResponse.json({enabled,testMode,promoEnabled,plans:availablePlans(config),currency:'USD'}, {headers});
+  return NextResponse.json({enabled,testMode,promoEnabled,plans:availablePlans(config),aiAddonAvailable:Boolean(config.aiAddonPriceId),currency:'USD'}, {headers});
 }, true);
 
 export const POST = protectedRoute(startTrial, true);

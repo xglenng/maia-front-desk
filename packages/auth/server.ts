@@ -1,3 +1,5 @@
+import {studioFeatures} from '@/packages/billing/features.server';
+import {paidConsentMutation,paidAiMutation} from '@/packages/billing/route-features';
 import { NextRequest, NextResponse } from 'next/server';
 import { pool } from '@/packages/db/src';
 import { digest } from './crypto';
@@ -103,6 +105,8 @@ export function protectedRoute<C>(handler: (req: NextRequest, context: C) => Pro
         const found = await pool.query(`SELECT id FROM ${tables[key]} WHERE id=$1 AND organization_id=$2`, [id,user.organization_id]);
         if (!found.rowCount || (!settingsAccess&&!await assignedArtistReference(user,key,id))) return NextResponse.json({error:'Record not found'}, {status:404});
       }
+      const paidFeature=paidConsentMutation(url.pathname,req.method)?'consentForms':paidAiMutation(url.pathname,req.method)?'aiReplies':null;
+      if(paidFeature&&!(await studioFeatures(user.organization_id))[paidFeature])return NextResponse.json({error:paidFeature==='consentForms'?'Consent forms require Professional or Premium.':'AI replies require Premium.',upgradeUrl:'/settings/billing'},{status:403});
       url.searchParams.set('organizationId', user.organization_id);
       if (!['GET','HEAD','DELETE'].includes(req.method)) body.organizationId = user.organization_id;
       const next = new NextRequest(url, {method:req.method, headers:req.headers, ...(!['GET','HEAD','DELETE'].includes(req.method) ? {body:JSON.stringify(body)} : {})});

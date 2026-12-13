@@ -1,3 +1,4 @@
+import {studioFeatures} from '@/packages/billing/features.server';
 import {bookingNeedsBirthDate,recordClientBirthDateReply,BIRTH_DATE_REQUEST} from '@/packages/waivers/booking-birth-date.server';
 import { acceptsOfferedBooking } from '@/packages/inbox/booking-approval-policy';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
@@ -87,6 +88,7 @@ export async function runMaiaAgent(context: MaiaAgentContext, input: { message: 
     eq(conversations.clientId, context.clientId),
   )).limit(1);
   if (!artist || !conversation) throw new Error('Agent context is no longer valid.');
+  if(!(await studioFeatures(context.organizationId)).aiReplies)return {error:'AI replies require a Premium subscription.',conversationId:conversation.id,mode:'HUMAN'};
   const manualDraft = input.draftOnly === true && input.manualDraft === true;
   const eligible = (state: { aiEnabled: boolean; status: string }) => manualDraft ? canPrepareDraft(state, true) : shouldRunAi(state);
   if (!eligible(conversation)) return { error: 'AI is paused for this conversation.', conversationId: conversation.id, mode: conversation.status === 'CLOSED' ? 'CLOSED' : 'HUMAN' };
