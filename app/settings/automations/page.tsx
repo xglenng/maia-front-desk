@@ -1,4 +1,5 @@
 'use client';
+import {usePlanFeatures} from '@/components/plan-features';
 import { useEffect, useState } from 'react';
 import './automations.css';
 import { useSession } from '@/components/session-gate';
@@ -31,6 +32,7 @@ const labelStyle = { display: 'grid', gap: 7, fontWeight: 700 as const };
 const choice = (values: Array<[number, string]>) => values.map(([value, label]) => <option key={value} value={value}>{label}</option>);
 
 export default function AutomationsSettingsPage() {
+ const features=usePlanFeatures();
   const user = useSession();
   const [artists, setArtists] = useState<ArtistSettings[]>([]);
   const [settings, setSettings] = useState<ArtistSettings | null>(null);
@@ -82,14 +84,14 @@ export default function AutomationsSettingsPage() {
       </select>
     </label></section>
     {settings && <>
-      <section style={panel}>
+      {features?.aiReplies&&<section style={panel}>
         <h2>AI responses</h2>
         <div style={{ display: 'grid', gap: 16 }}>
           <label style={labelStyle}>SMS response delay<select style={fieldStyle} value={settings.smsResponseDelaySeconds} onChange={event => update('smsResponseDelaySeconds', Number(event.target.value))}>{choice([[0, 'Immediate'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes']])}</select></label>
           <label style={labelStyle}>Facebook and Instagram response delay<select style={fieldStyle} value={settings.metaResponseDelaySeconds} onChange={event => update('metaResponseDelaySeconds', Number(event.target.value))}>{choice([[0, 'Immediate'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes']])}</select></label>
           <p style={{ margin: 0 }}>Web replies: Immediate</p>
         </div>
-      </section>
+      </section>}
       <section style={panel}>
         <h2>Venmo deposits</h2>
         <p style={{ color: 'var(--muted, #77736e)' }}>Venmo payments stay pending until an authorized team member confirms receipt.</p>
@@ -108,12 +110,12 @@ export default function AutomationsSettingsPage() {
           <label style={labelStyle}>Appointments booked inside that window<select style={fieldStyle} value={settings.appointmentReminderShortNoticeMode} onChange={event => update('appointmentReminderShortNoticeMode', event.target.value as ArtistSettings['appointmentReminderShortNoticeMode'])}><option value="SKIP">Skip the reminder</option><option value="SEND_AFTER_DELAY">Send an upcoming reminder after 5 minutes</option></select></label>
         </div>}
       </section>
-      <section style={panel}>
+      {features?.consentForms&&<section style={panel}>
         <h2>Day-of waiver</h2>
         <label><input type="checkbox" checked={settings.appointmentWaiverSendEnabled} onChange={event => update('appointmentWaiverSendEnabled', event.target.checked)} /> Automatically send the matching consent form before the appointment</label>
         {settings.appointmentWaiverSendEnabled && <p>Maia chooses the active form matching this artist, service, and client age. Sends are approximate and require SMS consent and an approved sending number. Completed or already issued forms are skipped.</p>}
         {settings.appointmentWaiverSendEnabled && <label style={{ ...labelStyle, marginTop: 14 }}>Timing before appointment<select style={fieldStyle} value={settings.appointmentWaiverSendMinutes} onChange={event => update('appointmentWaiverSendMinutes', Number(event.target.value))}>{choice([[60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [360, '6 hours'], [720, '12 hours']])}</select></label>}
-      </section>
+      </section>}
       <section style={panel}>
         <h2>Aftercare follow-up</h2>
         <label><input type="checkbox" checked={settings.aftercareFollowupEnabled} onChange={event => update('aftercareFollowupEnabled', event.target.checked)} /> Send configured aftercare after an appointment is marked complete</label>

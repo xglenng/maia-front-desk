@@ -1,4 +1,5 @@
 'use client';
+import {usePlanFeatures} from '@/components/plan-features';
 import {useEffect,useRef,useState} from 'react';
 import QuestionBuilder from './question-builder';
 import {nativeDefinition} from '@/packages/waivers/forms';
@@ -15,6 +16,7 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
  currentArtist:ArtistProfile|null;artistProfileCount:number;studioBrand:string;studioLogoAssetId:string|null;studioLogoAvailable:boolean;busy:boolean;onSaved:(purpose:'REQUEST'|'CONSENT')=>Promise<void>;
  initialRequest?:SavedRequestForm;initialPurpose?:'CONSENT'|'REQUEST';
 }) {
+ const features=usePlanFeatures();
  const [name,setName]=useState(initialRequest?.name||''),[body,setBody]=useState(initialRequest?.definition.body||''),[audience,setAudience]=useState<WaiverAudience>('ANY');
  const [saving,setSaving]=useState(false),[message,setMessage]=useState('');
  const [fields,setFields]=useState<RequestField[]>(initialRequest?.definition.fields||[]),[brand,setBrand]=useState('');
@@ -130,6 +132,8 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
   setPreparedFor(null);setNameError(false);setMessage('');setPreviewError('');
   audienceDialog.current?.close();
  }
+ if(!features)return <p role="status">Checking your subscription…</p>;
+ if(features&&!features.consentForms&&!requestKind&&currentArtist)return <section className="waiver-card"><h2>Create a client request form</h2><p>Consent forms require Professional or Premium. Client request forms are included with your website.</p><TemplatePicker purpose="REQUEST" specialties={{industries:specialties?.industries||[],consentFormsEnabled:false,requestFormsEnabled:true}} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={false} onApply={loadStarter} onClose={()=>window.location.assign('/waivers')}/></section>;
  if(!currentArtist)return <div className="waiver-card" role="alert"><h2>Artist profile needed</h2><p>{artistProfileCount>1?'More than one artist profile is linked to your sign-in. Ask the studio owner to resolve the profile before saving a form.':'No artist profile is linked to your sign-in in this studio. Ask the studio owner to create an artist profile and link it to your user before saving a consent form.'}</p></div>;
  return <form className="waiver-card" onSubmit={save}>
   <div className="card-title"><div><h2>{initialRequest?'Edit request form':'Create a Maia form'}</h2><p>{requestKind?'Customers submit requests for staff review. No appointment or payment is created.':'Start with a consent or request template, or write your own.'}</p></div><span className="provider-pill">Maia hosted</span></div>

@@ -1,11 +1,13 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {usePlanFeatures} from '@/components/plan-features';
 import UiIcon, { type IconName } from '@/components/ui-icon';
 import { useSession } from '@/components/session-gate';
 
 const card = { display: 'block', padding: 22, border: '1px solid #e4dfda', borderRadius: 12, background: '#fff', color: '#181716', textDecoration: 'none' };
 export default function SettingsPage() {
   const user = useSession();
+  const features=usePlanFeatures();
   const [platform,setPlatform]=useState(false);
   useEffect(()=>{const abort=new AbortController();fetch('/api/platform/access',{cache:'no-store',signal:abort.signal}).then(async response=>{if(response.ok)setPlatform((await response.json()).allowed===true);}).catch(()=>{});return()=>abort.abort();},[]);
 
@@ -39,7 +41,7 @@ export default function SettingsPage() {
 
 
       <a href="/help" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="help" />Help &amp; support</strong><p>Search setup guides and common questions, or contact Maia support.</p></a>
-      <a href="/waivers" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="document" />Consent forms & waivers</strong><p>Create Maia consent forms, bring an existing provider, and manage appointment signatures.</p></a>
+      {<a href="/waivers" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="document" />{features?.consentForms?'Consent forms & waivers':'Client request forms'}</strong><p>{features?.consentForms?'Create Maia consent forms, bring an existing provider, and manage appointment signatures.':'Manage website request forms and view previously signed forms.'}</p></a>}
       <a href="/channels" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="social" />Instagram and Facebook</strong><p>Connect studio social accounts and route direct messages into the unified inbox.</p></a>
     </div>
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import {usePlanFeatures} from './plan-features';
 import { useSession } from './session-gate';
 import styles from './industry-settings.module.css';
 import { industryOptions, suggestedStaffTerm, type IndustrySettingsValue } from '@/packages/onboarding/industry';
@@ -55,6 +56,7 @@ function StandaloneIndustrySettings() {
 function IndustryFields({ settings, onChange, disabled, saveVersion, standalone = false, saving = false, error = '', notice = '', ownerOnly = false, compact = false }: {
   settings: IndustrySettingsValue; onChange: (settings: IndustrySettingsValue) => void; disabled: boolean; saveVersion: number; standalone?: boolean; saving?: boolean; error?: string; notice?: string; ownerOnly?: boolean; compact?: boolean;
 }) {
+  const features=usePlanFeatures();
   const dropdown = useRef<HTMLDetailsElement>(null);
   const selectedLabels = industryOptions.filter(option => settings.industries.includes(option.value)).map(option => option.label);
   useEffect(() => {
@@ -77,7 +79,7 @@ function IndustryFields({ settings, onChange, disabled, saveVersion, standalone 
       </label>)}</div></details>
       <div className={styles.formOptions}><h3>Optional forms</h3><p>Choose the tools your business uses.</p>
       <div className={styles.optionGrid}>
-        <label className={styles.option}><span><strong>Consent forms</strong><small>Collect agreements and signatures before appointments.</small></span><input aria-label="Enable consent forms" type="checkbox" checked={settings.consentFormsEnabled} onChange={event => onChange({ ...settings, consentFormsEnabled: event.target.checked })}/></label>
+        {features?.consentForms&&<label className={styles.option}><span><strong>Consent forms</strong><small>Collect agreements and signatures before appointments.</small></span><input aria-label="Enable consent forms" type="checkbox" checked={settings.consentFormsEnabled} onChange={event => onChange({ ...settings, consentFormsEnabled: event.target.checked })}/></label>}
         <label className={styles.option}><span><strong>Request forms</strong><small>Receive client inquiries from your public website.</small></span><input aria-label="Enable request forms" type="checkbox" checked={settings.requestFormsEnabled} onChange={event => onChange({ ...settings, requestFormsEnabled: event.target.checked })}/></label>
       </div>
       <details className={styles.help}><summary>What happens when a form type is turned off?</summary><p>New forms and starter templates are disabled. Existing forms, submissions, and public links stay available until you deactivate each form. Turning off consent forms also stops automated consent sending.</p></details></div>

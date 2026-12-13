@@ -1,6 +1,7 @@
 "use client";
 
 import { CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import {usePlanFeatures} from '@/components/plan-features';
 import { useSession } from "@/components/session-gate";
 import "./dashboard.css";
 import { calendarBlock, calendarMinute } from "@/packages/studio/calendar-layout";
@@ -44,6 +45,7 @@ export default function Home() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const features=usePlanFeatures();
   const [businessManagerOpen, setBusinessManagerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -130,18 +132,18 @@ export default function Home() {
           <a href={`/items?artistId=${encodeURIComponent(selectedArtistId||data?.artist.id||'')}`} className="nav-item" style={{textDecoration:'none'}}><span className="nav-icon"><UiIcon name="more"/></span><span className="nav-label">Items & services</span></a>
           {user?.role === 'OWNER' && <a href="/onboarding" aria-label="Activation" title="Activation" className="nav-item" style={{ textDecoration: 'none' }}><span className="nav-icon"><UiIcon name="check" /></span><span className="nav-label">Activation</span></a>}
           {user?.role === 'OWNER' && <a href="/settings" aria-label="Settings" title="Settings" className="nav-item" style={{ textDecoration: 'none' }}><span className="nav-icon"><UiIcon name="settings" /></span><span className="nav-label">Settings</span></a>}
-          <div className="ai-status"><span className={aiEnabled ? "status-dot" : "status-dot off"}></span><div><strong>AI receptionist</strong><span>{aiEnabled ? "Active · Assisted mode" : "Paused"}</span></div><button onClick={() => setAiEnabled(!aiEnabled)}>{aiEnabled ? "ON" : "OFF"}</button></div>
+          {features?.aiReplies&&<div className="ai-status"><span className={aiEnabled ? "status-dot" : "status-dot off"}></span><div><strong>AI receptionist</strong><span>{aiEnabled ? "Active · Assisted mode" : "Paused"}</span></div><button onClick={() => setAiEnabled(!aiEnabled)}>{aiEnabled ? "ON" : "OFF"}</button></div>}
         </div>
       </aside>
 
       <main className={`main${view === "Clients" ? " clients-view" : ""}`}>
         <header className="topbar">
           <div><div className="eyebrow">{view==="Calendar"?"Maia calendar":data ? formatDate(data.date) : "Loading…"}</div><h1>{view === "Overview" ? data?.signedInArtist?.displayName.trim() ? `Hello, ${data.signedInArtist.displayName.trim().split(/\s+/)[0]}` : 'Hello' : view}</h1></div>
-          <BusinessManagerLauncher 
+          {features?.aiReplies&&<BusinessManagerLauncher
             ref={launcherRef}
             onClick={() => setBusinessManagerOpen(true)} 
             isMobile={isMobile} 
-          />
+          />}
         </header>
 
         {view !== "Clients" && artistOptions.length>0&&<div className="artist-legend" aria-label="Studio team filter">{artistOptions.map(artist=><button key={artist.id} aria-pressed={(selectedArtistId||data?.artist.id)===artist.id} disabled={loading} onClick={()=>setSelectedArtistId(artist.id)}><span className="artist-dot" style={{'--artist-color':artistColor(artist.id,artist.calendarColor)} as CSSProperties}/>{artist.displayName}<small>{artist.requiresSupervisorApproval?'Apprentice':'Artist'}</small></button>)}</div>}
@@ -163,12 +165,12 @@ export default function Home() {
         </> : null}
       </main>
 
-      <BusinessManagerPanel 
+      {features?.aiReplies&&<BusinessManagerPanel
         firstName={data?.signedInArtist?.displayName.split(/\s+/)[0]} 
         onOpenChange={setBusinessManagerOpen}
         launcherButtonRef={launcherRef}
         isOpen={businessManagerOpen}
-      />
+      />}
     </div>
   );
 }

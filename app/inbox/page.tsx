@@ -4,6 +4,7 @@ import { preparedEstimateReply, stripInternalReplyLabel } from '@/packages/ai/sr
 
 import { liveSmsNumber, type SmsNumberRecord } from '@/packages/onboarding/sms-number';
 import { CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {usePlanFeatures} from '@/components/plan-features';
 import { useSession } from "@/components/session-gate";
 import "./inbox.css";
 import { artistColor } from '@/packages/studio/artist-colors';
@@ -81,6 +82,7 @@ function initials(name: string) {
 
 export default function InboxPage() {
   const session = useSession();
+  const features=usePlanFeatures();
   const [items, setItems] = useState<InboxItem[]>([]);
   const [counts, setCounts] = useState({ total: 0, unread: 0, human: 0, quotes: 0 });
   const [mobileConversationOpen, setMobileConversationOpen] = useState(false);
@@ -419,9 +421,9 @@ export default function InboxPage() {
             <div className="chat-person" style={{borderLeft:`4px solid ${artistColor(detail.artist.id,detail.artist.calendarColor)}`,paddingLeft:12}}><span className="thread-avatar large">{initials(detail.client.name)}</span><div><h2>{detail.client.name}</h2><p>{detail.conversation.channel === "SMS" ? detail.client.phone ?? "No phone" : `${detail.conversation.channel} · ${detail.conversation.externalParticipantId ?? "Unknown sender"}`} · {detail.artist.displayName}</p></div></div>
             <div className="chat-actions">
               <span className={`mode-badge ${detail.conversation.mode.toLowerCase()}`}>{detail.conversation.status === "BOOKING_LINKED" ? "Booked" : detail.conversation.status === "QUOTE_APPROVED" ? "Estimate approved" : detail.conversation.status === "AWAITING_QUOTE" ? "Awaiting quote" : detail.conversation.mode === "AI" ? detail.conversation.replyMode === 'DRAFT' ? 'AI drafting' : "AI responding" : detail.conversation.mode === "HUMAN" ? "AI off" : "Closed"}</span>
-              {detail.conversation.mode !== "CLOSED" && <button role="switch" aria-checked={detail.conversation.aiEnabled} aria-label="AI replies" disabled={working} onClick={() => action(detail.conversation.aiEnabled ? "TAKE_OVER" : "RETURN_TO_AI")} className="ai-btn">AI {detail.conversation.aiEnabled ? 'on' : 'off'}</button>}
+              {features?.aiReplies&&detail.conversation.mode !== "CLOSED" && <button role="switch" aria-checked={detail.conversation.aiEnabled} aria-label="AI replies" disabled={working} onClick={() => action(detail.conversation.aiEnabled ? "TAKE_OVER" : "RETURN_TO_AI")} className="ai-btn">AI {detail.conversation.aiEnabled ? 'on' : 'off'}</button>}
               <details className="conversation-options" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}><summary aria-label="Conversation options" title="Conversation options"><UiIcon name="wand" /></summary><div className="conversation-options-panel">
-              <label className="reply-mode-label">Reply mode<select aria-label="Conversation reply mode" value={detail.conversation.aiReplyMode || 'DEFAULT'} disabled={working || detail.artist.requiresSupervisorApproval} onChange={event => changeReplyMode(event.target.value)}><option value="DEFAULT">Use artist default</option><option value="ASSISTED">Automatic replies</option><option value="DRAFT">Draft for review</option></select></label>
+              {features?.aiReplies&&<label className="reply-mode-label">Reply mode<select aria-label="Conversation reply mode" value={detail.conversation.aiReplyMode || 'DEFAULT'} disabled={working || detail.artist.requiresSupervisorApproval} onChange={event => changeReplyMode(event.target.value)}><option value="DEFAULT">Use artist default</option><option value="ASSISTED">Automatic replies</option><option value="DRAFT">Draft for review</option></select></label>}
               {detail.quote?.action === "QUOTE_AI_SCHEDULING" && <button disabled={working} className="plain-btn" onClick={() => quoteScheduling("MANUAL_SCHEDULE")}>Book manually</button>}
                 <p className="draft-mode-note">{detail.artist.requiresSupervisorApproval ? 'Owner approval required. Automatic replies are disabled.' : 'Applies only to this conversation.'} Artist default: {detail.artist.aiMode === 'DRAFT' ? 'Draft for review' : 'Automatic replies'}.</p>
               {detail.conversation.mode === "CLOSED" ? <button disabled={working} onClick={() => action("REOPEN")} className="plain-btn">Reopen</button> : <button disabled={working} onClick={() => action("CLOSE")} className="plain-btn">Close conversation</button>}
@@ -465,7 +467,7 @@ export default function InboxPage() {
                   </div>}
                 </>}
                 <div className="reply-tools">
-                  {detail.conversation.replyMode === 'DRAFT' && <><button type="button" disabled={working || !canGenerateReply} title={!canGenerateReply ? 'Wait for a client message before drafting a reply.' : undefined} onClick={() => manageDraft()}>{draftAction === 'generate' ? 'Preparing…' : reviewingDraft ? 'Regenerate draft' : 'Draft reply'}</button>{detail.draft && <button type="button" disabled={working} onClick={() => { setManualComposerOpen(current => !current); setEstimateRevisionId(null); }}>{reviewingDraft ? 'Write own reply' : 'Use Maia draft'}</button>}</>}
+                  {features?.aiReplies&&detail.conversation.replyMode === 'DRAFT' && <><button type="button" disabled={working || !canGenerateReply} title={!canGenerateReply ? 'Wait for a client message before drafting a reply.' : undefined} onClick={() => manageDraft()}>{draftAction === 'generate' ? 'Preparing…' : reviewingDraft ? 'Regenerate draft' : 'Draft reply'}</button>{detail.draft && <button type="button" disabled={working} onClick={() => { setManualComposerOpen(current => !current); setEstimateRevisionId(null); }}>{reviewingDraft ? 'Write own reply' : 'Use Maia draft'}</button>}</>}
                   {hasUnbookedEstimate && !requiresReview && detail.estimateProgress.status !== 'ACCEPTED' && <button type="button" disabled={working || Boolean(detail.smsReplyBlockReason)} onClick={prepareEstimateReply}>Prepare estimate</button>}
                   {hasUnbookedEstimate && detail.estimateProgress.status !== 'UNSENT' && <button type="button" disabled={working || detail.estimateProgress.status !== 'ACCEPTED' || detail.conversation.replyMode !== 'DRAFT'} onClick={() => quoteScheduling('AI_SCHEDULE')}>{working && !draftAction ? 'Checking…' : 'Draft available dates'}</button>}
                 </div>

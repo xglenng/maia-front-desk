@@ -1,4 +1,5 @@
 'use client';
+import {usePlanFeatures} from '@/components/plan-features';
 import KnowledgeSuggestions from '@/components/studio-knowledge-suggestions';
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
@@ -56,6 +57,7 @@ async function readJson(response: Response) {
 }
 
 export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{embeddedTask?:'studio_profile'|'knowledge'|'receptionist';onSaved?:()=>void;onSavingChange?:(busy:boolean)=>void}={}) {
+ const features=usePlanFeatures();
   const Container=embeddedTask?'section':'main';
   const user = useSession();
   const organizationId = user?.organization_id || '';
@@ -369,15 +371,15 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
           <div style={toggleRow}>
             <label><input type="checkbox" disabled={user.role!=='OWNER'} checked={activeArtist.requiresSupervisorApproval} onChange={event => updateArtist({ requiresSupervisorApproval: event.target.checked })} /> Requires owner approval (apprentice)</label>
             <label><input type="checkbox" checked={activeArtist.bookingEnabled} onChange={event => updateArtist({ bookingEnabled: event.target.checked })} /> Booking enabled</label>
-            <label><input type="checkbox" checked={activeArtist.receptionistEnabled} onChange={event => updateArtist({ receptionistEnabled: event.target.checked })} /> Receptionist enabled</label>
+            {features?.aiReplies&&<label><input type="checkbox" checked={activeArtist.receptionistEnabled} onChange={event => updateArtist({ receptionistEnabled: event.target.checked })} /> Receptionist enabled</label>}
           </div>
           <div style={{ ...grid, marginTop: 14 }}>
             <label style={label}>Artist display name<input maxLength={120} value={activeArtist.displayName} onChange={event => updateArtist({ displayName: event.target.value })} style={field} /></label>
             <label style={{ ...label, gridColumn: '1 / -1' }}>Public bio<textarea maxLength={1200} rows={3} value={activeArtist.bio || ''} onChange={event => updateArtist({ bio: event.target.value })} style={field} /></label>
-            <label style={label}>Response length<select value={activeArtist.responseLength} onChange={event => updateArtist({ responseLength: event.target.value as ResponseLength })} style={field}><option value="SHORT">Short</option><option value="STANDARD">Standard</option><option value="DETAILED">Detailed</option></select></label>
-            <label style={label}>Tone<select value={activeArtist.receptionistTone} onChange={event => updateArtist({ receptionistTone: event.target.value as Tone })} style={field}><option value="WARM">Warm</option><option value="PROFESSIONAL">Professional</option><option value="FRIENDLY">Friendly</option></select></label>
-            <label style={{ ...label, gridColumn: '1 / -1' }}>Greeting guidance<textarea maxLength={240} rows={2} value={activeArtist.receptionistGreeting || ''} onChange={event => updateArtist({ receptionistGreeting: event.target.value })} style={field} /></label>
-            <label style={{ ...label, gridColumn: '1 / -1' }}>Additional instructions<textarea maxLength={1200} rows={4} value={activeArtist.receptionistInstructions || ''} onChange={event => updateArtist({ receptionistInstructions: event.target.value })} style={field} /><small>Used as bounded configuration data. It cannot override safety, tenant, compliance, or confirmation requirements.</small></label>
+            {features?.aiReplies&&<label style={label}>Response length<select value={activeArtist.responseLength} onChange={event => updateArtist({ responseLength: event.target.value as ResponseLength })} style={field}><option value="SHORT">Short</option><option value="STANDARD">Standard</option><option value="DETAILED">Detailed</option></select></label>}
+            {features?.aiReplies&&<label style={label}>Tone<select value={activeArtist.receptionistTone} onChange={event => updateArtist({ receptionistTone: event.target.value as Tone })} style={field}><option value="WARM">Warm</option><option value="PROFESSIONAL">Professional</option><option value="FRIENDLY">Friendly</option></select></label>}
+            {features?.aiReplies&&<label style={{ ...label, gridColumn: '1 / -1' }}>Greeting guidance<textarea maxLength={240} rows={2} value={activeArtist.receptionistGreeting || ''} onChange={event => updateArtist({ receptionistGreeting: event.target.value })} style={field} /></label>}
+            {features?.aiReplies&&<label style={{ ...label, gridColumn: '1 / -1' }}>Additional instructions<textarea maxLength={1200} rows={4} value={activeArtist.receptionistInstructions || ''} onChange={event => updateArtist({ receptionistInstructions: event.target.value })} style={field} /><small>Used as bounded configuration data. It cannot override safety, tenant, compliance, or confirmation requirements.</small></label>}
           </div>
         </>}
       </details>}
