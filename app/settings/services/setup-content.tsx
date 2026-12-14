@@ -1,7 +1,9 @@
 'use client';
 
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import {field, labelStyle, panel, primaryButton, secondaryButton, formGrid, toggleRow, serviceRow, statusLabel, alert, noticeStyle, catalogIconButton} from '@/components/catalog-styles';
+import ReplyModal from '@/components/reply-modal';
+import '@/components/catalog-editor-modal.css';
 import UiIcon from '@/components/ui-icon';
 import ServiceImport from './service-import';
 import { useSession } from '@/components/session-gate';
@@ -117,8 +119,6 @@ export default function ServicesSettingsPage({embedded=false}:{embedded?:boolean
   const [search, setSearch] = useState('');
   const [services, setServices] = useState<Service[]>([]);
   const [editorOpen, setEditorOpen] = useState(false);
-  const editorRef = useRef<HTMLFormElement>(null);
-  const nameRef = useRef<HTMLInputElement>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({ ...blankDraft });
@@ -129,14 +129,6 @@ export default function ServicesSettingsPage({embedded=false}:{embedded?:boolean
   const [notice, setNotice] = useState('');
   const [importRevision, setImportRevision] = useState(0);
 
-  useEffect(() => {
-    if (!editorOpen) return;
-    const frame = window.requestAnimationFrame(() => {
-      editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      nameRef.current?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [editorOpen, editingId]);
 
   useEffect(() => {
     if (!organizationId) return;
@@ -179,6 +171,13 @@ export default function ServicesSettingsPage({embedded=false}:{embedded?:boolean
       .finally(() => { if (current) setLoadingServices(false); });
     return () => { current = false; };
   }, [organizationId, artistId, importRevision]);
+
+  function closeEditor() {
+    setEditorOpen(false);
+    setEditingId(null);
+    setDraft({ ...blankDraft });
+    setError('');
+  }
 
   function startNew() {
     setEditingId(null);
@@ -280,11 +279,10 @@ export default function ServicesSettingsPage({embedded=false}:{embedded?:boolean
     {artistId && !loadingArtists && !loadingServices && services.length === 0 && <ServiceImport key={artistId} organizationId={organizationId} artistId={artistId} artistName={artists.find(artist=>artist.id===artistId)?.displayName || ''} onManual={startNew} onImported={() => setImportRevision(value => value + 1)} />}
     {services.length > 0 && <label style={{...labelStyle,marginBottom:20}}>Search services<input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search services" style={field}/></label>}
 
-    {error && <p role="alert" style={alert}>{error}</p>}
+    {error && !editorOpen && <p role="alert" style={alert}>{error}</p>}
     {notice && <p role="status" style={noticeStyle}>{notice}</p>}
 
-    {editorOpen && <form ref={editorRef} onSubmit={save} style={{ ...panel, marginTop: 16, scrollMarginTop: 20 }}>
-      <h2 style={{ margin: '0 0 16px', fontSize: 18 }}>{editingId ? 'Edit service' : 'New service'}</h2>
+    {editorOpen && <ReplyModal title={editingId ? 'Edit service' : 'New service'} busy={saving} error={error} className="catalog-editor-modal" onClose={closeEditor}><form onSubmit={save}>
       <div style={formGrid}>
         <label style={labelStyle}>Service type
           <input list="service-type-suggestions" required maxLength={40} value={draft.serviceType} onChange={event => setDraft({ ...draft, serviceType: event.target.value })} placeholder="e.g. TATTOO, HAIR, LASER" style={field} />
@@ -294,7 +292,7 @@ export default function ServicesSettingsPage({embedded=false}:{embedded?:boolean
           <input maxLength={80} value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })} placeholder="Optional" style={field} />
         </label>
         <label style={labelStyle}>Service name
-          <input ref={nameRef} required maxLength={120} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} style={field} />
+          <input autoFocus required maxLength={120} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} style={field} />
         </label>
         <label style={labelStyle}>Duration (minutes)
           <input required={draft.pricingType !== 'QUOTE' || !draft.requiresArtistApproval} placeholder="Pending artist approval" type="number" min={1} max={1440} step={1} value={draft.durationMinutes} onChange={event => setDraft({ ...draft, durationMinutes: event.target.value })} style={field} />
@@ -343,9 +341,9 @@ export default function ServicesSettingsPage({embedded=false}:{embedded?:boolean
       </div>
       <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
         <button type="submit" disabled={saving} style={primaryButton}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create service'}</button>
-        <button type="button" disabled={saving} onClick={() => { setEditorOpen(false); setEditingId(null); setDraft({ ...blankDraft }); }} style={secondaryButton}>Cancel</button>
+        <button type="button" disabled={saving} onClick={closeEditor} style={secondaryButton}>Cancel</button>
       </div>
-    </form>}
+    </form></ReplyModal>}
 
     <section style={{ marginTop: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}><h2 style={{ margin: 0, fontSize: 18 }}>Configured services</h2><span style={{ color: '#706b66', fontSize: 13 }}>{services.filter(service => service.active).length} active · {services.length} total</span></div>

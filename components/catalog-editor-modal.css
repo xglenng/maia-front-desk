@@ -1,0 +1,13 @@
+/* Catalog forms use the shared native dialog without moving their underlying list. */
+.catalog-editor-modal{margin:auto;width:min(900px,calc(100vw - 28px));max-height:88dvh;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;border:1px solid #ded8d0;border-radius:18px;background:#fff;color:#181716;padding:22px;box-shadow:0 16px 60px #0003}
+.catalog-editor-modal::backdrop{background:#0008}
+.catalog-editor-modal>header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
+.catalog-editor-modal>header h2{margin:0;font-size:22px}
+.catalog-editor-modal>header button{width:44px;height:44px;flex:none;padding:0;border:1px solid #d9d3cc;border-radius:9px;background:#fff;color:#181716;font:inherit;font-size:26px;cursor:pointer}
+.catalog-editor-modal button:disabled{opacity:.5;cursor:default}
+.catalog-editor-modal button:focus-visible{outline:2px solid #8053c4;outline-offset:3px}
+.catalog-editor-modal input,.catalog-editor-modal select,.catalog-editor-modal textarea{min-width:0;max-width:100%;font-size:16px!important}
+.catalog-editor-modal .reply-modal-error{color:#8b1e1e;background:#fff0f0;padding:12px;border-radius:6px}
+html[data-theme=dark] .catalog-editor-modal:modal{filter:invert(1) hue-rotate(180deg)}
+body:has(.catalog-editor-modal:modal){overflow:hidden}
+@media(max-width:600px){.catalog-editor-modal{padding:16px;max-height:90dvh;padding-bottom:max(16px,env(safe-area-inset-bottom))}}
