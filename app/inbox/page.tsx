@@ -500,6 +500,7 @@ export default function InboxPage() {
                   <button type="button" disabled={working||Boolean(datesBlockReason)} title={datesBlockReason||'Prepare available dates for review; nothing is booked or sent.'} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');openDatesModal();}}>Draft available dates</button>
                   {detail.schedulingProvider==='INTERNAL'&&<button type="button" disabled={working||requiresReview||detail.conversation.replyMode!=='DRAFT'||(!detail.booking&&Boolean(datesBlockReason))} title={!detail.booking&&datesBlockReason?datesBlockReason:'Review the client-selected time before approving a booking.'} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');openDatesModal();}}>Review / book appointment</button>}
                   {datesBlockReason&&<span className="reply-options-reason">{datesBlockReason}</span>}
+                    {reviewingDraft&&<button type="button" disabled={working} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');void manageDraft(true);}}>Discard Maia draft</button>}
                     <span>Saving an estimate does not send a message.</span>
                   </div></details>
                   <div className="reply-input-shell">
@@ -536,10 +537,8 @@ export default function InboxPage() {
                 </section></ReplyModal>}</>}
                 {datesOpen&&detail.schedulingProvider!=='INTERNAL'&&<ReplyModal title="Available dates" busy={working} error={error} onClose={()=>setDatesOpen(false)}><p>Prepare available dates for the accepted estimate. Nothing is booked or sent.</p><button type="button" disabled={working||detail.estimateProgress.status!=='ACCEPTED'} onClick={()=>quoteScheduling('AI_SCHEDULE')}>Prepare dates draft</button></ReplyModal>}
                 {requiresReview && <p className="reply-notice">A studio owner must approve and send your draft.</p>}
-                <details className="reply-help"><summary>How replies work</summary><p>{detail.conversation.replyMode === 'DRAFT' ? 'Maia suggestions stay unsent until reviewed. ' : ''}Send the estimate and wait for client acceptance before drafting dates. Dates are not reserved. After the client chooses, use Review booking to approve the time and prepare the deposit or confirmation reply.</p>{reviewingDraft && <button type="button" disabled={working} onClick={() => manageDraft(true)}>Discard Maia draft</button>}</details>
               </>}
             </section>
-            <details className="audit-log"><summary>Activity and takeover history ({detail.events.length})</summary>{detail.events.length === 0 ? <p>No control changes yet.</p> : detail.events.map(event => <p key={event.id}><strong>{event.action.replaceAll("_", " ")}</strong> · {event.userName ?? "System"} · {new Date(event.createdAt).toLocaleString()}</p>)}</details>
           </div>
         </>}
       </section>
