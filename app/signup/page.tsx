@@ -117,7 +117,7 @@ export default function SignupPage() {
           }}
         >
           <BillingPlanSelector value={plan} onChange={selected=>{setPlan(selected);if(selected==='premium')setAiAddon(false);}} aiAddon={aiAddon} onAiAddonChange={setAiAddon} disabled={busy} onContinue={()=>document.getElementById('signup-studio-name')?.focus()}/>
-          <p>Choose a plan, create your studio, verify your email, then complete Stripe checkout to begin your 30-day free trial.</p>
+          <p>Choose a plan, create your studio, then verify your email to begin your 30-day free trial. No card required.</p>
           <h2>Your studio</h2>
           <Field label="Studio name">
             <input
