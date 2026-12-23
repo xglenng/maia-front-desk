@@ -4,18 +4,18 @@ import {setupAccountMatches,setupAccountPath} from '@/packages/auth/setup-accoun
 import {billingSelection} from '@/packages/billing/plans';
 export default function EmailVerification(){
  const [mismatch,setMismatch]=useState(false),[signInNext,setSignInNext]=useState(''),[email,setEmail]=useState('');
- const [token,setToken]=useState(''),[verified,setVerified]=useState(false),[signedIn,setSignedIn]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[billing,setBilling]=useState('/settings/billing/card');
+ const [token,setToken]=useState(''),[verified,setVerified]=useState(false),[signedIn,setSignedIn]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[billing,setBilling]=useState('/settings/billing/card'),[continueTo,setContinueTo]=useState('/');
  useEffect(()=>{
   const raw=new URLSearchParams(window.location.hash.slice(1)).get('token')||'';setToken(raw);window.history.replaceState(null,'',window.location.pathname+window.location.search);
   const ownerHint=new URLSearchParams(window.location.search).get('owner');
   if(ownerHint){try{setSignInNext(setupAccountPath(ownerHint,window.location.search));}catch{setMismatch(true);}}
   const selection=billingSelection(window.location.search);setBilling('/settings/billing/card?'+new URLSearchParams({plan:selection.plan,...(selection.aiAddon?{ai:'1'}:{})}));
-  fetch('/api/auth/email-verification').then(async r=>{if(r.status===401){setSignedIn(false);return;}const b=await r.json();if(!r.ok)throw Error(b.error);setEmail(b.email||'');const owner=new URLSearchParams(window.location.search).get('owner');if(owner&&!setupAccountMatches(owner,{id:b.accountId,role:b.role})){setMismatch(true);return;}setVerified(b.verified&&!raw);if(!b.verified&&!raw&&b.required&&b.role==='OWNER')void submit('ensure',selection);if(b.verified&&!raw)window.location.replace('/settings/billing/card?'+new URLSearchParams({plan:selection.plan,...(selection.aiAddon?{ai:'1'}:{})}));}).catch(()=>setError('Unable to check verification status. Please try again.'));
+  fetch('/api/auth/email-verification').then(async r=>{if(r.status===401){setSignedIn(false);return;}const b=await r.json();if(!r.ok)throw Error(b.error);setEmail(b.email||'');const owner=new URLSearchParams(window.location.search).get('owner');if(owner&&!setupAccountMatches(owner,{id:b.accountId,role:b.role})){setMismatch(true);return;}setContinueTo(b.next||'/');setVerified(b.verified&&!raw);if(!b.verified&&!raw&&b.required&&b.role==='OWNER')void submit('ensure',selection);if(b.verified&&!raw)window.location.replace(b.next||'/');}).catch(()=>setError('Unable to check verification status. Please try again.'));
  },[]);
  async function submit(action:'complete'|'resend'|'ensure',selectionOverride?:{plan:string;aiAddon:boolean}){
   setBusy(true);setError('');setMessage('');
   const selected=selectionOverride||billingSelection(billing.split('?')[1]||'');
-  try{const r=await fetch('/api/auth/email-verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(action==='complete'?{token}:{plan:selected.plan,aiAddon:selected.aiAddon})})});const b=await r.json();if(b.code==='ACCOUNT_MISMATCH')setMismatch(true);if(!r.ok)throw Error(b.error||'Unable to verify email.');setMessage(b.message);if(b.email)setEmail(b.email);if(action==='resend'&&b.sent){setToken('');const query=new URLSearchParams(window.location.search);query.delete('owner');window.history.replaceState(null,'',window.location.pathname+(query.size?'?'+query:''));}if(b.verified){setVerified(true);setToken('');if(signedIn)window.location.replace(billing);}}
+  try{const r=await fetch('/api/auth/email-verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(action==='complete'?{token}:{plan:selected.plan,aiAddon:selected.aiAddon})})});const b=await r.json();if(b.code==='ACCOUNT_MISMATCH')setMismatch(true);if(!r.ok)throw Error(b.error||'Unable to verify email.');setMessage(b.message);if(b.email)setEmail(b.email);if(action==='resend'&&b.sent){setToken('');const query=new URLSearchParams(window.location.search);query.delete('owner');window.history.replaceState(null,'',window.location.pathname+(query.size?'?'+query:''));}if(b.verified){setContinueTo(b.next||'/');setVerified(true);setToken('');if(signedIn)window.location.replace(b.next||'/');}}
   catch(e){setError(e instanceof Error?e.message:'Unable to connect. Please try again.');}finally{setBusy(false);}
  }
  async function switchAccount(){setError('');try{const r=await fetch('/api/auth/session',{method:'DELETE'});if(!r.ok)throw Error();window.history.replaceState(null,'',window.location.pathname+window.location.search+(token?'#token='+encodeURIComponent(token):''));window.location.reload();}catch{setError('Unable to sign out. Please try again.');}}
@@ -26,10 +26,10 @@ export default function EmailVerification(){
   {mismatch&&<><p role="alert">This email link belongs to a different Maia account. Sign out to continue with the account that received it.</p><button onClick={switchAccount} style={button}>Sign out and continue</button><p><a href={'/verify-email?'+new URLSearchParams({plan:billingSelection(billing.split('?')[1]||'').plan,...(billingSelection(billing.split('?')[1]||'').aiAddon?{ai:'1'}:{})})}>Verify the signed-in account instead</a></p></>}
   {!mismatch&&!verified&&token&&<button disabled={busy} onClick={()=>submit('complete')} style={button}>Verify email</button>}
   {!mismatch&&!verified&&signedIn&&<button disabled={busy} onClick={()=>submit('resend')} style={button}>Resend verification email</button>}
-  {!mismatch&&verified&&<a href={signedIn?billing:'/login?next='+encodeURIComponent(signInNext||billing)} style={{display:'inline-block',...button}}>{signedIn?'Continue to card setup':'Sign in to continue'}</a>}
+  {!mismatch&&verified&&<a href={signedIn?continueTo:'/login?next='+encodeURIComponent(signInNext||continueTo)} style={{display:'inline-block',...button}}>{signedIn?'Continue to Maia':'Sign in to continue'}</a>}
   {!signedIn&&!verified&&<p><a href="/login">Sign in</a> to request a new verification email.</p>}
   <p role="status">{message}</p><p role="alert">{error}</p>
-  {!verified&&<p>Maia unlocks after email verification and trial checkout.</p>}
+  {!verified&&<p>New studios unlock their 30-day trial after email verification. No card required.</p>}
  </main>;
 }
 const button={padding:'12px 18px',borderRadius:24,border:'1px solid #666',margin:'6px 8px 6px 0',background:'#181716',color:'#fff',fontSize:16,cursor:'pointer'};

@@ -4,6 +4,7 @@ import { cookieName, sameOrigin } from "@/packages/auth/server";
 import { digest, hashPassword, token } from "@/packages/auth/crypto";
 import { isSignupRateLimited } from "@/packages/auth/signup-rate-limit";
 
+import {isPlanId} from '@/packages/billing/plans';
 import {requestStudioEmailVerification} from '@/packages/auth/email-verification.server';
 
 function slugify(value: string) {
@@ -167,7 +168,7 @@ export async function POST(req: NextRequest) {
          display_name,
          ai_mode
        )
-       VALUES($1, $2, $3, 'ASSISTED')
+       VALUES($1, $2, $3, 'DRAFT')
        RETURNING id, display_name`,
       [organization.id, user.id, artistName]
     );
@@ -175,6 +176,9 @@ export async function POST(req: NextRequest) {
     const artist = artistResult.rows[0];
 
     await client.query(`INSERT INTO studio_email_verifications(organization_id,owner_id,email) VALUES($1,$2,$3)`,[organization.id,user.id,email]);
+
+    const selectedPlan=isPlanId(body.plan)?body.plan:'starter';
+    await client.query('INSERT INTO studio_trials(organization_id,owner_id,plan_id,ai_addon) VALUES($1,$2,$3,$4)',[organization.id,user.id,selectedPlan,body.aiAddon===true&&selectedPlan!=='premium']);
 
     const rawToken = token();
 

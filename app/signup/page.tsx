@@ -56,7 +56,7 @@ export default function SignupPage() {
         return;
       }
 
-      // Subscription checkout is offered to every new studio owner.
+      // Email verification starts the selected card-free trial.
       router.push(`/verify-email?${new URLSearchParams({plan,...(aiAddon&&plan!=='premium'?{ai:'1'}:{})}).toString()}`);
       router.refresh();
     } catch {

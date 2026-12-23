@@ -47,13 +47,16 @@ export async function requestStudioEmailVerification(organizationId:string,owner
 }
 export async function completeStudioEmailVerification(raw:string,session?:{ownerId:string;organizationId:string}){
   if(!/^[a-f0-9]{64}$/.test(raw))return false;
-  const {rowCount}=await pool.query(`UPDATE studio_email_verifications v SET verified_at=now(),token_hash=NULL,expires_at=NULL
+  const c=await pool.connect();try{await c.query('BEGIN');
+  const {rows,rowCount}=await c.query(`UPDATE studio_email_verifications v SET verified_at=now(),token_hash=NULL,expires_at=NULL
     FROM users u JOIN auth_credentials c ON c.user_id=u.id
     WHERE v.token_hash=$1 AND v.expires_at>now() AND v.verified_at IS NULL
       AND u.id=v.owner_id AND u.organization_id=v.organization_id AND u.role='OWNER' AND c.active=true AND v.email=lower(btrim(u.email))
       AND ($2::uuid IS NULL OR (u.id=$2 AND v.organization_id=$3))
     RETURNING v.organization_id`,[digest(raw),session?.ownerId||null,session?.organizationId||null]);
-  return rowCount===1;
+  if(rowCount===1)await c.query(`UPDATE studio_trials SET started_at=now(),expires_at=now()+interval '30 days' WHERE organization_id=$1 AND started_at IS NULL`,[rows[0].organization_id]);
+  await c.query('COMMIT');return rowCount===1;
+  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
 
 export async function verificationRateLimited(scope:string,limit:number){

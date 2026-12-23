@@ -2,8 +2,10 @@
 import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import {loadStripe} from '@stripe/stripe-js/pure';
+import type {LocalGrant,LocalTrial} from '@/packages/billing/trial-policy';
 import {billingSelection,BILLING_PLANS,monthlyTotal,type PlanId} from '@/packages/billing/plans';
 export default function TrialCardSetup(){
+ const [local,setLocal]=useState<{trial:LocalTrial|null;grant:LocalGrant|null}|null>(null);
  const container=useRef<HTMLDivElement>(null);
  const [selection,setSelection]=useState<{plan:PlanId;aiAddon:boolean}|null>(null),[status,setStatus]=useState('Loading secure card setup…'),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
  useEffect(()=>{const chosen=billingSelection(window.location.search);setSelection({plan:chosen.plan,aiAddon:chosen.plan!=='premium'&&chosen.aiAddon});},[]);
@@ -13,7 +15,7 @@ export default function TrialCardSetup(){
   const abort=new AbortController();let checks=0;
   async function confirmAccess(){
    if(disposed)return;
-   setStatus('Your card setup is complete. Confirming your trial…');
+   setStatus('Your card setup is complete. Confirming your subscription…');
    try{const r=await fetch('/api/auth/session',{cache:'no-store',signal:abort.signal});const data=await r.json();if(disposed)return;if(r.ok&&data.access?.state==='ready'){window.location.replace('/');return;}}
    catch{if(disposed)return;}
    if(++checks>=45){setError('Stripe confirmation is taking longer than expected. Retry to check your existing setup; you will not create a second subscription.');return;}
@@ -23,6 +25,7 @@ export default function TrialCardSetup(){
    setError('');setStatus('Loading secure card setup…');
    const current=await fetch('/api/auth/session',{cache:'no-store',signal:abort.signal});
    if(current.ok){const session=await current.json();if(disposed)return;}
+   const billing=await fetch('/api/billing',{cache:'no-store',signal:abort.signal});if(billing.ok){const details=await billing.json();if(!disposed)setLocal(details.local||null);}
    const response=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...selection,embedded:true}),cache:'no-store',signal:abort.signal});
    const data=await response.json();if(disposed)return;
    if(!response.ok)throw Error(data.error||'Unable to open secure card setup.');
@@ -40,9 +43,9 @@ export default function TrialCardSetup(){
  const plan=BILLING_PLANS.find(p=>p.id===selection?.plan);
  const query=selection?new URLSearchParams({plan:selection.plan,...(selection.aiAddon?{ai:'1'}:{})}).toString():'';
  return <section style={{maxWidth:1040,margin:'24px auto',padding:'16px 0 60px'}}>
-  <h1>Start your 30-day free trial</h1>
-  {plan&&selection&&<p><strong>{plan.name}{selection.aiAddon?' + AI':''} · $0 for 30 days, then ${monthlyTotal(selection.plan,selection.aiAddon)/100}/month USD.</strong> Cancel before the trial ends to avoid subscription charges.</p>}
-  <p>Add your debit or credit card below. Your trial begins when you complete setup.</p>
+  <h1>Add your subscription card</h1>
+  {plan&&selection&&<p><strong>{plan.name}{selection.aiAddon?' + AI':''} · ${monthlyTotal(selection.plan,selection.aiAddon)/100}/month USD.</strong> {local?.grant?`Your free access ends ${new Date(local.grant.endsAt).toLocaleString()}. Subscription billing begins no earlier than that date.`:local?.trial?'Your trial has ended. Stripe shows your first subscription charge before you confirm.':'Stripe shows your trial and billing dates before you confirm.'}</p>}
+  <p>Card details are securely handled by Stripe. Adding a card authorizes the recurring subscription shown below; it does not restart your trial.</p>
   <p><Link href={'/settings/billing?'+query} className="trial-plan-link">← Change plan</Link></p>
   <p role="status">{status}</p>
   {error&&<div role="alert"><p>{error}</p><button onClick={()=>setAttempt(v=>v+1)} style={{padding:'12px 18px'}}>Retry card setup</button></div>}

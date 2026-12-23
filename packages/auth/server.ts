@@ -1,3 +1,4 @@
+import {readOnlyStudioApi} from '@/packages/billing/access-policy';
 import {requireStudioAccess,StudioAccessRequired,setupApi} from '@/packages/billing/access.server';
 import {verificationRequiredForRoute} from './email-verification-policy';
 import {requireStudioEmailVerified,EmailVerificationRequired} from './email-verification.server';
@@ -108,7 +109,7 @@ export function protectedRoute<C>(handler: (req: NextRequest, context: C) => Pro
         const found = await pool.query(`SELECT id FROM ${tables[key]} WHERE id=$1 AND organization_id=$2`, [id,user.organization_id]);
         if (!found.rowCount || (!settingsAccess&&!await assignedArtistReference(user,key,id))) return NextResponse.json({error:'Record not found'}, {status:404});
       }
-      if(!setupApi(url.pathname))await requireStudioAccess(user.organization_id);
+      if(!setupApi(url.pathname)){try{await requireStudioAccess(user.organization_id);}catch(e){if(!(e instanceof StudioAccessRequired&&e.access.readOnly&&readOnlyStudioApi(url.pathname,req.method)))throw e;}}
       if(verificationRequiredForRoute(url.pathname,req.method))await requireStudioEmailVerified(user.organization_id);
       const paidFeature=paidConsentMutation(url.pathname,req.method)?'consentForms':paidAiMutation(url.pathname,req.method)?'aiReplies':null;
       if(paidFeature&&!(await studioFeatures(user.organization_id))[paidFeature])return NextResponse.json({error:paidFeature==='consentForms'?'Consent forms require Professional or Premium.':'AI replies require Premium.',upgradeUrl:'/settings/billing'},{status:403});

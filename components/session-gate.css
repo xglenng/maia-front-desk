@@ -59,3 +59,5 @@ html[data-theme=dark] .launch-splash img{filter:none}
 .trial-signout svg{width:18px;height:18px}
 .trial-plan-link{display:inline-flex;align-items:center;min-height:44px;padding:4px 0;font-weight:600;text-underline-offset:4px}
 @media(max-width:600px){.trial-setup-account{gap:8px;flex-wrap:wrap}.trial-setup-account>span{font-size:12px;flex-basis:100%;text-align:right}.trial-setup-header{align-items:flex-start}.trial-signout{padding:8px 14px}}
+
+.session-trial-banner{padding:12px 20px;background:#fff4ed;color:#5b3227;font-size:14px;line-height:1.5;border-bottom:1px solid #ead8cd}.session-trial-banner a{color:inherit;font-weight:700;text-decoration:underline}

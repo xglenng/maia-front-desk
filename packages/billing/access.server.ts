@@ -1,4 +1,5 @@
 import 'server-only';
+import {localTrialStatus} from './trials.server';
 import type Stripe from 'stripe';
 import {studioEmailStatus} from '@/packages/auth/email-verification.server';
 import {getStripe} from '@/packages/integrations/payments';
@@ -7,7 +8,7 @@ import {verifiedPlanFeatures} from './features-policy';
 import {type StudioAccess} from './access-policy';
 export {setupApi} from './access-policy';
 export class StudioAccessRequired extends Error{
- constructor(public access:StudioAccess){super(access.state==='verify_email'?'Verify your studio owner email to continue.':access.state==='unavailable'?'Unable to confirm your subscription. Please retry.':'Complete Stripe checkout with a card to start your free trial and use Maia.');}
+ constructor(public access:StudioAccess){super(access.state==='verify_email'?'Verify your studio owner email to continue.':access.state==='unavailable'?'Unable to confirm your subscription. Please retry.':'Your trial has ended. Subscribe or redeem an invited pilot pass to continue using Maia.');}
 }
 export async function subscriptionHasCard(stripe:Stripe,organizationId:string,config=billingConfiguration()){
  if(!config.enabled)return false;
@@ -39,10 +40,12 @@ export async function studioAccess(organizationId:string):Promise<StudioAccess>{
   const email=await studioEmailStatus(organizationId);
   if(!email.required)return {state:'ready',next:'/',legacy:true};
   if(!email.verified)return {state:'verify_email',next:'/verify-email'};
+  const local=await localTrialStatus(organizationId);
+  if(local.grant)return {state:'ready',next:'/',grant:local.grant};
   const config=billingConfiguration(),key=JSON.stringify([organizationId,config.testMode,config.prices,config.aiAddonPriceId,config.tieredStartsAt]);
   const old=cache.get(key);if(old&&old.until>Date.now())return old.value;
   if(cache.size>1000)for(const [k,v]of cache)if(v.until<=Date.now())cache.delete(k);
-  const value=(async():Promise<StudioAccess>=>config.enabled&&await subscriptionHasCard(getStripe(),organizationId,config)?{state:'ready',next:'/'}:{state:'checkout_required',next:'/settings/billing/card'})().catch(():StudioAccess=>({state:'unavailable',next:'/settings/billing/card'}));
+  const value=(async():Promise<StudioAccess>=>config.enabled&&await subscriptionHasCard(getStripe(),organizationId,config)?{state:'ready',next:'/'}:local.trial?{state:'trial_expired',next:'/settings/billing',readOnly:true}:{state:'checkout_required',next:'/settings/billing/card'})().catch(():StudioAccess=>({state:'unavailable',next:'/settings/billing/card'}));
   cache.set(key,{until:Date.now()+5000,value});return value;
  }catch{return {state:'unavailable',next:'/settings/billing/card'};}
 }

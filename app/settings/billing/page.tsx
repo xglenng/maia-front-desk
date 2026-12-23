@@ -3,38 +3,27 @@ import {FormEvent,useEffect,useState} from 'react';
 import {useSession} from '@/components/session-gate';
 import BillingPlanSelector from '@/components/billing-plan-selector';
 import {BILLING_PLANS,billingSelection,monthlyTotal,type PlanId} from '@/packages/billing/plans';
+import type {LocalTrial,LocalGrant} from '@/packages/billing/trial-policy';
+import type {StudioAccess} from '@/packages/billing/access-policy';
+type Config={enabled:boolean;testMode:boolean;plans:{id:PlanId;available:boolean}[];local:{trial:LocalTrial|null;grant:LocalGrant|null};access:StudioAccess};
 export default function Billing(){
  const user=useSession();
- const [config,setConfig]=useState<{enabled:boolean;testMode:boolean;promoEnabled:boolean;plans:{id:PlanId;available:boolean}[]}|null>(null);
- const [existingStarter,setExistingStarter]=useState<{state:string}|null>(null);
- useEffect(()=>{const c=new AbortController();fetch('/api/billing/ai',{cache:'no-store',signal:c.signal}).then(async r=>{if(r.ok)setExistingStarter(await r.json());}).catch(()=>{});return()=>c.abort();},[]);
- const [plan,setPlan]=useState<PlanId>('starter');
- const [aiAddon,setAiAddon]=useState(false);
- const [verificationUrl,setVerificationUrl]=useState('');
- const [error,setError]=useState(''),[busy,setBusy]=useState(false);
- useEffect(()=>{const selection=billingSelection(window.location.search);setPlan(selection.plan);setAiAddon(selection.aiAddon);const abort=new AbortController();fetch('/api/billing',{cache:'no-store',signal:abort.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to load billing.');setConfig(data);}).catch(reason=>{if(!abort.signal.aborted)setError(reason.message);});return()=>abort.abort();},[]);
- async function submit(event:FormEvent){event.preventDefault();await beginCheckout(plan);}
- async function beginCheckout(selectedPlan:PlanId){
-  if(!config?.enabled){setError('Subscription checkout is not available yet.');return;}
-  window.location.assign('/settings/billing/card?'+new URLSearchParams({plan:selectedPlan,...(selectedPlan===plan&&aiAddon&&selectedPlan!=='premium'?{ai:'1'}:{})}));
- }
- useEffect(()=>{
-  if(new URLSearchParams(window.location.search).get('checkout')!=='complete')return;
-  let active=true;const refresh=async()=>{try{const r=await fetch('/api/auth/session',{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(active&&data.access?.state==='ready')window.location.replace('/');}catch{}};
-  void refresh();const timer=window.setInterval(()=>void refresh(),4000);return()=>{active=false;window.clearInterval(timer);};
- },[]);
- const selected=BILLING_PLANS.find(item=>item.id===plan)!;
- const available=config?.plans?.some(item=>item.id===plan&&item.available);
- return <main style={{maxWidth:1040,margin:'0 auto',padding:'40px 20px 100px'}}><a href="/settings">← Settings</a><h1>Choose your Maia subscription</h1>
- <p>Pick the plan that fits your studio. New subscribers receive 30 days free. Existing subscriptions and trials keep their current terms.</p>
+ const [config,setConfig]=useState<Config|null>(null),[plan,setPlan]=useState<PlanId>('starter'),[aiAddon,setAiAddon]=useState(false);
+ const [existingStarter,setExistingStarter]=useState<{state:string}|null>(null),[code,setCode]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ useEffect(()=>{const c=new AbortController();fetch('/api/billing',{cache:'no-store',signal:c.signal}).then(async r=>{const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to load billing.');setConfig(data);const selected=billingSelection(window.location.search);setPlan(data.local?.grant?.planId||data.local?.trial?.planId||selected.plan);setAiAddon(data.local?.grant?.aiAddon??data.local?.trial?.aiAddon??selected.aiAddon);}).catch(e=>{if(!c.signal.aborted)setError(e.message);});
+ fetch('/api/billing/ai',{cache:'no-store',signal:c.signal}).then(async r=>{if(r.ok)setExistingStarter(await r.json());}).catch(()=>{});return()=>c.abort();},[]);
+ async function beginCheckout(p:PlanId){if(!config?.enabled){setError('Subscription checkout is not available yet. Contact Maia support.');return;}window.location.assign('/settings/billing/card?'+new URLSearchParams({plan:p,...(p===plan&&aiAddon&&p!=='premium'?{ai:'1'}:{})}));}
+ async function redeem(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');try{const r=await fetch('/api/billing/pilot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});const b=await r.json();if(!r.ok)throw Error(b.error||'Unable to redeem this pass.');window.location.assign('/');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
+ const grant=config?.local?.grant,trial=config?.local?.trial;
+ const current=grant&&BILLING_PLANS.find(p=>p.id===grant.planId);
+ return <main style={{maxWidth:1040,margin:'0 auto',padding:'40px 20px 100px'}}><a href="/settings">← Settings</a><h1>Your Maia subscription</h1>
+ {grant&&<section role="status"><h2>{grant.source==='pilot'?'Invited pilot access':'Your 30-day free trial is active'}</h2><p>{current?.name}{grant.aiAddon?' + AI':''} · Access ends {new Date(grant.endsAt).toLocaleString()}.</p><p>No card is required during your trial. Add a card if you want your selected subscription to begin after your free access ends.</p><a href="/">Continue using Maia</a></section>}
+ {trial&&!grant&&config?.access.state!=='ready'&&<section role="status"><h2>Your trial has ended</h2><p>Your records are preserved. Subscribe to resume AI, messaging, and bookings, or redeem a pilot pass if Maia has invited your studio.</p><a href="/">View your saved records</a></section>}
+ {!trial&&<p>Existing subscriptions and trials keep their current terms.</p>}
  {config?.testMode&&<p role="status">Stripe test mode. No real subscription charges will be collected.</p>}
- {existingStarter&&<section style={{padding:20,border:'1px solid #ccc',borderRadius:12,marginBottom:24}}><h2>Your Starter subscription</h2>{existingStarter.state==='included'?<p>AI is already included. Consent forms remain excluded.</p>:<p><a href="/settings/billing/ai">Add AI to Starter — $50/month</a></p>}</section>}
- <form onSubmit={submit}><BillingPlanSelector value={plan} onChange={selected=>{setPlan(selected);if(selected==='premium')setAiAddon(false);}} aiAddon={aiAddon} onAiAddonChange={setAiAddon} disabled={busy} onContinue={selected=>void beginCheckout(selected)}/>
- {user?.role==='OWNER'&&config?.enabled&&<>
- <p><strong>{selected.name}: ${monthlyTotal(plan,aiAddon)/100} USD/month after your trial.</strong> Stripe shows the exact trial end date and recurring charge before you confirm. A payment method is required; cancel before the trial ends to avoid subscription charges.</p>
- <p>Client payment processing fees are separate from your Maia subscription.</p>
- {!available&&<p role="status">This plan is temporarily unavailable. Contact Maia support.</p>}
- <button disabled={busy||!available} style={{padding:'12px 20px',minHeight:44}}>{busy?'Opening Stripe…':'Continue to card setup / manage subscription'}</button></>}
- </form>{config&&!config.enabled&&<p>Subscription checkout is not available yet. Contact Maia support; your account has not been subscribed.</p>}
- {error&&<p role="alert">{error}</p>}{verificationUrl&&<p><a href={verificationUrl}>Verify your email to continue</a></p>}</main>;
+ {existingStarter&&<section><h2>Your Starter subscription</h2>{existingStarter.state==='included'?<p>AI is included. Consent forms remain excluded.</p>:<a href="/settings/billing/ai">Add AI to Starter — $50/month</a>}</section>}
+ <BillingPlanSelector value={plan} onChange={p=>{setPlan(p);if(p==='premium')setAiAddon(false);}} aiAddon={aiAddon} onAiAddonChange={setAiAddon} trialAvailable={false} disabled={busy} onContinue={p=>void beginCheckout(p)}/>
+ {user?.role==='OWNER'&&<p>{BILLING_PLANS.find(p=>p.id===plan)?.name}{aiAddon&&plan!=='premium'?' + AI':''}: ${monthlyTotal(plan,aiAddon)/100}/month USD if you subscribe. Stripe shows the exact first billing date before confirmation. Existing paid subscriptions are managed through Stripe.</p>}
+ {trial&&user?.role==='OWNER'&&<details><summary>Have an invited pilot pass?</summary><p>Pilot passes are issued by Maia for a specific studio and expire on the date provided. They do not cancel any existing paid subscription.</p><form onSubmit={redeem}><label>Pilot pass<input autoComplete="off" value={code} onChange={e=>setCode(e.target.value)} required maxLength={100}/></label><button disabled={busy}>{busy?'Checking…':'Redeem pilot pass'}</button></form></details>}
+ {error&&<p role="alert">{error}</p>}</main>;
 }

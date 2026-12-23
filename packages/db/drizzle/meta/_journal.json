@@ -330,6 +330,13 @@
       "when": 1797033600000,
       "tag": "0046_studio_email_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798070400000,
+      "tag": "0047_card_free_trials",
+      "breakpoints": true
     }
   ]
 }

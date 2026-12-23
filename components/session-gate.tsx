@@ -1,7 +1,7 @@
 'use client';
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import {setupPage,type StudioAccess} from '@/packages/billing/access-policy';
+import {readOnlyStudioPage,setupPage,type StudioAccess} from '@/packages/billing/access-policy';
 import UiIcon from './ui-icon';
 import SetupReturn from './setup-return';
 import './session-gate.css';
@@ -140,7 +140,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       if(current?.role!=='PLATFORM_ADMIN'){
         if(!gate)throw Error('Access status missing');
         if(current.role==='OWNER'&&gate.state==='verify_email'){window.location.replace('/verify-email'+window.location.search);return;}
-        if(current.role==='OWNER'&&gate.state!=='ready'&&!setupPage(path)){window.location.replace(gate.next+window.location.search);return;}
+        if(current.role==='OWNER'&&gate.state!=='ready'&&!setupPage(path)&&!(gate.readOnly&&readOnlyStudioPage(path))){window.location.replace(gate.next+window.location.search);return;}
         setAccess(gate);
       }
       if (!current || typeof current.id !== 'string' || typeof current.name !== 'string' ||
@@ -157,6 +157,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
     }).finally(() => window.clearTimeout(timer));
     return () => { active = false; controller.abort(); window.clearTimeout(timer); };
   }, [publicPage, ownerPage, path, sessionRetry]);
+  useEffect(()=>{if(!access?.grant)return;const timer=window.setTimeout(()=>setSessionRetry(v=>v+1),Math.min(Math.max(50,Date.parse(access.grant.endsAt)-Date.now()+50),2147480000));return()=>window.clearTimeout(timer);},[access?.grant?.endsAt,sessionRetry]);
   useEffect(()=>{
     if(!accountOpen||!user||user.role==='PLATFORM_ADMIN')return;
     const controller=new AbortController();
@@ -187,9 +188,9 @@ export default function SessionGate({ children }: { children: ReactNode }) {
     </div>
   </main>;
   if(user.role==='PLATFORM_ADMIN')return <SessionContext.Provider value={user}>{children}</SessionContext.Provider>;
-  if(access&&access.state!=='ready'&&user.role==='ARTIST')return <main style={{padding:24}}><h1>Studio setup required</h1><p>Your studio owner must verify their email and complete trial checkout before Maia is available.</p><button onClick={()=>void signOut()}>Sign out</button></main>;
-  if(access&&access.state!=='ready'&&!setupPage(path))return <main style={{padding:24}}>Complete email verification and trial checkout to continue.</main>;
-  if(access&&access.state!=='ready')return <SessionContext.Provider value={user}><main className="trial-setup-shell"><header className="trial-setup-header"><a href="/settings/billing" className="trial-setup-brand">Maia</a><div className="trial-setup-account"><span>{user.email}</span><button className="trial-signout" disabled={signingOut} onClick={()=>void signOut()}><UiIcon name="logout" />{signingOut?'Signing out…':'Sign out'}</button></div></header>{signOutError&&<p role="alert">{signOutError}</p>}<p role="status">{access.state==='unavailable'?'Unable to confirm your subscription. Retry or contact support.':'Complete Stripe checkout with a card to unlock Maia.'}</p>{children}</main></SessionContext.Provider>;
+  if(access&&access.state!=='ready'&&!access.readOnly&&user.role==='ARTIST')return <main style={{padding:24}}><h1>Studio setup required</h1><p>Your studio owner must verify their email and complete trial checkout before Maia is available.</p><button onClick={()=>void signOut()}>Sign out</button></main>;
+  if(access&&access.state!=='ready'&&!setupPage(path)&&!(access.readOnly&&readOnlyStudioPage(path)))return <main style={{padding:24}}>Verify your email or review your subscription to continue.</main>;
+  if(access&&access.state!=='ready'&&!(access.readOnly&&readOnlyStudioPage(path)))return <SessionContext.Provider value={user}><main className="trial-setup-shell"><header className="trial-setup-header"><a href="/settings/billing" className="trial-setup-brand">Maia</a><div className="trial-setup-account"><span>{user.email}</span><button className="trial-signout" disabled={signingOut} onClick={()=>void signOut()}><UiIcon name="logout" />{signingOut?'Signing out…':'Sign out'}</button></div></header>{signOutError&&<p role="alert">{signOutError}</p>}<p role="status">{access.state==='unavailable'?'Unable to confirm your subscription. Retry or contact support.':'Your trial has ended. Subscribe or redeem an invited pilot pass to continue. Your records are preserved.'}</p>{children}</main></SessionContext.Provider>;
   return <SessionContext.Provider value={user}><RefreshContext.Provider value={pageRefresh.registry}>
     <header className="session-bar">
       <a href="/" className="session-brand" aria-label="Maia home"><img src={`${BRAND_ASSET_ROOT}/icon-48.png`} width={32} height={32} alt="" /> Maia</a>
@@ -233,6 +234,8 @@ export default function SessionGate({ children }: { children: ReactNode }) {
         </details>
       </nav>
     </header>
+    {access?.grant&&<div className="session-trial-banner" role="status">{access.grant.source==='pilot'?'Pilot access':'Free trial'} ends {new Date(access.grant.endsAt).toLocaleDateString()}. {Date.parse(access.grant.endsAt)-Date.now()<=7*86400000?'Add a card before then to keep working without interruption. ':''}<a href="/settings/billing">Review billing</a></div>}
+    {access?.readOnly&&<div className="session-trial-banner" role="status">Your trial has ended. Records are read-only; AI, outgoing messages, and new bookings are paused. <a href="/settings/billing">Subscribe or redeem your pilot pass</a></div>}
     {sessionError && <div className="session-refresh-error" role="alert"><span>{sessionError}</span><button type="button" onClick={() => setSessionRetry(value => value + 1)}>Try again</button><a href="/login">Sign in</a></div>}
     <div className="session-refresh-status" role="status" aria-live="polite">{pageRefresh.refreshing ? 'Refreshing page…' : ''}</div>
     {pageRefresh.error && <div className="session-refresh-error" role="alert"><span>{pageRefresh.error}</span><button type="button" onClick={() => void pageRefresh.refresh()}>Try again</button><button type="button" aria-label="Dismiss refresh error" onClick={pageRefresh.clearError}>✕</button></div>}

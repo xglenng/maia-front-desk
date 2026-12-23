@@ -48,6 +48,15 @@ export const studioEmailVerifications = pgTable('studio_email_verifications', {
   tokenCheck: check('studio_email_verifications_token_check',sql`(${table.tokenHash} IS NULL AND ${table.expiresAt} IS NULL) OR (${table.tokenHash} ~ '^[a-f0-9]{64}$' AND ${table.expiresAt} IS NOT NULL)`),
 }));
 
+export const studioTrials=pgTable('studio_trials',{
+ organizationId:uuid('organization_id').primaryKey().references(()=>organizations.id),ownerId:uuid('owner_id').notNull(),
+ planId:text('plan_id').notNull(),aiAddon:boolean('ai_addon').notNull().default(false),
+ startedAt:timestamp('started_at',{withTimezone:true}),expiresAt:timestamp('expires_at',{withTimezone:true}),checkoutStartedAt:timestamp('checkout_started_at',{withTimezone:true}),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>({ownerTenant:foreignKey({name:'studio_trials_owner_tenant_fk',columns:[t.ownerId,t.organizationId],foreignColumns:[users.id,users.organizationId]}),plan:check('studio_trials_plan_id_check',sql`${t.planId} IN ('starter','professional','premium')`),dates:check('studio_trials_dates_check',sql`(${t.startedAt} IS NULL AND ${t.expiresAt} IS NULL) OR (${t.startedAt} IS NOT NULL AND ${t.expiresAt} IS NOT NULL AND ${t.expiresAt}=${t.startedAt}+interval '30 days')`),addon:check('studio_trials_addon_check',sql`${t.planId}<>'premium' OR ${t.aiAddon}=false`)}));
+export const studioPilotPasses=pgTable('studio_pilot_passes',{
+ id:uuid('id').defaultRandom().primaryKey(),organizationId:uuid('organization_id').notNull().references(()=>organizations.id),codeHash:text('code_hash').notNull().unique(),planId:text('plan_id').notNull(),aiAddon:boolean('ai_addon').notNull().default(false),expiresAt:timestamp('expires_at',{withTimezone:true}).notNull(),createdBy:uuid('created_by').notNull().references(()=>users.id),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),redeemedBy:uuid('redeemed_by'),redeemedAt:timestamp('redeemed_at',{withTimezone:true}),revokedAt:timestamp('revoked_at',{withTimezone:true}),
+},t=>({studio:index('studio_pilot_passes_studio_idx').on(t.organizationId),redeemerTenant:foreignKey({name:'studio_pilot_redeemer_tenant_fk',columns:[t.redeemedBy,t.organizationId],foreignColumns:[users.id,users.organizationId]}),plan:check('studio_pilot_passes_plan_id_check',sql`${t.planId} IN ('starter','professional','premium')`),hash:check('studio_pilot_passes_code_hash_check',sql`${t.codeHash} ~ '^[a-f0-9]{64}$'`),dates:check('studio_pilot_dates_check',sql`${t.expiresAt}>${t.createdAt} AND ${t.expiresAt}<=${t.createdAt}+interval '180 days'`),redemption:check('studio_pilot_redemption_check',sql`(${t.redeemedBy} IS NULL)=(${t.redeemedAt} IS NULL)`),addon:check('studio_pilot_addon_check',sql`${t.planId}<>'premium' OR ${t.aiAddon}=false`)}));
+
 export const authCredentials = pgTable('auth_credentials', {
   userId: uuid('user_id').primaryKey().references(()=>users.id,{onDelete:'cascade'}),
   passwordHash: text('password_hash').notNull(), active: boolean('active').notNull().default(true)

@@ -1,3 +1,4 @@
+import {localCheckoutTerms} from './trial-policy';
 import type Stripe from 'stripe';
 import {NextResponse} from 'next/server';
 import type {Identity} from '@/packages/auth/server';
@@ -61,6 +62,12 @@ export async function openSubscriptionCheckout(user:Identity,input:{promoCode?:s
       const portal = await stripe.billingPortal.sessions.create({ customer: customer.id, return_url: returnUrl, ...(config.portalConfigurationId?{configuration:config.portalConfigurationId}:{}) });
       return NextResponse.json({ url: portal.url }, { headers });
     }
+    const local=(await lock.query('SELECT plan_id,started_at,expires_at FROM studio_trials WHERE organization_id=$1',[user.organization_id]))?.rows?.[0];
+    if(local&&!local.started_at)return NextResponse.json({error:'Verify your email to start your trial.'},{status:409,headers});
+    const pilot=(await lock.query('SELECT expires_at FROM studio_pilot_passes WHERE organization_id=$1 AND redeemed_at IS NOT NULL AND revoked_at IS NULL AND expires_at>now() ORDER BY expires_at DESC LIMIT 1',[user.organization_id]))?.rows?.[0];
+    const accessEnd=pilot?.expires_at||local?.expires_at;
+    const timing=accessEnd?localCheckoutTerms(new Date(accessEnd).toISOString()):requestedTrial(input.promoCode,config.promoEnabled,Math.floor(Date.now()/1000));
+    const timingKey=local?String(Math.floor(new Date(accessEnd).getTime()/1000)):'legacy';
     const sessions = await stripe.checkout.sessions.list({ customer: customer.id, limit: 100 });
     if(sessions.has_more)throw Error('Billing checkout history needs review');
     const existing = sessions.data.find(session => session.mode === 'subscription' && session.metadata?.maiaBillingStudio === user.organization_id);
@@ -77,23 +84,23 @@ export async function openSubscriptionCheckout(user:Identity,input:{promoCode?:s
     }
     if (existing?.status === 'open') {
       const sameMode=embedded?existing.ui_mode==='embedded':existing.ui_mode!=='embedded';
-      if(sameMode&&existing.metadata?.maiaPlanCatalog===BILLING_CATALOG_VERSION&&(existing.metadata?.maiaAiAddon==='true')===aiAddon&&(existing.metadata?.maiaOffer||'')===offer&&(existing.metadata?.maiaPlan||'starter')===planId)return checkoutResponse(existing);
+      if((existing.metadata?.maiaAccessEndsAt||'legacy')===timingKey&&sameMode&&existing.metadata?.maiaPlanCatalog===BILLING_CATALOG_VERSION&&(existing.metadata?.maiaAiAddon==='true')===aiAddon&&(existing.metadata?.maiaOffer||'')===offer&&(existing.metadata?.maiaPlan||'starter')===planId)return checkoutResponse(existing);
       // Changing plan or presentation must leave only one payable session.
       try{const expired=await stripe.checkout.sessions.expire(existing.id);if(expired.status!=='expired')throw Error('Checkout changed');}
       catch{return NextResponse.json({error:'The previous checkout changed. Refresh billing before trying again.'},{status:409,headers});}
     }
-    const trial=requestedTrial(input.promoCode,config.promoEnabled,Math.floor(Date.now()/1000));
+    if(local)await lock.query('UPDATE studio_trials SET plan_id=$2,ai_addon=$3,checkout_started_at=coalesce(checkout_started_at,now()) WHERE organization_id=$1',[user.organization_id,planId,aiAddon]);
 
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       customer: customer.id,
       line_items: [{ price: priceId, quantity: 1 },...(aiAddon?[{price:config.aiAddonPriceId!,quantity:1}]:[])],
-      metadata: { maiaBillingStudio: user.organization_id, maiaOffer:offer,maiaPlan:planId,maiaPlanCatalog:BILLING_CATALOG_VERSION,maiaAiAddon:String(aiAddon) },
+      metadata: { maiaBillingStudio: user.organization_id, maiaAccessEndsAt:timingKey,maiaOffer:offer,maiaPlan:planId,maiaPlanCatalog:BILLING_CATALOG_VERSION,maiaAiAddon:String(aiAddon) },
       payment_method_collection:'always',
       payment_method_types:['card'],
-      subscription_data: { ...trial, trial_settings:{end_behavior:{missing_payment_method:'cancel'}}, metadata: { maiaBillingStudio: user.organization_id,maiaOffer:offer,maiaPlan:planId,maiaPlanCatalog:BILLING_CATALOG_VERSION,maiaAiAddon:String(aiAddon) } },
+      subscription_data: { ...timing, ...(('trial_end' in timing||'trial_period_days' in timing)?{trial_settings:{end_behavior:{missing_payment_method:'cancel' as const}}}:{}), metadata: { maiaBillingStudio: user.organization_id,maiaOffer:offer,maiaPlan:planId,maiaPlanCatalog:BILLING_CATALOG_VERSION,maiaAiAddon:String(aiAddon) } },
       ...(embedded?{ui_mode:'embedded' as const,redirect_on_completion:'never' as const}:{success_url:returnUrl+'&checkout=complete',cancel_url:returnUrl}),
-    }, { idempotencyKey: `${lockKey}:checkout:${existing?.id ?? 'first'}:${BILLING_CATALOG_VERSION}:${planId}:${aiAddon?'ai':'no-ai'}:${offer||'standard'}${embedded?':embedded':''}` });
+    }, { idempotencyKey: `${lockKey}:checkout:${existing?.id ?? 'first'}:${BILLING_CATALOG_VERSION}:${planId}:${aiAddon?'ai':'no-ai'}:${offer||'standard'}:${timingKey}${embedded?':embedded':''}` });
     return checkoutResponse(session);
   } finally {
     try {

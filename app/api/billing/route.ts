@@ -1,3 +1,5 @@
+import {localTrialStatus} from '@/packages/billing/trials.server';
+import {studioAccess} from '@/packages/billing/access.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { identity, protectedRoute } from '@/packages/auth/server';
 import {openSubscriptionCheckout} from '@/packages/billing/checkout.server';
@@ -20,10 +22,13 @@ async function startTrial(request: NextRequest) {
   return openSubscriptionCheckout(user,input.data,getStripe(),config);
 }
 
-export const GET = protectedRoute(async () => {
+export const GET = protectedRoute(async (request:NextRequest) => {
+  const user=(await identity(request))!;
+  const local=await localTrialStatus(user.organization_id);
+  const access=await studioAccess(user.organization_id);
   const config=billingConfiguration();
   const {enabled,testMode,promoEnabled}=config;
-  return NextResponse.json({enabled,testMode,promoEnabled,plans:availablePlans(config),embeddedAvailable:config.embeddedAvailable,aiAddonAvailable:Boolean(config.aiAddonPriceId),currency:'USD'}, {headers});
+  return NextResponse.json({enabled,testMode,promoEnabled,local,access,plans:availablePlans(config),embeddedAvailable:config.embeddedAvailable,aiAddonAvailable:Boolean(config.aiAddonPriceId),currency:'USD'}, {headers});
 }, true);
 
 export const POST = protectedRoute(startTrial, true);

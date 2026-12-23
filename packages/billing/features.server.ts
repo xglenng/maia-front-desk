@@ -1,4 +1,6 @@
 import 'server-only';
+import {localTrialStatus} from './trials.server';
+import {grantFeatures} from './trial-policy';
 import type Stripe from 'stripe';
 import {eq} from 'drizzle-orm';
 import {db} from '@/packages/db/src';
@@ -26,7 +28,14 @@ export async function resolveStudioFeatures(stripe:Stripe,organizationId:string,
  return verifiedPlanFeatures(tiered,organizationId,config.prices,config.testMode,Date.now(),config.aiAddonPriceId);
 }
 export async function studioFeatures(organizationId:string):Promise<StudioFeatures>{
- const config=billingConfiguration();if(!tieredBillingStartsAt(config.tieredStartsAt))return LEGACY_FEATURES;
+ const config=billingConfiguration();
+ const local=await localTrialStatus(organizationId);
+ if(local.grant){
+  if(local.trial?.checkoutStartedAt&&config.enabled){try{const paid=await resolveStudioFeatures(getStripe(),organizationId,new Date(),config);if(paid.planId)return paid;}catch{}}
+  return grantFeatures(local.grant);
+ }
+ if(local.trial&&!local.trial.startedAt)return NO_PREMIUM_FEATURES;
+ if(!tieredBillingStartsAt(config.tieredStartsAt))return local.trial?NO_PREMIUM_FEATURES:LEGACY_FEATURES;
  if(!/^[a-f0-9-]{36}$/i.test(organizationId))return NO_PREMIUM_FEATURES;
  const key=JSON.stringify([organizationId,config.testMode,config.prices,config.aiAddonPriceId,config.tieredStartsAt]);const prior=cache.get(key);
  if(prior&&prior.expires>Date.now())return prior.value;

@@ -1,3 +1,5 @@
+import {localTrialStatus} from '@/packages/billing/trials.server';
+import {BILLING_PLANS,monthlyTotal} from '@/packages/billing/plans';
 import {NextRequest,NextResponse} from 'next/server';
 import {z} from 'zod';
 import {identity} from '@/packages/auth/server';
@@ -17,7 +19,7 @@ export async function GET(request:NextRequest){
   const plans:Record<string,unknown>={};
   // Bound concurrent provider lookups; failures remain explicitly unavailable.
   for(let i=0;i<organizations.rows.length;i+=4)await Promise.all(organizations.rows.slice(i,i+4).map(async row=>{
-   try{if(!stripe)throw Error('Billing not configured');plans[row.id]=await studioPlan(stripe,row.id);}catch{plans[row.id]={status:'unavailable'};}
+   try{const local=await localTrialStatus(row.id);if(local.grant){const g=local.grant;plans[row.id]={status:g.source==='pilot'?'pilot':'card_free_trial',name:BILLING_PLANS.find(p=>p.id===g.planId)!.name+(g.aiAddon?' + AI':''),trialEnd:Date.parse(g.endsAt)/1000,amountCents:monthlyTotal(g.planId,g.aiAddon),currency:'usd',interval:'month',intervalCount:1,cancelAtPeriodEnd:false,testMode:false};}else{if(!stripe)throw Error('Billing not configured');plans[row.id]=await studioPlan(stripe,row.id);}}catch{plans[row.id]={status:'unavailable'};}
   }));
   return reply({plans,checkedAt:new Date().toISOString()});
  }catch{return reply({error:'Plans could not be loaded.'},500);}

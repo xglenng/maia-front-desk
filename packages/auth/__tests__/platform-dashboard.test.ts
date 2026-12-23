@@ -9,7 +9,7 @@ import {studioPlan} from '@/packages/billing/plan-summary.server';
 const org='11111111-1111-4111-8111-111111111111';
 test('platform dashboard denies other owners and artist accounts before querying cross-tenant data',async t=>{
  let user:any=null,reads=0;
- t.mock.method(pool,'query',async(sql:string,args:unknown[])=>{if(sql.includes('FROM auth_sessions'))return {rows:user?[user]:[]};reads++;assert.match(sql,/id=ANY\(\$1::uuid\[\]\)/);assert.deepEqual(args,[[org]]);return {rows:[{id:org}]};});
+ t.mock.method(pool,'query',async(sql:string,args:unknown[])=>{if(sql.includes('FROM auth_sessions'))return {rows:user?[user]:[]};reads++;if(sql.includes('studio_trials')||sql.includes('studio_pilot_passes')){assert.deepEqual(args,[org]);return {rows:[]};}assert.match(sql,/id=ANY\(\$1::uuid\[\]\)/);assert.deepEqual(args,[[org]]);return {rows:[{id:org}]};});
  const prior=process.env.PLATFORM_ADMIN_USER_IDS,key=process.env.STRIPE_SECRET_KEY;process.env.PLATFORM_ADMIN_USER_IDS='private-operator';delete process.env.STRIPE_SECRET_KEY;
  t.after(()=>{if(prior===undefined)delete process.env.PLATFORM_ADMIN_USER_IDS;else process.env.PLATFORM_ADMIN_USER_IDS=prior;if(key===undefined)delete process.env.STRIPE_SECRET_KEY;else process.env.STRIPE_SECRET_KEY=key;});
  const request=(query='')=>new NextRequest('http://localhost/api/platform/plans'+query,{headers:{cookie:'inkflow_session='+('a'.repeat(64))}});
@@ -18,7 +18,7 @@ test('platform dashboard denies other owners and artist accounts before querying
  assert.equal(reads,0);
  user={id:'private-operator',role:'OWNER',organization_id:org};assert.equal((await (await access(request())).json()).allowed,true);
  assert.equal((await plans(request('?studios=invalid'))).status,400);assert.equal(reads,0);
- const response=await plans(request('?studios='+org+','+org));assert.equal(response.status,200);assert.deepEqual((await response.json()).plans,{[org]:{status:'unavailable'}});assert.equal(reads,1);
+ const response=await plans(request('?studios='+org+','+org));assert.equal(response.status,200);assert.deepEqual((await response.json()).plans,{[org]:{status:'unavailable'}});assert.equal(reads,3);
  process.env.PLATFORM_ADMIN_USER_IDS='';assert.equal((await plans(request('?studios='+org))).status,403);
 });
 test('current plans come from matching Stripe metadata and never turn failures into free or active plans',async()=>{
