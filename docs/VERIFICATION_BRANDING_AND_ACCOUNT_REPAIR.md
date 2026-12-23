@@ -9,13 +9,13 @@ Prepared changes:
 Live read-only diagnosis for garrettglenn86@gmail.com:
 - Created and verified December 13, 2026, before rollout.
 - No studio_trials row. Live Stripe has no subscription; the most recent unpaid checkout selects Starter without AI.
-- No production records or Stripe resources have been changed by this repair.
+- The initial diagnosis was read-only. The user subsequently approved Starter + AI enrollment, stale checkout expiration, and draft mode on December 23, 2026.
 
-## Proposed named-account repair (requires explicit approval)
+## Approved named-account repair (December 23, 2026)
 
 Run scripts/render-enroll-card-free-account.cjs only on its pinned production service with MAIA_APPROVED_CARD_FREE_ACCOUNT_ENROLLMENT set to the exact named email. The script checks the expected owner and studio IDs, active credentials, completed email verification, no existing local trial, one owner artist, no Stripe subscription history, and matching Starter/no-AI open checkouts. It shares the billing advisory lock.
 
-It expires only unpaid open matching Checkout Sessions, creates a one-time 30-day Starter trial from execution time, and sets only the owner's artist profile to DRAFT. Other studios are untouched. It does not create a payment, cancel a subscription, send a message, issue a pilot pass, or restart an existing trial.
+It expires only unpaid open matching Checkout Sessions, creates a one-time 30-day Starter + AI trial from execution time, and sets only the owner's artist profile to DRAFT. Other studios are untouched. It does not create a payment, cancel a subscription, send a message, issue a pilot pass, or restart an existing trial.
 
 The database transaction rolls back on failure. External checkout expiration is not transactional: if a later database operation fails, an expired unpaid checkout stays expired and may be recreated through the normal billing flow. Never blindly retry without checking the local trial row and current billing state.
 

@@ -23,7 +23,7 @@ async function enroll(c,stripe,account=expected){
    for(const s of open)if(s.mode!=='subscription'||s.customer!==customer.id||s.metadata?.maiaBillingStudio!==account.organizationId||s.metadata.maiaPlan!=='starter'||s.metadata.maiaAiAddon!=='false')throw Error('Unexpected open checkout; review selected plan');
    for(const s of open){if((await stripe.checkout.sessions.expire(s.id)).status!=='expired')throw Error('Unable to close stale checkout');expired++;}
   }
-  const trial=(await c.query("INSERT INTO studio_trials(organization_id,owner_id,plan_id,ai_addon,started_at,expires_at) VALUES($1,$2,'starter',false,now(),now()+interval '30 days') RETURNING plan_id,ai_addon,started_at,expires_at",[account.organizationId,account.ownerId])).rows[0];
+  const trial=(await c.query("INSERT INTO studio_trials(organization_id,owner_id,plan_id,ai_addon,started_at,expires_at) VALUES($1,$2,'starter',true,now(),now()+interval '30 days') RETURNING plan_id,ai_addon,started_at,expires_at",[account.organizationId,account.ownerId])).rows[0];
   await c.query("UPDATE artists SET ai_mode='DRAFT' WHERE id=$1 AND organization_id=$2 AND user_id=$3",[artists[0].id,account.organizationId,account.ownerId]);
   await c.query('COMMIT');return {trial,expiredUnpaidCheckouts:expired,ownerArtistDraft:true};
  }catch(e){await c.query('ROLLBACK');throw e;}

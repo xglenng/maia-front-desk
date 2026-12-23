@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
+import {grantFeatures} from '@/packages/billing/trial-policy';
 const socket=process.env.MAIA_CARD_FREE_ENROLLMENT_TEST_SOCKET;
 test('scoped enrollment requires verified owner/no subscription, preserves plan and other studios, never resets a trial',{skip:!socket},async()=>{
  assert.match(socket!,/^\/private\/tmp\/maia-forms-[A-Za-z0-9]+$/);
@@ -28,7 +29,8 @@ test('scoped enrollment requires verified owner/no subscription, preserves plan 
    paid=true;await assert.rejects(enroll(c,stripe,account),/Subscription history/);paid=false;
    wrongPlan=true;await assert.rejects(enroll(c,stripe,account),/selected plan/);wrongPlan=false;
    assert.equal(expired.length,0);assert.equal((await p.query('SELECT count(*)::int n FROM studio_trials')).rows[0].n,0);
-   const result=await enroll(c,stripe,account);assert.equal(result.trial.plan_id,'starter');assert.equal(result.trial.ai_addon,false);
+   const result=await enroll(c,stripe,account);assert.equal(result.trial.plan_id,'starter');assert.equal(result.trial.ai_addon,true);
+   assert.deepEqual(grantFeatures({source:'trial',planId:result.trial.plan_id,aiAddon:result.trial.ai_addon,endsAt:result.trial.expires_at.toISOString()}),{consentForms:false,aiReplies:true,planId:'starter',legacy:false});
    assert.equal(+result.trial.expires_at-+result.trial.started_at,30*86400000);assert.deepEqual(expired,['cs_fixture']);
    await assert.rejects(enroll(c,stripe,account),/already enrolled/);assert.deepEqual(expired,['cs_fixture']);
    assert.equal((await p.query('SELECT ai_mode FROM artists WHERE id=$1',[artist])).rows[0].ai_mode,'DRAFT');
