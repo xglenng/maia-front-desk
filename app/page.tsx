@@ -108,6 +108,11 @@ export default function Home() {
   }
 
   const artistInitials = data?.artist.displayName.split(/\s+/).filter(Boolean).map(part => part[0]).slice(0, 2).join("").toUpperCase() || "AI";
+  const replyModeLabel = !data ? 'Loading reply mode…'
+    : data.artist.aiMode === 'DRAFT' ? 'Active · Draft mode'
+    : data.artist.aiMode === 'ASSISTED' ? 'Active · Assisted mode'
+    : data.artist.aiMode === 'AUTONOMOUS' ? 'Active · Automatic mode'
+    : 'Reply mode unavailable';
 
   return (
     <div className="app-shell">
@@ -132,7 +137,7 @@ export default function Home() {
           <a href={`/items?artistId=${encodeURIComponent(selectedArtistId||data?.artist.id||'')}`} className="nav-item" style={{textDecoration:'none'}}><span className="nav-icon"><UiIcon name="more"/></span><span className="nav-label">Items & services</span></a>
           {user?.role === 'OWNER' && <a href="/onboarding" aria-label="Activation" title="Activation" className="nav-item" style={{ textDecoration: 'none' }}><span className="nav-icon"><UiIcon name="check" /></span><span className="nav-label">Activation</span></a>}
           {user?.role === 'OWNER' && <a href="/settings" aria-label="Settings" title="Settings" className="nav-item" style={{ textDecoration: 'none' }}><span className="nav-icon"><UiIcon name="settings" /></span><span className="nav-label">Settings</span></a>}
-          {features?.aiReplies&&<div className="ai-status"><span className={aiEnabled ? "status-dot" : "status-dot off"}></span><div><strong>AI receptionist</strong><span>{aiEnabled ? "Active · Assisted mode" : "Paused"}</span></div><button onClick={() => setAiEnabled(!aiEnabled)}>{aiEnabled ? "ON" : "OFF"}</button></div>}
+          {features?.aiReplies&&<div className="ai-status"><span className={aiEnabled ? "status-dot" : "status-dot off"}></span><div><strong>AI receptionist</strong><span>{aiEnabled ? replyModeLabel : "Paused"}</span></div><button onClick={() => setAiEnabled(!aiEnabled)}>{aiEnabled ? "ON" : "OFF"}</button></div>}
         </div>
       </aside>
 
