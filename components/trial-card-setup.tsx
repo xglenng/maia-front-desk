@@ -44,6 +44,7 @@ export default function TrialCardSetup(){
  const query=selection?new URLSearchParams({plan:selection.plan,...(selection.aiAddon?{ai:'1'}:{})}).toString():'';
  return <section style={{maxWidth:1040,margin:'24px auto',padding:'16px 0 60px'}}>
   <h1>Add your subscription card</h1>
+  {local?.grant&&<p role="status">Your free access is active. <Link href="/">Continue using Maia without adding a card</Link>.</p>}
   {plan&&selection&&<p><strong>{plan.name}{selection.aiAddon?' + AI':''} · ${monthlyTotal(selection.plan,selection.aiAddon)/100}/month USD.</strong> {local?.grant?`Your free access ends ${new Date(local.grant.endsAt).toLocaleString()}. Subscription billing begins no earlier than that date.`:local?.trial?'Your trial has ended. Stripe shows your first subscription charge before you confirm.':'Stripe shows your trial and billing dates before you confirm.'}</p>}
   <p>Card details are securely handled by Stripe. Adding a card authorizes the recurring subscription shown below; it does not restart your trial.</p>
   <p><Link href={'/settings/billing?'+query} className="trial-plan-link">← Change plan</Link></p>

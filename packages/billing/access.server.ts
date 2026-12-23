@@ -5,10 +5,10 @@ import {studioEmailStatus} from '@/packages/auth/email-verification.server';
 import {getStripe} from '@/packages/integrations/payments';
 import {billingConfiguration} from './policy';
 import {verifiedPlanFeatures} from './features-policy';
-import {type StudioAccess} from './access-policy';
+import {studioAccessMessage,type StudioAccess} from './access-policy';
 export {setupApi} from './access-policy';
 export class StudioAccessRequired extends Error{
- constructor(public access:StudioAccess){super(access.state==='verify_email'?'Verify your studio owner email to continue.':access.state==='unavailable'?'Unable to confirm your subscription. Please retry.':'Your trial has ended. Subscribe or redeem an invited pilot pass to continue using Maia.');}
+ constructor(public access:StudioAccess){super(studioAccessMessage(access.state));}
 }
 export async function subscriptionHasCard(stripe:Stripe,organizationId:string,config=billingConfiguration()){
  if(!config.enabled)return false;

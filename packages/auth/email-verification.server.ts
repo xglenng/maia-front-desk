@@ -1,3 +1,4 @@
+import {verificationEmail} from './verification-email';
 import {emailOrigin} from './email-origin';
 import {isPlanId} from '@/packages/billing/plans';
 import 'server-only';
@@ -36,7 +37,7 @@ export async function requestStudioEmailVerification(organizationId:string,owner
   const query=new URLSearchParams({owner:ownerId,plan:isPlanId(selection.plan)?selection.plan:'starter',...(selection.aiAddon&&selection.plan!=='premium'?{ai:'1'}:{})});
   const url=`${config.origin}/verify-email?${query}#token=${raw}`;
   try{
-    const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json','Idempotency-Key':`studio-email-verification/${hash}`},body:JSON.stringify({from:config.from,to:[rows[0].email],subject:'Verify your Maia studio email',text:`Verify your email to start your Maia trial and activate messaging:\n\n${url}\n\nThis link expires in 30 minutes and can be used once. If you did not create this studio, ignore this email.`}),signal:AbortSignal.timeout(10000)});
+    const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json','Idempotency-Key':`studio-email-verification/${hash}`},body:JSON.stringify({from:config.from,to:[rows[0].email],...verificationEmail(url)}),signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw Error('Email provider rejected verification');
     return {sent:true,email:rows[0].email as string};
   }catch{

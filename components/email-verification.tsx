@@ -2,6 +2,8 @@
 import {useEffect,useState} from 'react';
 import {setupAccountMatches,setupAccountPath} from '@/packages/auth/setup-account';
 import {billingSelection} from '@/packages/billing/plans';
+import {BRAND_ASSET_ROOT} from '@/app/brand-assets';
+import './email-verification.css';
 export default function EmailVerification(){
  const [mismatch,setMismatch]=useState(false),[signInNext,setSignInNext]=useState(''),[email,setEmail]=useState('');
  const [token,setToken]=useState(''),[verified,setVerified]=useState(false),[signedIn,setSignedIn]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[billing,setBilling]=useState('/settings/billing/card'),[continueTo,setContinueTo]=useState('/');
@@ -19,17 +21,18 @@ export default function EmailVerification(){
   catch(e){setError(e instanceof Error?e.message:'Unable to connect. Please try again.');}finally{setBusy(false);}
  }
  async function switchAccount(){setError('');try{const r=await fetch('/api/auth/session',{method:'DELETE'});if(!r.ok)throw Error();window.history.replaceState(null,'',window.location.pathname+window.location.search+(token?'#token='+encodeURIComponent(token):''));window.location.reload();}catch{setError('Unable to sign out. Please try again.');}}
- return <main style={{maxWidth:480,margin:'50px auto',padding:24,lineHeight:1.6}}>
-  <p>Maia</p><h1>{verified?'Email verified':'Verify your email'}</h1>
+ return <main className="verification-shell"><section className="verification-card">
+  <a className="verification-brand" href="/" aria-label="Maia home"><img src={BRAND_ASSET_ROOT+'/icon-180.png'} width="56" height="56" alt=""/><span>Maia<small>Your front desk, with a little help.</small></span></a>
+  <p className="verification-eyebrow">YOUR STUDIO STARTS HERE</p><h1>{verified?'Email verified':'Verify your email'}</h1>
   <p>{verified?'Your studio can now start its trial and activate messaging.':'Check your inbox for a Maia verification link. Verify your studio owner email before starting your trial or activating messaging. Links expire after 30 minutes.'}</p>
   {signedIn&&email&&<p>Signed in as <strong>{email}</strong>.</p>}
-  {mismatch&&<><p role="alert">This email link belongs to a different Maia account. Sign out to continue with the account that received it.</p><button onClick={switchAccount} style={button}>Sign out and continue</button><p><a href={'/verify-email?'+new URLSearchParams({plan:billingSelection(billing.split('?')[1]||'').plan,...(billingSelection(billing.split('?')[1]||'').aiAddon?{ai:'1'}:{})})}>Verify the signed-in account instead</a></p></>}
-  {!mismatch&&!verified&&token&&<button disabled={busy} onClick={()=>submit('complete')} style={button}>Verify email</button>}
-  {!mismatch&&!verified&&signedIn&&<button disabled={busy} onClick={()=>submit('resend')} style={button}>Resend verification email</button>}
-  {!mismatch&&verified&&<a href={signedIn?continueTo:'/login?next='+encodeURIComponent(signInNext||continueTo)} style={{display:'inline-block',...button}}>{signedIn?'Continue to Maia':'Sign in to continue'}</a>}
+  {mismatch&&<><p role="alert">This email link belongs to a different Maia account. Sign out to continue with the account that received it.</p><button onClick={switchAccount} className="verification-primary">Sign out and continue</button><p><a href={'/verify-email?'+new URLSearchParams({plan:billingSelection(billing.split('?')[1]||'').plan,...(billingSelection(billing.split('?')[1]||'').aiAddon?{ai:'1'}:{})})}>Verify the signed-in account instead</a></p></>}
+  {!mismatch&&!verified&&token&&<button disabled={busy} onClick={()=>submit('complete')} className="verification-primary">Verify email</button>}
+  {!mismatch&&!verified&&signedIn&&<button disabled={busy} onClick={()=>submit('resend')} className="verification-primary">Resend verification email</button>}
+  {!mismatch&&verified&&<a href={signedIn?continueTo:'/login?next='+encodeURIComponent(signInNext||continueTo)} className="verification-primary">{signedIn?'Continue to Maia':'Sign in to continue'}</a>}
   {!signedIn&&!verified&&<p><a href="/login">Sign in</a> to request a new verification email.</p>}
-  <p role="status">{message}</p><p role="alert">{error}</p>
-  {!verified&&<p>New studios unlock their 30-day trial after email verification. No card required.</p>}
- </main>;
+  {message&&<p className="verification-notice" role="status">{message}</p>}{error&&<p className="verification-error" role="alert">{error}</p>}
+  {!verified&&<div className="verification-trial"><strong>30 days free. No card required.</strong><p>Your trial starts after verification and keeps the plan you selected.</p></div>}
+  <p className="verification-help">For the smoothest setup, open your email link in the browser where you signed up. Using another browser? Verify there, then sign in with the same email address.</p>
+ </section><p className="verification-footer">Maia Front Desk · Gavakata Software LLC</p></main>;
 }
-const button={padding:'12px 18px',borderRadius:24,border:'1px solid #666',margin:'6px 8px 6px 0',background:'#181716',color:'#fff',fontSize:16,cursor:'pointer'};

@@ -19,7 +19,7 @@ test('card-free signup, verification, expiration, pilot isolation/revocation and
   t.mock.method(pool,'query',local.query.bind(local));t.mock.method(pool,'connect',local.connect.bind(local));
   Object.assign(process.env,{NEXT_PUBLIC_APP_URL:'https://maia.example',RESEND_API_KEY:'synthetic',AUTH_EMAIL_FROM:'test@example.test',MAIA_TIERED_BILLING_STARTS_AT:'2000-01-01T00:00:00Z'});delete process.env.STRIPE_SECRET_KEY;delete process.env.MAIA_STAGING_ISOLATED;
   let verification='';t.mock.method(globalThis,'fetch',async(url:any,init:any)=>{assert.equal(String(url),'https://api.resend.com/emails');const b=JSON.parse(init.body);assert.deepEqual(b.to,['trial@example.test']);verification=b.text.match(/#token=([a-f0-9]{64})/)[1];return Response.json({id:'synthetic'});});
-  const {POST:signup}=await import('@/app/api/auth/signup/route');const {completeStudioEmailVerification}=await import('../email-verification.server');
+  const {POST:signup}=await import('@/app/api/auth/signup/route');const {POST:verifyEmail}=await import('@/app/api/auth/email-verification/route');
   const {studioAccess,requireStudioAccess}=await import('@/packages/billing/access.server');const {studioFeatures}=await import('@/packages/billing/features.server');
   const {localTrialStatus}=await import('@/packages/billing/trials.server');const {protectedRoute}=await import('../server');
   const {POST:redeem}=await import('@/app/api/billing/pilot/route');const {POST:manage,GET:list}=await import('@/app/api/platform/pilot-passes/route');
@@ -29,7 +29,20 @@ test('card-free signup, verification, expiration, pilot isolation/revocation and
   const trial=(await localTrialStatus(org)).trial!;assert.equal(trial.startedAt,null);assert.equal(trial.planId,'starter');assert.equal(trial.aiAddon,true);
   assert.equal((await studioAccess(org)).state,'verify_email');
   const owner=(await local.query('SELECT owner_id FROM studio_trials WHERE organization_id=$1',[org])).rows[0].owner_id;
-  assert.deepEqual(await Promise.all([completeStudioEmailVerification(verification,{ownerId:owner,organizationId:org}),completeStudioEmailVerification(verification,{ownerId:owner,organizationId:org})]).then(r=>r.sort()),[false,true]);
+  const otherOrg=randomUUID(),otherOwner=randomUUID(),otherToken=token();
+  await local.query("INSERT INTO organizations(id,name,slug) VALUES($1::uuid,'Wrong-session fixture',$1::text)",[otherOrg]);
+  await local.query("INSERT INTO users(id,organization_id,email,name,role) VALUES($1,$2,'wrong-session@example.test','Other owner','OWNER')",[otherOwner,otherOrg]);
+  await local.query("INSERT INTO auth_credentials(user_id,password_hash) VALUES($1,'synthetic')",[otherOwner]);
+  await local.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[digest(otherToken),otherOwner]);
+  const mismatch=await verifyEmail(request('/api/auth/email-verification',otherToken,{action:'complete',token:verification}));
+  assert.equal(mismatch.status,409);assert.equal((await mismatch.json()).code,'ACCOUNT_MISMATCH');
+  assert.equal((await localTrialStatus(org)).trial!.startedAt,null,'Wrong session cannot start the trial');
+  assert.deepEqual(await Promise.all([verifyEmail(request('/api/auth/email-verification',raw,{action:'complete',token:verification})),verifyEmail(request('/api/auth/email-verification',raw,{action:'complete',token:verification}))]).then(r=>r.map(x=>x.status).sort()),[200,400]);
+  const {GET:session}=await import('@/app/api/auth/session/route');
+  const signedIn=await (await session(request('/api/auth/session',raw))).json();
+  assert.equal(signedIn.user.id,owner);assert.equal(signedIn.user.organization_id,org);
+  assert.equal(signedIn.access.state,'ready');assert.equal(signedIn.access.grant.planId,'starter');
+  assert.equal(signedIn.access.grant.aiAddon,true);assert.equal(signedIn.access.next,'/');
   const active=(await localTrialStatus(org)).trial!;assert.equal(Date.parse(active.expiresAt!)-Date.parse(active.startedAt!),30*86400000);
   for(let n=0;n<3;n++){assert.equal((await studioAccess(org)).state,'ready');assert.equal((await localTrialStatus(org)).trial!.startedAt,active.startedAt);}
   assert.deepEqual(await studioFeatures(org),{consentForms:false,aiReplies:true,planId:'starter',legacy:false});
