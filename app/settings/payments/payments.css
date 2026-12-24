@@ -63,3 +63,5 @@ html[data-theme=dark] .payment-provider-brand img{filter:none}
 .payments-setup-skip,.payments-connection-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0}
 .payments-setup-skip p,.payments-connection-summary p{margin:0;flex:1 1 250px}
 .payments-card .payments-actions{margin-top:18px}
+
+.artist-processors .payments-button{box-sizing:border-box;max-width:100%}
