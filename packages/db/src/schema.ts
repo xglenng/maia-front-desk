@@ -934,7 +934,7 @@ export const requestForms = pgTable('request_forms', {
 }, table => ({
   tenantIdentityUnique: uniqueIndex('request_forms_id_organization_uidx').on(table.id, table.organizationId),
   tenantArtist: foreignKey({name:'request_forms_artist_tenant_fk',columns:[table.artistId,table.organizationId],foreignColumns:[artists.id,artists.organizationId]}),
-  typeCheck: check('request_forms_type_check',sql`${table.requestType} IN ('PIERCING_REQUEST','TATTOO_REQUEST','HAIR_REQUEST','NAILS_REQUEST','ESTHETICS_REQUEST')`),
+  typeCheck: check('request_forms_type_check',sql`${table.requestType} IN ('PIERCING_REQUEST','TATTOO_REQUEST','HAIR_REQUEST','NAILS_REQUEST','ESTHETICS_REQUEST','BARBER_REQUEST','MASSAGE_REQUEST','GENERAL_REQUEST')`),
   versionCheck: check('request_forms_version_check',sql`${table.version} > 0`),
 }));
 
@@ -955,7 +955,7 @@ export const requestSubmissions = pgTable('request_submissions', {
   replayUnique: uniqueIndex('request_submissions_form_replay_uidx').on(table.formId, table.idempotencyKey),
   tenantForm: foreignKey({name:'request_submissions_form_tenant_fk',columns:[table.formId,table.organizationId],foreignColumns:[requestForms.id,requestForms.organizationId]}),
   tenantArtist: foreignKey({name:'request_submissions_artist_tenant_fk',columns:[table.artistId,table.organizationId],foreignColumns:[artists.id,artists.organizationId]}),
-  typeCheck: check('request_submissions_type_check',sql`${table.requestType} IN ('PIERCING_REQUEST','TATTOO_REQUEST','HAIR_REQUEST','NAILS_REQUEST','ESTHETICS_REQUEST')`),
+  typeCheck: check('request_submissions_type_check',sql`${table.requestType} IN ('PIERCING_REQUEST','TATTOO_REQUEST','HAIR_REQUEST','NAILS_REQUEST','ESTHETICS_REQUEST','BARBER_REQUEST','MASSAGE_REQUEST','GENERAL_REQUEST')`),
   hashCheck: check('request_submissions_hash_check',sql`${table.payloadHash} ~ '^[a-f0-9]{64}$'`),
 }));
 

@@ -337,6 +337,13 @@
       "when": 1798070400000,
       "tag": "0047_card_free_trials",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798156800000,
+      "tag": "0048_website_request_types",
+      "breakpoints": true
     }
   ]
 }

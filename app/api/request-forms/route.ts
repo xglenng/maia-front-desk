@@ -9,9 +9,9 @@ import { decryptComplianceSecret, encryptComplianceSecret } from '@/packages/com
 import { requestDefinition } from '@/packages/waivers/request-forms';
 import { identityImageStorageReady } from '@/packages/waivers/identity-image.server';
 
-const kind = z.enum(['PIERCING_REQUEST', 'TATTOO_REQUEST', 'HAIR_REQUEST', 'NAILS_REQUEST', 'ESTHETICS_REQUEST']);
+const kind = z.enum(['PIERCING_REQUEST', 'TATTOO_REQUEST', 'HAIR_REQUEST', 'NAILS_REQUEST', 'ESTHETICS_REQUEST', 'BARBER_REQUEST', 'MASSAGE_REQUEST', 'GENERAL_REQUEST']);
 const input = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('CREATE'), artistId: z.string().uuid(), name: z.string().trim().min(1).max(160), requestType: kind, definition: requestDefinition }),
+  z.object({ action: z.literal('CREATE'), artistId: z.string().uuid(), name: z.string().trim().min(1).max(160), requestType: kind, definition: requestDefinition, active: z.boolean().optional() }),
   z.object({ action: z.literal('UPDATE'), formId: z.string().uuid(), name: z.string().trim().min(1).max(160), definition: requestDefinition, version: z.number().int().positive(), active: z.boolean() }),
 ]);
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -57,7 +57,7 @@ async function handlePOST(request: NextRequest) {
     const token = randomBytes(24).toString('hex');
     const [form] = await db.insert(requestForms).values({
       organizationId: user.organization_id, artistId: artist.id, name: values.name, requestType: values.requestType,
-      definition: values.definition, tokenHash: digest(token), tokenEncrypted: encryptComplianceSecret(token),
+      definition: values.definition, active: values.active??true, tokenHash: digest(token), tokenEncrypted: encryptComplianceSecret(token),
     }).returning({id: requestForms.id});
     return NextResponse.json({id: form.id}, {status: 201});
   }

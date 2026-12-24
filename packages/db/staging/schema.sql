@@ -820,7 +820,7 @@ CREATE TABLE "request_forms" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "request_forms_token_hash_unique" UNIQUE("token_hash"),
-	CONSTRAINT "request_forms_type_check" CHECK ("request_forms"."request_type" IN ('PIERCING_REQUEST','TATTOO_REQUEST','HAIR_REQUEST','NAILS_REQUEST','ESTHETICS_REQUEST')),
+	CONSTRAINT "request_forms_type_check" CHECK ("request_forms"."request_type" IN ('PIERCING_REQUEST','TATTOO_REQUEST','HAIR_REQUEST','NAILS_REQUEST','ESTHETICS_REQUEST','BARBER_REQUEST','MASSAGE_REQUEST','GENERAL_REQUEST')),
 	CONSTRAINT "request_forms_version_check" CHECK ("request_forms"."version" > 0)
 );
 --> statement-breakpoint
@@ -845,7 +845,7 @@ CREATE TABLE "request_submissions" (
 	"idempotency_key" uuid NOT NULL,
 	"payload_hash" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "request_submissions_type_check" CHECK ("request_submissions"."request_type" IN ('PIERCING_REQUEST','TATTOO_REQUEST','HAIR_REQUEST','NAILS_REQUEST','ESTHETICS_REQUEST')),
+	CONSTRAINT "request_submissions_type_check" CHECK ("request_submissions"."request_type" IN ('PIERCING_REQUEST','TATTOO_REQUEST','HAIR_REQUEST','NAILS_REQUEST','ESTHETICS_REQUEST','BARBER_REQUEST','MASSAGE_REQUEST','GENERAL_REQUEST')),
 	CONSTRAINT "request_submissions_hash_check" CHECK ("request_submissions"."payload_hash" ~ '^[a-f0-9]{64}$')
 );
 --> statement-breakpoint

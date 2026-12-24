@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { publicSiteIndustry } from '../public-site-policy';
 
 test('website copy and forms follow each selected industry', () => {
-  for (const [selection, type, text] of [['TATTOO','TATTOO_REQUEST','piece'], ['PIERCING','PIERCING_REQUEST','detail'], ['HAIR','HAIR_REQUEST','look'], ['NAILS','NAILS_REQUEST','set'], ['ESTHETICS','ESTHETICS_REQUEST','you']]) {
+  for (const [selection, type, text] of [['TATTOO','TATTOO_REQUEST','piece'], ['PIERCING','PIERCING_REQUEST','detail'], ['HAIR','HAIR_REQUEST','look'], ['NAILS','NAILS_REQUEST','set'], ['ESTHETICS','ESTHETICS_REQUEST','you'],['BARBER','BARBER_REQUEST','cut'],['MASSAGE','MASSAGE_REQUEST','unwind']]) {
     const site = publicSiteIndustry([selection]);
     assert.deepEqual(site.requestTypes, [type]);
     assert.match(site.headline.join(' '), new RegExp(text));
@@ -17,7 +17,8 @@ test('multi-specialty sites combine matching forms without adding other industri
 });
 test('legacy sites retain tattoo/piercing while Other stays generic', () => {
   assert.deepEqual(new Set(publicSiteIndustry([]).requestTypes), new Set(['TATTOO_REQUEST', 'PIERCING_REQUEST']));
-  for (const selection of [['OTHER'], ['unknown']]) {
+  assert.deepEqual(publicSiteIndustry(['OTHER']).requestTypes,['GENERAL_REQUEST']);
+  for (const selection of [['unknown']]) {
     assert.deepEqual(publicSiteIndustry(selection).requestTypes, []);
     assert.equal(publicSiteIndustry(selection).specialties, '');
   }
@@ -27,5 +28,5 @@ test('barbering and massage use their own public labels and do not suggest body 
  assert.equal(publicSiteIndustry(['BARBER']).specialties,'Barbering');
  assert.equal(publicSiteIndustry(['MASSAGE']).specialties,'Massage therapy');
  assert.equal(publicSiteIndustry(['BARBER']).headline[0],'Your next cut.');
- assert.deepEqual(publicSiteIndustry(['MASSAGE']).requestTypes,[]);
+ assert.deepEqual(publicSiteIndustry(['MASSAGE']).requestTypes,['MASSAGE_REQUEST']);
 });

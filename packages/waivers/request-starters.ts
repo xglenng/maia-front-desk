@@ -3,6 +3,9 @@ import type { RequestField } from './request-forms';
 export const requestStarterMetadata = [
   { kind: 'PIERCING_REQUEST', industry: 'PIERCING', name: 'Piercing Request Form', purpose: 'REQUEST' },
   { kind: 'TATTOO_REQUEST', industry: 'TATTOO', name: 'Tattoo Request Form', purpose: 'REQUEST' },
+  { kind: 'GENERAL_REQUEST', industry: 'OTHER', name: 'General Appointment Request Form', purpose: 'REQUEST' },
+  { kind: 'BARBER_REQUEST', industry: 'BARBER', name: 'Barbering Request Form', purpose: 'REQUEST' },
+  { kind: 'MASSAGE_REQUEST', industry: 'MASSAGE', name: 'Massage Therapy Request Form', purpose: 'REQUEST' },
   { kind: 'HAIR_REQUEST', industry: 'HAIR', name: 'Hair Request Form', purpose: 'REQUEST' },
   { kind: 'NAILS_REQUEST', industry: 'NAILS', name: 'Nails Request Form', purpose: 'REQUEST' },
   { kind: 'ESTHETICS_REQUEST', industry: 'ESTHETICS', name: 'Esthetics Request Form', purpose: 'REQUEST' },
@@ -22,7 +25,7 @@ export function buildRequestStarter(kind: RequestStarterKind): {
   const metadata = requestStarterMetadata.find(item => item.kind === kind);
   if (!metadata) throw new Error('Unknown request template.');
   if (kind !== 'TATTOO_REQUEST' && kind !== 'PIERCING_REQUEST') {
-    const service = { HAIR_REQUEST: 'hair', NAILS_REQUEST: 'nail', ESTHETICS_REQUEST: 'esthetics' }[kind];
+    const service = { GENERAL_REQUEST: 'appointment', BARBER_REQUEST: 'barbering', MASSAGE_REQUEST: 'massage', HAIR_REQUEST: 'hair', NAILS_REQUEST: 'nail', ESTHETICS_REQUEST: 'esthetics' }[kind];
     return {
       name: metadata.name,
       purpose: 'REQUEST',

@@ -12,9 +12,9 @@ import type {WaiverAudience} from '@/packages/waivers/selection';
 
 type ArtistProfile={id:string;name:string};
 export type SavedRequestForm={id:string;artistId:string;name:string;requestType:RequestStarterKind;definition:RequestDefinition;version:number;active:boolean;url:string};
-export default function NativeEditor({currentArtist,artistProfileCount,studioBrand,studioLogoAssetId,studioLogoAvailable,busy,onSaved,initialRequest,initialPurpose}:{
+export default function NativeEditor({currentArtist,artistProfileCount,studioBrand,studioLogoAssetId,studioLogoAvailable,busy,onSaved,initialRequest,initialPurpose,draftRequest=false}:{
  currentArtist:ArtistProfile|null;artistProfileCount:number;studioBrand:string;studioLogoAssetId:string|null;studioLogoAvailable:boolean;busy:boolean;onSaved:(purpose:'REQUEST'|'CONSENT')=>Promise<void>;
- initialRequest?:SavedRequestForm;initialPurpose?:'CONSENT'|'REQUEST';
+ initialRequest?:SavedRequestForm;initialPurpose?:'CONSENT'|'REQUEST';draftRequest?:boolean;
 }) {
  const features=usePlanFeatures();
  const [name,setName]=useState(initialRequest?.name||''),[body,setBody]=useState(initialRequest?.definition.body||''),[audience,setAudience]=useState<WaiverAudience>('ANY');
@@ -87,7 +87,7 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
    if(bindingChanged)throw Error('Reload the template for the signed-in artist and studio brand before saving.');
    const parsed=requestKind?requestDefinition.safeParse({body,fields,...(logoSelected&&currentLogoId?{logoAssetId:currentLogoId}:{})}):nativeDefinition.safeParse({body,fields,...(logoSelected&&currentLogoId?{logoAssetId:currentLogoId}:{})});
    if(!parsed.success)throw Error(parsed.error.issues[0]?.message||'Check your questions.');
-   const payload=requestKind?(initialRequest?{action:'UPDATE',formId:initialRequest.id,name,definition:parsed.data,version:initialRequest.version,active:requestActive}:{action:'CREATE',name,definition:parsed.data,artistId:currentArtist.id,requestType:requestKind}):{action:'ADD_NATIVE_FORM',name,definition:parsed.data,artistId:currentArtist.id,audience};
+   const payload=requestKind?(initialRequest?{action:'UPDATE',formId:initialRequest.id,name,definition:parsed.data,version:initialRequest.version,active:requestActive}:{action:'CREATE',name,definition:parsed.data,artistId:currentArtist.id,requestType:requestKind,...(draftRequest?{active:false}:{})}):{action:'ADD_NATIVE_FORM',name,definition:parsed.data,artistId:currentArtist.id,audience};
    const response=await fetch(requestKind?'/api/request-forms':'/api/waiver-integrations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
    const data=await response.json();
    if(!response.ok)throw Error(typeof data.error==='string'?data.error:'Check the form details.');
@@ -133,7 +133,7 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
   audienceDialog.current?.close();
  }
  if(!features)return <p role="status">Checking your subscription…</p>;
- if(features&&!features.consentForms&&!requestKind&&currentArtist)return <section className="waiver-card"><h2>Create a client request form</h2><p>Consent forms require Professional or Premium. Client request forms are included with your website.</p><TemplatePicker purpose="REQUEST" specialties={{industries:specialties?.industries||[],consentFormsEnabled:false,requestFormsEnabled:true}} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={false} onApply={loadStarter} onClose={()=>window.location.assign('/waivers')}/></section>;
+ if(features&&!features.consentForms&&!requestKind&&currentArtist)return <section className="waiver-card"><h2>Create a client request form</h2><p>Consent forms require Professional or Premium. Client request forms are included with your website.</p><TemplatePicker purpose="REQUEST" specialties={{industries:specialties?.industries||[],consentFormsEnabled:false,requestFormsEnabled:true}} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={false} onApply={loadStarter} onClose={()=>window.location.assign(draftRequest?'/onboarding':'/waivers')}/></section>;
  if(!currentArtist)return <div className="waiver-card" role="alert"><h2>Artist profile needed</h2><p>{artistProfileCount>1?'More than one artist profile is linked to your sign-in. Ask the studio owner to resolve the profile before saving a form.':'No artist profile is linked to your sign-in in this studio. Ask the studio owner to create an artist profile and link it to your user before saving a consent form.'}</p></div>;
  return <form className="waiver-card" onSubmit={save}>
   <div className="card-title"><div><h2>{initialRequest?'Edit request form':'Create a Maia form'}</h2><p>{requestKind?'Customers submit requests for staff review. No appointment or payment is created.':'Start with a consent or request template, or write your own.'}</p></div><span className="provider-pill">Maia hosted</span></div>
@@ -156,8 +156,9 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
    {previewUrl&&<p><a href={previewUrl} target="_blank" rel="noopener noreferrer">Open PDF in a new tab</a></p>}
   </dialog>
   {pickerOpen&&specialties&&<TemplatePicker purpose={initialPurpose} specialties={specialties} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={Boolean(name||body||fields.length||logoSelected)} onApply={loadStarter} onClose={()=>setPickerOpen(false)}/>}
-  {initialRequest&&<label className="check"><input type="checkbox" checked={requestActive} onChange={event=>setRequestActive(event.target.checked)}/> Active public link</label>}
-  <button disabled={busy||saving||logoProgress!==null}>{saving?'Saving…':initialRequest?'Save changes':'Create form'}</button>{message&&<p role="status">{message}</p>}
+  {draftRequest&&!initialRequest&&requestKind&&<p>This saves an unpublished draft. Review it, then explicitly publish it to show it on your website.</p>}
+  {initialRequest&&<label className="check"><input type="checkbox" checked={requestActive} onChange={event=>setRequestActive(event.target.checked)}/> Publish public request link</label>}
+  <button disabled={busy||saving||logoProgress!==null}>{saving?'Saving…':initialRequest?'Save changes':draftRequest&&requestKind?'Save request draft':'Create form'}</button>{message&&<p role="status">{message}</p>}
  </form>;
 }
 
@@ -171,7 +172,7 @@ function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,
  const title=(kind:ConsentStarterKind|RequestStarterKind)=>requestStarterMetadata.find(item=>item.kind===kind)?.name|| (kind==='TATTOO'?'Tattoo consent · adult':kind==='PIERCING'?'Piercing consent · adult':kind==='MINOR_TATTOO'?'Minor Tattoo Consent':'Minor Piercing Consent');
  const suggestions=suggestedStarters(specialties,audience);
  const available=purpose==='REQUEST'?[]:suggestions.consent;
- const requests=purpose==='CONSENT'?[]:suggestions.requests;
+ const requests=purpose==='CONSENT'?[]:[...suggestions.requests,...requestStarterMetadata.filter(item=>item.kind==='GENERAL_REQUEST'&&!suggestions.requests.some(suggestion=>suggestion.kind===item.kind))];
  return <dialog ref={dialog} className="template-picker" aria-labelledby="template-picker-title" onCancel={event=>{event.preventDefault();dismiss();}} onKeyDown={event=>{if(event.key==='Escape'&&!event.nativeEvent.isComposing){event.preventDefault();dismiss();}}}>
   <div className="template-picker-header"><h3 id="template-picker-title">Use a template</h3><button type="button" aria-label="Close template picker" onClick={dismiss}>✕</button></div>
   {error&&<p role="alert">{error}</p>}

@@ -82,6 +82,27 @@ test('studio configuration and specialties save atomically with owner and tenant
   const expanded={industries:['BARBER','MASSAGE'],staffTerm:'provider',consentFormsEnabled:false,requestFormsEnabled:true};
   assert.equal((await industryPut(request('/api/studio/industry','a',expanded),undefined)).status,200);
   assert.deepEqual((await (await industryGet(request('/api/studio/industry','a'),undefined)).json()).settings,expanded);
+  const {getStudioPromptConfiguration}=await import('@/packages/ai/src/read-tools.server');
+  const {buildSystemPrompt}=await import('@/packages/ai/src/system-prompt');
+  for(const [industries,staffTerm,label] of [
+   [['BARBER'],'barber','Barbering'],
+   [['MASSAGE'],'massage therapist','Massage therapy'],
+   [['BARBER','MASSAGE'],'provider','Barbering · Massage therapy'],
+  ] as const){
+   const selected={...expanded,industries:[...industries],staffTerm};
+   assert.equal((await industryPut(request('/api/studio/industry','a',selected),undefined)).status,200);
+   assert.deepEqual((await (await industryGet(request('/api/studio/industry','a'),undefined)).json()).settings,selected);
+   const website=await publicStudioSite('settings-synthetic');
+   assert.equal(website?.industryContent.specialties,label);
+   const promptConfiguration=await getStudioPromptConfiguration({organizationId:org,artistId:artist,clientId:randomUUID(),conversationId:randomUUID(),channel:'WEB_TEST'});
+   assert.deepEqual(promptConfiguration.clientFacing.industries,industries);
+   assert.equal(promptConfiguration.clientFacing.staffTerm,staffTerm);
+   const prompt=buildSystemPrompt({artistName:'Synthetic Artist',currentDateTime:'Synthetic test time',providerTimezone:'America/Denver',channel:'WEB_TEST',draftMode:true,testMode:true,clientFacingContext:promptConfiguration.clientFacing});
+   for(const selectedIndustry of industries)assert.ok(prompt.includes(selectedIndustry));
+   assert.ok(prompt.includes(staffTerm));
+   assert.ok(prompt.includes('not as evidence that any particular service is offered'));
+  }
+
   assert.deepEqual((await (await industryGet(request('/api/studio/industry','c'),undefined)).json()).settings.industries,[]);
  }finally{
   if(created)await local.query(`DROP SCHEMA ${schema} CASCADE`);

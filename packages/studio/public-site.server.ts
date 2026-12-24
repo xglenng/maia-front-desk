@@ -29,7 +29,7 @@ export async function publicStudioSite(slug: string) {
     db.select({id:studioLogoAssets.id}).from(studioLogoAssets).where(and(eq(studioLogoAssets.organizationId,organization.id),eq(studioLogoAssets.active,true))).limit(1),
   ]);
   const requests = forms.flatMap(form => {
-    if (!industryContent.requestTypes.some(type => type === form.type)) return [];
+    if (form.type!=='GENERAL_REQUEST'&&!industryContent.requestTypes.some(type => type === form.type)) return [];
     if (!requestDefinition.safeParse(form.definition).success) return [];
     try {
       const token = decryptComplianceSecret(form.encrypted);

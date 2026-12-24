@@ -12,10 +12,13 @@ export default function NewConsentFormPage() {
   const router = useRouter();
   const [setup, setSetup] = useState<BuilderSetup | null>(null);
   const [error, setError] = useState("");
+  const [websiteSetup,setWebsiteSetup]=useState(false);
   const [initialPurpose, setInitialPurpose] = useState<'CONSENT'|'REQUEST'|undefined>();
   useEffect(() => {
     const controller = new AbortController();
-    const setup = new URLSearchParams(window.location.search).get('setup');
+    const query=new URLSearchParams(window.location.search);
+    setWebsiteSetup(query.get('websiteSetup')==='1');
+    const setup = query.get('setup');
     setInitialPurpose(setup==='consent'?'CONSENT':setup==='request'?'REQUEST':undefined);
     async function load() {
       try {
@@ -31,10 +34,10 @@ export default function NewConsentFormPage() {
     return () => controller.abort();
   }, []);
   return <main className="waiver-admin">
-    <header><a href="/waivers">← Current forms</a><h1>Create a form</h1><p>Build a consent form or request form using a template.</p></header>
+    <header><a href={websiteSetup?'/onboarding':'/waivers'}>{websiteSetup?'← Return to website setup':'← Current forms'}</a><h1>{websiteSetup?'Prepare a request form':'Create a form'}</h1><p>{websiteSetup?'Review an editable request template and save an unpublished draft.':'Build a consent form or request form using a template.'}</p></header>
     {error && <p role="alert" className="waiver-notice">{error} <button onClick={() => window.location.reload()}>Try again</button></p>}
     {!setup && !error && <p role="status">Loading form builder…</p>}
-    {setup && <section className="waiver-section native-create"><NativeEditor initialPurpose={initialPurpose} currentArtist={setup.currentArtist} artistProfileCount={setup.artistProfileCount} studioBrand={setup.studioBrand || ""} studioLogoAssetId={setup.studioLogoAssetId} studioLogoAvailable={setup.studioLogoAvailable} busy={false} onSaved={async purpose => { const query=new URLSearchParams(window.location.search);
-        router.push(query.has('onboardingStep')?setupReturnHref(query.get('onboardingStep'),'payments',query.get('onboardingItem')):`/waivers?created=${purpose==='REQUEST'?'request':'1'}`); }} /></section>}
+    {setup && <section className="waiver-section native-create"><NativeEditor draftRequest={websiteSetup} initialPurpose={initialPurpose} currentArtist={setup.currentArtist} artistProfileCount={setup.artistProfileCount} studioBrand={setup.studioBrand || ""} studioLogoAssetId={setup.studioLogoAssetId} studioLogoAvailable={setup.studioLogoAvailable} busy={false} onSaved={async purpose => { const query=new URLSearchParams(window.location.search);
+        router.push(query.get('websiteSetup')==='1'?'/onboarding':query.has('onboardingStep')?setupReturnHref(query.get('onboardingStep'),'payments',query.get('onboardingItem')):`/waivers?created=${purpose==='REQUEST'?'request':'1'}`); }} /></section>}
   </main>;
 }

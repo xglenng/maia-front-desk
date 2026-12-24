@@ -3,7 +3,7 @@ export const AI_ADDON_MONTHLY_CENTS=5000;
 export const AI_ADDON_REPLIES=15000;
 export const BILLING_CATALOG_VERSION='tiered-2026-12';
 export const BILLING_PLANS = [
-  {id:'starter',name:'Starter',monthlyCents:3000,smsSegments:500,aiReplies:0,consentForms:false,description:'The essentials for your studio.',features:['Hosted studio website included','Scheduling and calendar','Checkout and invoices','Invoice emails','Manual SMS inbox']},
+  {id:'starter',name:'Starter',monthlyCents:3000,smsSegments:500,aiReplies:0,consentForms:false,description:'The essentials for your studio.',features:['Hosted studio website and client request forms','Scheduling and calendar','Checkout and invoices','Invoice delivery by email or SMS','Manual SMS inbox']},
   {id:'professional',name:'Professional',monthlyCents:6900,smsSegments:1500,aiReplies:0,consentForms:true,description:'Booking essentials with digital consent.',features:['Everything in Starter','Digital consent forms','Client signatures and saved forms','Consent scheduling']},
   {id:'premium',name:'Premium',monthlyCents:12900,smsSegments:4000,aiReplies:15000,consentForms:true,description:'Your studio, assisted by Maia AI.',features:['Everything in Professional','AI replies and reviewable drafts','AI-assisted appointment conversations','Facebook and Instagram AI replies']},
 ] as const;

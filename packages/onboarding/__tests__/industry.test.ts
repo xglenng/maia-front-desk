@@ -27,7 +27,7 @@ test('starter suggestions combine industries and honor independent capabilities 
 });
 
 test('new industry request starters remain editable and use the request form schema', () => {
-  for (const kind of ['HAIR_REQUEST', 'NAILS_REQUEST', 'ESTHETICS_REQUEST'] as const) {
+  for (const kind of ['HAIR_REQUEST', 'NAILS_REQUEST', 'ESTHETICS_REQUEST','BARBER_REQUEST','MASSAGE_REQUEST','GENERAL_REQUEST'] as const) {
     const starter = buildRequestStarter(kind);
     assert.equal(requestDefinition.safeParse({ body: starter.body, fields: starter.fields }).success, true);
     assert.ok(starter.fields.some(field => field.type === 'LONG_TEXT'));

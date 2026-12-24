@@ -12,7 +12,9 @@ export default function EditRequestFormPage() {
   const [form,setForm]=useState<SavedRequestForm|null>(null);
   const [setup,setSetup]=useState<Setup|null>(null);
   const [error,setError]=useState('');
+  const [websiteSetup,setWebsiteSetup]=useState(false);
   useEffect(()=>{
+    setWebsiteSetup(new URLSearchParams(window.location.search).get('websiteSetup')==='1');
     const controller=new AbortController();
     Promise.all([fetch('/api/request-forms',{cache:'no-store',signal:controller.signal}),fetch('/api/waiver-integrations',{cache:'no-store',signal:controller.signal})])
       .then(async ([formsResponse,setupResponse])=>{
@@ -25,9 +27,9 @@ export default function EditRequestFormPage() {
     return ()=>controller.abort();
   },[id]);
   const artist=setup?.artists.find(item=>item.id===form?.artistId)||null;
-  return <main className="waiver-admin"><header><a href="/waivers">← Current forms</a><h1>Edit request form</h1></header>
+  return <main className="waiver-admin"><header><a href={websiteSetup?'/onboarding':'/waivers'}>{websiteSetup?'← Return to website setup':'← Current forms'}</a><h1>Edit request form</h1></header>
     {error&&<p role="alert">{error}</p>}
     {!form&&!error&&<p>Loading…</p>}
-    {form&&setup&&<section className="waiver-section native-create"><NativeEditor currentArtist={artist} artistProfileCount={artist?1:0} studioBrand={setup.studioBrand} studioLogoAssetId={setup.studioLogoAssetId} studioLogoAvailable={setup.studioLogoAvailable} busy={false} initialRequest={form} onSaved={async()=>{router.push('/waivers?created=request');}}/></section>}
+    {form&&setup&&<section className="waiver-section native-create"><NativeEditor currentArtist={artist} artistProfileCount={artist?1:0} studioBrand={setup.studioBrand} studioLogoAssetId={setup.studioLogoAssetId} studioLogoAvailable={setup.studioLogoAvailable} busy={false} initialRequest={form} onSaved={async()=>{router.push(websiteSetup?'/onboarding':'/waivers?created=request');}}/></section>}
   </main>;
 }
