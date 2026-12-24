@@ -22,3 +22,10 @@ test('legacy sites retain tattoo/piercing while Other stays generic', () => {
     assert.equal(publicSiteIndustry(selection).specialties, '');
   }
 });
+
+test('barbering and massage use their own public labels and do not suggest body art forms',()=>{
+ assert.equal(publicSiteIndustry(['BARBER']).specialties,'Barbering');
+ assert.equal(publicSiteIndustry(['MASSAGE']).specialties,'Massage therapy');
+ assert.equal(publicSiteIndustry(['BARBER']).headline[0],'Your next cut.');
+ assert.deepEqual(publicSiteIndustry(['MASSAGE']).requestTypes,[]);
+});

@@ -43,7 +43,7 @@
 .embedded > section > :is(h1,a:first-child){display:none!important}
 .embedded > section > form{max-width:100%}
 .embedded input,.embedded select,.embedded textarea{max-width:100%;min-width:0}
-@media(max-width:540px){.footer{grid-template-columns:1fr;gap:12px}.footer > button{justify-self:start;min-height:44px;padding:10px 18px}.footer > div{display:grid;grid-template-columns:1fr;gap:10px;width:100%}.footer > div > *{width:100%;min-height:48px;margin:0}.footer > div > .primary{grid-row:1}.footnote{margin-top:16px}.embedded > section > section,.embedded > section > form > fieldset > section,.embedded > section > form > fieldset > details{padding:16px!important;border-radius:14px!important}}
+@media(max-width:540px){.footer{grid-template-columns:1fr;gap:12px}.footer > :is(button,a){justify-self:start;min-height:44px;padding:10px 18px}.footer > div{display:grid;grid-template-columns:1fr;gap:10px;width:100%}.footer > div > *{width:100%;min-height:48px;margin:0}.footer > div > .primary{grid-row:1}.footnote{margin-top:16px}.embedded > section > section,.embedded > section > form > fieldset > section,.embedded > section > form > fieldset > details{padding:16px!important;border-radius:14px!important}}
 /* Page headers can contain essential actions such as Add service. */
 .embedded > section > header{display:flex!important;flex-wrap:wrap;gap:12px}
 .embedded h1,.embedded > section > header > a[href="/settings"]{display:none!important}
@@ -54,8 +54,10 @@
  .footer{grid-template-columns:1fr 1fr;align-items:center}
  .footer > div{display:contents}
  .footer > div > .primary{grid-column:1/-1;grid-row:1}
- .footer > button{grid-column:1;grid-row:2;justify-self:stretch;width:100%;min-height:48px}
+ .footer > :is(button,a){grid-column:1;grid-row:2;justify-self:stretch;width:100%;min-height:48px}
  .footer > div > button:not(.primary){grid-column:2;grid-row:2}
 }
 
 .wizard{--wizard-accent:#f46b24}.footer .primary,.steps button[aria-current=step]{background:linear-gradient(110deg,#fa5637,#f98b1d);color:#211206;border-color:transparent}.progress > span{background:#f46b24}.heading > span{color:#b44f18}.choice:hover{background:#fff0e6;border-color:#f46b24}.choiceIcon{background:#fff0e6;color:#bd4c16}
+
+@media(max-width:540px){.embedded :global(.ai-test-workspace){grid-template-columns:minmax(0,1fr)!important}.embedded aside{min-width:0;max-width:100%}}

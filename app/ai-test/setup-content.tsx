@@ -169,7 +169,7 @@ export default function AiTestPage({embedded=false}:{embedded?:boolean}={}) {
 
         {error && <div style={{ background: '#fff0f0', border: '1px solid #e2aaaa', borderRadius: 10, padding: 12, marginBottom: 18, color: '#8b1e1e' }}>{error}</div>}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 340px', gap: 18 }}>
+        <div className="ai-test-workspace" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 340px', gap: 18 }}>
           <section style={panel}>
             <div style={panelHeader}><div><strong>Conversation</strong><div style={muted}>{selectedClient ? `${selectedClient.firstName} ${selectedClient.lastName}` : 'Select a client'}</div></div><code style={muted}>{conversationId ? `#${conversationId.slice(0, 8)}` : 'new'}</code></div>
             <div style={{ height: 520, overflowY: 'auto', padding: 20, background: '#fafafa' }}>

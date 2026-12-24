@@ -4,3 +4,9 @@
   .page > p { margin-top:0; }
   .intro h1,.intro > div > p:last-child { display:none; }
 }
+
+.smsTestActions{min-width:0}.smsTestActions select{min-width:0;max-width:100%}
+@media(max-width:540px){.smsTestActions{grid-template-columns:minmax(0,1fr)!important}.smsTestActions button{width:100%;box-sizing:border-box}}
+
+.smsChecklistCard,.smsChecklistCard > div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:540px){.smsChecklistCard{grid-template-columns:38px minmax(0,1fr)!important}.smsChecklistCard > div:last-child{grid-column:1/-1;text-align:left!important}}

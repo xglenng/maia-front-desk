@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { buildOnboardingReadiness } from '@/packages/onboarding/readiness';
 import { availableSetupScreens, setupScreen, setupStages, setupTaskHref, stageComplete, visibleStageChecks } from '@/packages/onboarding/wizard';
 import type { IndustrySettingsValue } from '@/packages/onboarding/industry';
+import {usePlanFeatures} from '@/components/plan-features';
 import { useSession } from '@/components/session-gate';
 import IndustrySettings from '@/components/industry-settings';
 import styles from './setup-wizard.module.css';
@@ -24,6 +25,8 @@ const statusLabels = { COMPLETE: 'Complete', IN_PROGRESS: 'Setup needed', NOT_ST
 
 export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: () => void;children?:React.ReactNode }) {
   const user = useSession();
+  const features=usePlanFeatures();
+  const savedIndustry=useRef<IndustrySettingsValue|null>(null);
   const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -66,13 +69,14 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
         if (!industryResponse.ok) throw Error(industryBody.error || 'Unable to load business preferences.');
         if (current) {
           setReadiness(body.readiness as Readiness);
+          savedIndustry.current=industryBody.settings;
           if (!dirty.current) setIndustry(industryBody.settings);
-          setFormCapabilities({ consent: industryBody.settings.consentFormsEnabled, request: industryBody.settings.requestFormsEnabled });
+          setFormCapabilities({ consent: industryBody.settings.consentFormsEnabled&&features?.consentForms===true, request: industryBody.settings.requestFormsEnabled });
         }
       }).catch(reason => { if (current) setError(reason instanceof Error ? reason.message : 'Unable to load studio setup.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [refresh]);
+  }, [refresh,features?.consentForms]);
 
   const screens = availableSetupScreens(formCapabilities);
   const screen = setupScreen(selection.stage, selection.item, formCapabilities);
@@ -100,6 +104,7 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
     }
     if(!save&&embeddedDirty.current&&!saved&&!window.confirm('Leave this step without saving your latest changes?'))return;
     embeddedDirty.current=false;pendingNext.current=null;
+    if(!save&&dirty.current){dirty.current=false;if(savedIndustry.current)setIndustry(savedIndustry.current);}
     setActionError('');
     if (save && (dirty.current || screen.id === 'specialties') && industry && user?.role === 'OWNER') {
       setSaving(true);
@@ -109,7 +114,8 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
         if (!response.ok) throw Error(data.error || 'Unable to save your business specialties.');
         dirty.current = false;
         setIndustry(data.settings);
-        setFormCapabilities({ consent: data.settings.consentFormsEnabled, request: data.settings.requestFormsEnabled });
+        savedIndustry.current=data.settings;
+        setFormCapabilities({ consent: data.settings.consentFormsEnabled&&features?.consentForms===true, request: data.settings.requestFormsEnabled });
         window.dispatchEvent(new Event('maia-industry-settings'));
       } catch (reason) { setActionError(reason instanceof Error ? reason.message : 'Unable to save. Please try again.'); setSaving(false); return; }
       setSaving(false);
@@ -144,7 +150,7 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
       </article>}
     </>}
     {actionError && <p role="alert" className={styles.error}>{actionError}</p>}
-    <footer className={styles.footer}><button type="button" disabled={index === 0 || saving || embeddedSaving} onClick={() => void navigate(screens[index - 1], false)}>Back</button><div>{index < screens.length - 1 ? <><button type="button" disabled={saving || embeddedSaving || loading || !readiness || Boolean(error)} onClick={() => void navigate(screens[index + 1], false)}>Skip for now</button><button type="button" className={styles.primary} disabled={saving || embeddedSaving || loading || !readiness || Boolean(error)} onClick={() => void navigate(screens[index + 1])}>{saving || embeddedSaving ? 'Saving…' : 'Continue'}</button></> : <a className={styles.primary} href="/">Return to dashboard</a>}</div></footer>
+    <footer className={styles.footer}>{index===0?<a href="/">Back to dashboard</a>:<button type="button" disabled={saving || embeddedSaving} onClick={() => void navigate(screens[index - 1], false)}>Back</button>}<div>{index < screens.length - 1 ? <><button type="button" disabled={saving || embeddedSaving || loading || !readiness || Boolean(error)} onClick={() => void navigate(screens[index + 1], false)}>Skip for now</button><button type="button" className={styles.primary} disabled={saving || embeddedSaving || loading || !readiness || Boolean(error)} onClick={() => void navigate(screens[index + 1])}>{saving || embeddedSaving ? 'Saving…' : 'Continue'}</button></> : <a className={styles.primary} href="/">Return to dashboard</a>}</div></footer>
     <p className={styles.footnote}>Progress reflects saved settings. Skipping a step does not mark it complete or activate messaging.</p>
   </section>;
 }

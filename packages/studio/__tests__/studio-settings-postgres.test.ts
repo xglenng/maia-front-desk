@@ -79,6 +79,10 @@ test('studio configuration and specialties save atomically with owner and tenant
   assert.equal((await industryPut(request('/api/studio/industry','b',wizardSettings),undefined)).status,403);
   assert.equal((await industryPut(request('/api/studio/industry','a',wizardSettings),undefined)).status,200);
   assert.deepEqual((await (await industryGet(request('/api/studio/industry','a'),undefined)).json()).settings,wizardSettings);
+  const expanded={industries:['BARBER','MASSAGE'],staffTerm:'provider',consentFormsEnabled:false,requestFormsEnabled:true};
+  assert.equal((await industryPut(request('/api/studio/industry','a',expanded),undefined)).status,200);
+  assert.deepEqual((await (await industryGet(request('/api/studio/industry','a'),undefined)).json()).settings,expanded);
+  assert.deepEqual((await (await industryGet(request('/api/studio/industry','c'),undefined)).json()).settings.industries,[]);
  }finally{
   if(created)await local.query(`DROP SCHEMA ${schema} CASCADE`);
   await local.end();

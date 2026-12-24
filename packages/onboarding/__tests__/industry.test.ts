@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { industrySettings, suggestedStaffTerm } from '../industry';
+import { industrySettings, industryOptions, suggestedStaffTerm } from '../industry';
 import { buildRequestStarter, requestStarterMetadata } from '@/packages/waivers/request-starters';
 import { requestDefinition } from '@/packages/waivers/request-forms';
 import { suggestedStarters } from '@/packages/waivers/starter-catalog';
@@ -33,4 +33,14 @@ test('new industry request starters remain editable and use the request form sch
     assert.ok(starter.fields.some(field => field.type === 'LONG_TEXT'));
     assert.ok(requestStarterMetadata.some(item => item.kind === kind && item.purpose === 'REQUEST'));
   }
+});
+
+test('barbering and massage specialties validate without changing existing categories',()=>{
+ const settings={industries:['BARBER','MASSAGE'],staffTerm:'provider',consentFormsEnabled:false,requestFormsEnabled:true};
+ assert.deepEqual(industrySettings.parse(settings),settings);
+ assert.equal(suggestedStaffTerm(['BARBER']),'barber');
+ assert.equal(suggestedStaffTerm(['MASSAGE']),'massage therapist');
+ assert.equal(industrySettings.safeParse({...settings,industries:industryOptions.map(option=>option.value)}).success,true);
+ assert.equal(industrySettings.safeParse({...settings,industries:['MASSAGE','MASSAGE']}).success,false);
+ assert.deepEqual(suggestedStarters({...settings,industries:['MASSAGE','BARBER'] as ('MASSAGE'|'BARBER')[]},'ANY').consent,[]);
 });

@@ -5,6 +5,8 @@ const headlines = {
   TATTOO: ['Your next piece.', 'Starts here.'],
   PIERCING: ['A new detail.', 'All your own.'],
   HAIR: ['Your next look.', 'Starts here.'],
+  BARBER: ['Your next cut.', 'Starts here.'],
+  MASSAGE: ['Time to unwind.', 'Starts here.'],
   NAILS: ['Your next set.', 'Starts here.'],
   ESTHETICS: ['Time for you.', 'Starts here.'],
   OTHER: ['Your next appointment.', 'Starts here.'],
