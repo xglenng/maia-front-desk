@@ -1,0 +1,9 @@
+'use client';
+import type {Dispatch,SetStateAction} from 'react';
+export type BookableHours=Array<{dayOfWeek:number;startMinute:number;endMinute:number}>;
+const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function clock(value:number){return `${String(Math.floor(value/60)).padStart(2,'0')}:${String(value%60).padStart(2,'0')}`;}
+function minute(value:string){const [hour,min]=value.split(':').map(Number);return hour*60+min;}
+export default function BookableHoursFields({hours,onChange,busy}:{hours:BookableHours;onChange:Dispatch<SetStateAction<BookableHours>>;busy:boolean}){
+ return <><p>These are the hours Maia can offer every week. Existing appointments are kept. Leave a day out to keep it closed. Until 00:00 means midnight at the end of that day.</p>{hours.map((row,index)=><div key={index} className="native-hours-row"><label>Day<select value={row.dayOfWeek} onChange={event=>onChange(rows=>rows.map((r,i)=>i===index?{...r,dayOfWeek:Number(event.target.value)}:r))}>{weekdays.map((day,i)=><option key={day} value={i}>{day}</option>)}</select></label><label>From<input type="time" required value={clock(row.startMinute)} onChange={event=>onChange(rows=>rows.map((r,i)=>i===index?{...r,startMinute:minute(event.target.value)}:r))}/></label><label>Until<input type="time" required value={row.endMinute===1440?'00:00':clock(row.endMinute)} onChange={event=>onChange(rows=>rows.map((r,i)=>i===index?{...r,endMinute:minute(event.target.value)||1440}:r))}/></label><button type="button" aria-label={`Remove hours ${index+1}`} onClick={()=>onChange(rows=>rows.filter((_,i)=>i!==index))}>×</button></div>)}<button type="button" disabled={hours.length>=28||busy} onClick={()=>onChange(rows=>[...rows,{dayOfWeek:1,startMinute:540,endMinute:1020}])}>+ Add hours</button></>;
+}

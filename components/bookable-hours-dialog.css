@@ -1,0 +1,12 @@
+.bookable-hours-modal{margin:auto;box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
+.bookable-hours-modal>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.bookable-hours-modal button{border:1px solid #ddd;background:#fff;padding:10px 16px;border-radius:999px;min-height:44px;color:#111;cursor:pointer}
+.bookable-hours-modal .native-primary{background:#111;color:#fff;border-color:#111}
+.bookable-hours-modal button:disabled{opacity:.5;cursor:default}
+.bookable-hours-modal input,.bookable-hours-modal select{box-sizing:border-box;border:1px solid #ddd;border-radius:10px;padding:10px;background:#fff;color:#111;min-height:44px;font:inherit;font-size:16px;max-width:100%}
+.bookable-hours-modal button:focus-visible{outline:2px solid #8053c4;outline-offset:3px}
+body:has(.bookable-hours-modal:modal){overflow:hidden}
+
+.native-dialog.bookable-hours-modal>header{display:flex;flex-wrap:nowrap;align-items:flex-start}
+.native-dialog.bookable-hours-modal>header h2{flex:1;min-width:0;font-size:20px;line-height:1.25}
+.native-dialog.bookable-hours-modal>header button{flex:none;width:44px;height:44px;padding:0}

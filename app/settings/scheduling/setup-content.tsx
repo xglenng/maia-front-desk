@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import BookableHoursDialog from '@/components/bookable-hours-dialog';
 import {selectedArtistId} from '@/packages/studio/artist-selection';
 import { useSession } from '@/components/session-gate';
 
@@ -28,6 +29,7 @@ export default function SchedulingSettingsPage({embedded=false}:{embedded?:boole
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [hoursOpen,setHoursOpen]=useState(false);
 
   useEffect(() => {
     if (!organizationId) return;
@@ -83,23 +85,24 @@ export default function SchedulingSettingsPage({embedded=false}:{embedded?:boole
   }
 
   if (!user) return null;
-  const calendarUrl = `/?view=Calendar&artistId=${encodeURIComponent(artistId)}`;
+
   return <Container style={{ maxWidth: 1000, margin: '0 auto', padding: '38px 20px 80px', color: '#181716' }}>
     {!embedded && <a href="/settings">← Settings</a>}
-    <h1>Scheduling</h1>
-    <p>Manage appointments and availability in Maia. Square and Stripe process payments separately.</p>
+    <h1>{embedded ? 'Add bookable hours' : 'Scheduling'}</h1>
+    {!embedded&&<p>Manage appointments and availability in Maia. Square and Stripe process payments separately.</p>}
     <section style={panel}><label style={label}>Artist / provider
-      <select value={artistId} disabled={!artists.length || busy} onChange={event => { setArtistId(event.target.value); setNotice(''); }} style={field}>
+      <select value={artistId} disabled={!artists.length || busy} onChange={event => { setArtistId(event.target.value); setHoursOpen(false); setNotice(''); }} style={field}>
         <option value="">Select a provider</option>{artists.map(artist => <option key={artist.id} value={artist.id}>{artist.displayName}</option>)}
       </select>
     </label></section>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {loading ? <p>Loading scheduling settings…</p> : data && <section style={panel}>
-      <h2>Maia scheduling</h2>
-      {data.provider === 'MAIA' ? <p>Your Maia calendar and artist availability are active.</p> : <><p>This artist has a legacy external scheduling connection. Switch to Maia to manage availability here. Existing appointments are preserved.</p><button type="button" disabled={busy} onClick={() => void useMaiaScheduling()}>Use Maia scheduling</button></>}
-      <p><a href={calendarUrl}>Open calendar &amp; availability →</a></p>
-      <p><a href="/settings/services">Manage Maia services &amp; pricing →</a></p>
-      <p><a href="/settings/payments">Manage payment processing →</a></p>
+      {!embedded&&<h2>Maia scheduling</h2>}
+      {data.provider === 'MAIA' ? <p>Choose your working days and times. Leave days out to keep them closed.</p> : <><p>This artist has a legacy external scheduling connection. Switch to Maia to manage availability here. Existing appointments are preserved.</p><button type="button" disabled={busy} onClick={() => void useMaiaScheduling()}>Use Maia scheduling</button></>}
+      <p><button type="button" disabled={busy||data.provider!=='MAIA'} onClick={()=>setHoursOpen(true)}>Add bookable hours</button></p>
+      {!embedded&&<p><a href="/settings/services">Manage Maia services &amp; pricing →</a></p>}
+      {!embedded&&<p><a href="/settings/payments">Manage payment processing →</a></p>}
     </section>}
+    {hoursOpen&&artistId&&<BookableHoursDialog key={artistId} artistId={artistId} artistName={artists.find(artist=>artist.id===artistId)?.displayName||'Provider'} onClose={()=>setHoursOpen(false)} onSaved={()=>{setHoursOpen(false);setNotice('Bookable hours saved. Existing appointments are unchanged.');window.dispatchEvent(new Event('maia-bookable-hours-saved'));}}/>}
   </Container>;
 }

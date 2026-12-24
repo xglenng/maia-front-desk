@@ -56,7 +56,8 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
     window.addEventListener('popstate', restore);
     window.addEventListener('focus', update);
     window.addEventListener('maia-industry-settings', update);
-    return () => { window.removeEventListener('popstate', restore); window.removeEventListener('focus', update); window.removeEventListener('maia-industry-settings', update); };
+    window.addEventListener('maia-bookable-hours-saved', update);
+    return () => { window.removeEventListener('popstate', restore); window.removeEventListener('focus', update); window.removeEventListener('maia-industry-settings', update); window.removeEventListener('maia-bookable-hours-saved', update); };
   }, [user?.id,user?.organization_id]);
 
   useEffect(() => {
