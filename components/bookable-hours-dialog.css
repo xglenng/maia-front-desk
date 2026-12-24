@@ -10,3 +10,14 @@ body:has(.bookable-hours-modal:modal){overflow:hidden}
 .native-dialog.bookable-hours-modal>header{display:flex;flex-wrap:nowrap;align-items:flex-start}
 .native-dialog.bookable-hours-modal>header h2{flex:1;min-width:0;font-size:20px;line-height:1.25}
 .native-dialog.bookable-hours-modal>header button{flex:none;width:44px;height:44px;padding:0}
+
+/* Match the setup actions while preserving clear mobile touch targets. */
+.native-dialog.bookable-hours-modal button{font:inherit;font-size:14px;font-weight:650;line-height:1.4}
+.native-dialog.bookable-hours-modal form>button{min-height:48px;border-color:#b7a6c9;color:#65507d}
+.native-dialog.bookable-hours-modal footer button{min-height:48px;padding:12px 20px}
+.native-dialog.bookable-hours-modal footer .native-primary{background:linear-gradient(110deg,#fa5637,#f98b1d);color:#211206;border-color:transparent}
+@media(max-width:600px){
+ .native-dialog.bookable-hours-modal footer{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+ .native-dialog.bookable-hours-modal footer button{width:100%}
+ .native-dialog.bookable-hours-modal footer .native-primary{grid-row:1}
+}

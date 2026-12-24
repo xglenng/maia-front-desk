@@ -1,0 +1,6 @@
+.scheduling-settings .bookable-hours-trigger,.scheduling-settings .scheduling-secondary{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:48px;max-width:100%;padding:13px 22px;border:1px solid #dfd7e8;border-radius:999px;font:inherit;font-size:15px;font-weight:650;line-height:1.4;text-align:center;cursor:pointer;white-space:normal}
+.scheduling-settings .bookable-hours-trigger{background:linear-gradient(110deg,#fa5637,#f98b1d);color:#211206;border-color:transparent}
+.scheduling-settings .scheduling-secondary{background:#fff;color:#65507d}
+.scheduling-settings :is(.bookable-hours-trigger,.scheduling-secondary):disabled{opacity:.5;cursor:default}
+.scheduling-settings :is(.bookable-hours-trigger,.scheduling-secondary):focus-visible{outline:3px solid #ab96ce;outline-offset:3px}
+@media(max-width:600px){.scheduling-settings :is(.bookable-hours-trigger,.scheduling-secondary){width:100%}}

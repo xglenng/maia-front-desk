@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import './setup-content.css';
 import BookableHoursDialog from '@/components/bookable-hours-dialog';
 import {selectedArtistId} from '@/packages/studio/artist-selection';
 import { useSession } from '@/components/session-gate';
@@ -86,7 +87,7 @@ export default function SchedulingSettingsPage({embedded=false}:{embedded?:boole
 
   if (!user) return null;
 
-  return <Container style={{ maxWidth: 1000, margin: '0 auto', padding: '38px 20px 80px', color: '#181716' }}>
+  return <Container className="scheduling-settings" style={{ maxWidth: 1000, margin: '0 auto', padding: '38px 20px 80px', color: '#181716' }}>
     {!embedded && <a href="/settings">← Settings</a>}
     <h1>{embedded ? 'Add bookable hours' : 'Scheduling'}</h1>
     {!embedded&&<p>Manage appointments and availability in Maia. Square and Stripe process payments separately.</p>}
@@ -98,8 +99,8 @@ export default function SchedulingSettingsPage({embedded=false}:{embedded?:boole
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {loading ? <p>Loading scheduling settings…</p> : data && <section style={panel}>
       {!embedded&&<h2>Maia scheduling</h2>}
-      {data.provider === 'MAIA' ? <p>Choose your working days and times. Leave days out to keep them closed.</p> : <><p>This artist has a legacy external scheduling connection. Switch to Maia to manage availability here. Existing appointments are preserved.</p><button type="button" disabled={busy} onClick={() => void useMaiaScheduling()}>Use Maia scheduling</button></>}
-      <p><button type="button" disabled={busy||data.provider!=='MAIA'} onClick={()=>setHoursOpen(true)}>Add bookable hours</button></p>
+      {data.provider === 'MAIA' ? <p>Choose your working days and times. Leave days out to keep them closed.</p> : <><p>This artist has a legacy external scheduling connection. Switch to Maia to manage availability here. Existing appointments are preserved.</p><button type="button" className="scheduling-secondary" disabled={busy} onClick={() => void useMaiaScheduling()}>Use Maia scheduling</button></>}
+      <p><button type="button" className="bookable-hours-trigger" disabled={busy||data.provider!=='MAIA'} onClick={()=>setHoursOpen(true)}>Add bookable hours</button></p>
       {!embedded&&<p><a href="/settings/services">Manage Maia services &amp; pricing →</a></p>}
       {!embedded&&<p><a href="/settings/payments">Manage payment processing →</a></p>}
     </section>}
