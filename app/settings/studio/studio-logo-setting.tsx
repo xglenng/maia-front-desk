@@ -54,11 +54,11 @@ export default function StudioLogoSetting({compact=false,website=false}:{compact
   <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||!loaded} onChange={event=>{const selected=event.target.files?.[0]||null;event.target.value='';if(selected){setFile(selected);void save(selected);}}}/>
   <div style={{display:'flex',flexWrap:'wrap',gap:10,marginBottom:12}}>
    <button type="button" style={logoButton} disabled={busy||!loaded} aria-describedby={error?'business-logo-error':'business-logo-help'} onClick={()=>fileInput.current?.click()}>{busy?'Uploading…':logo.assetId?'Replace logo':'Upload logo'}</button>
+   <LogoGenerator save={save} disabled={busy||!loaded}/>
    {error&&file&&!busy&&<button type="button" style={removeButton} onClick={()=>void save(file)}>Retry upload</button>}
    {error&&!loaded&&!loading&&<button type="button" style={removeButton} onClick={()=>void loadLogo()}>Retry loading logo</button>}
   </div>
   <p id="business-logo-help" style={{fontSize:13,color:'#706b66',marginBottom:0}}>JPEG, PNG, or WebP; up to 2 MB.</p>
-  <LogoGenerator save={save} disabled={busy||!loaded}/>
   {loading&&<p role="status">Loading logo…</p>}{message&&<p role="status">{message}</p>}{error&&<p id="business-logo-error" role="alert" style={{color:'#9b2f20'}}>{error}</p>}
  </div>;
  return <section id="studio-branding" style={{border:'1px solid #e4dfda',borderRadius:8,padding:18,background:'#fff',marginTop:16,scrollMarginTop:100}}>
@@ -69,11 +69,11 @@ export default function StudioLogoSetting({compact=false,website=false}:{compact
   <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||!loaded} onChange={event=>{const selected=event.target.files?.[0];event.target.value='';if(selected){setFile(selected);void save(selected);}}}/>
   <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:12}}>
    <button type="button" disabled={busy||!loaded} onClick={()=>fileInput.current?.click()} style={logoButton}>{busy?'Uploading…':logo.assetId?'Replace logo':'Upload logo'}</button>
+   <LogoGenerator save={save} disabled={busy||!loaded}/>
    {error&&file&&!busy&&<button type="button" style={removeButton} onClick={()=>void save(file)}>Retry upload</button>}
    {error&&!loaded&&!loading&&<button type="button" style={removeButton} onClick={()=>void loadLogo()}>Retry loading logo</button>}
    {logo.assetId&&<button type="button" disabled={busy} onClick={()=>void remove()} style={removeButton}>Remove logo</button>}
   </div>
-  <LogoGenerator save={save} disabled={busy||!loaded}/>
   {message&&<p role="status">{message}</p>}{error&&<p role="alert" style={{color:'#9b2f20'}}>{error}</p>}
  </section>;
 }

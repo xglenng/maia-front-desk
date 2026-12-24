@@ -17,8 +17,8 @@ export default function LogoGenerator({save,disabled}:{save:(file:File)=>Promise
   try{const blob=await (await fetch(preview)).blob();if(await save(new File([blob],'studio-logo.webp',{type:'image/webp'}))){setPreview('');setOpen(false);}}
   finally{setBusy(false);}
  }
- return <div style={{marginTop:12}}>
-  {!open?<button style={button} type="button" disabled={disabled} onClick={()=>setOpen(true)}>Generate logo with AI</button>:<div style={{border:'1px solid #8886',borderRadius:12,padding:16,display:'grid',gap:12,maxWidth:600}}>
+ return <div style={{display:'contents'}}>
+  {!open?<button style={button} type="button" disabled={disabled} onClick={()=>setOpen(true)}>Generate logo with AI</button>:<div style={{border:'1px solid #8886',borderRadius:12,padding:16,display:'grid',gap:12,width:'100%',flexBasis:'100%',boxSizing:'border-box'}}>
    <h3 style={{margin:0}}>Create your business logo</h3>
    <p style={{margin:0}}>Preview before saving. Your current logo stays unchanged until you choose Use this logo. Up to three previews per 24 hours.</p>
    <label>Business name<input value={businessName} maxLength={100} disabled={busy} onChange={e=>setName(e.target.value)} style={field}/></label>
