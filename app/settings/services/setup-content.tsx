@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
-import {field, labelStyle, panel, primaryButton, secondaryButton, formGrid, toggleRow, serviceRow, statusLabel, alert, noticeStyle, catalogIconButton} from '@/components/catalog-styles';
+import {field, labelStyle, panel, primaryButton, secondaryButton, formGrid, serviceRow, statusLabel, alert, noticeStyle, catalogIconButton} from '@/components/catalog-styles';
 import ReplyModal from '@/components/reply-modal';
 import '@/components/catalog-editor-modal.css';
 import UiIcon from '@/components/ui-icon';
@@ -284,12 +284,9 @@ export default function ServicesSettingsPage({embedded=false}:{embedded?:boolean
 
     {editorOpen && <ReplyModal title={editingId ? 'Edit service' : 'New service'} busy={saving} error={error} className="catalog-editor-modal" onClose={closeEditor}><form onSubmit={save}>
       <div style={formGrid}>
-        <label style={labelStyle}>Service type
+        <label style={labelStyle}>Service category
           <input list="service-type-suggestions" required maxLength={40} value={draft.serviceType} onChange={event => setDraft({ ...draft, serviceType: event.target.value })} placeholder="e.g. TATTOO, HAIR, LASER" style={field} />
-          <datalist id="service-type-suggestions">{['TATTOO', 'PIERCING', 'HAIR', 'NAILS', 'LASER', 'LASHES', 'BROWS', 'ESTHETICS'].map(type => <option key={type} value={type} />)}</datalist>
-        </label>
-        <label style={labelStyle}>Category
-          <input maxLength={80} value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })} placeholder="Optional" style={field} />
+          <datalist id="service-type-suggestions">{['TATTOO', 'PIERCING', 'HAIR', 'BARBER', 'MASSAGE', 'NAILS', 'LASER', 'LASHES', 'BROWS', 'ESTHETICS'].map(type => <option key={type} value={type} />)}</datalist>
         </label>
         <label style={labelStyle}>Service name
           <input autoFocus required maxLength={120} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} style={field} />
@@ -330,16 +327,28 @@ export default function ServicesSettingsPage({embedded=false}:{embedded?:boolean
           <textarea maxLength={500} rows={3} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} style={field} />
         </label>
       </div>
-      <div style={toggleRow}>
+      <details className="service-editor-subgroup">
+        <summary>Optional subgroup{draft.category.trim() ? ` · ${draft.category.trim()}` : ''}</summary>
+        <p>Use a subgroup only when you want to organize services within a category, such as Hair → Haircuts.</p>
+        <label style={labelStyle}>Subgroup name
+          <input maxLength={80} value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })} placeholder="e.g. Haircuts" style={field} />
+        </label>
+      </details>
+      <div className="service-editor-options" role="group" aria-label="Service options">
         {draft.pricingType !== 'QUOTE' && <label><input type="checkbox" checked={draft.startingAt} onChange={event => setDraft({ ...draft, startingAt: event.target.checked })} /> Starting at</label>}
         <label><input type="checkbox" checked={draft.requiresConsultation} onChange={event => setDraft({ ...draft, requiresConsultation: event.target.checked })} /> Requires consultation</label>
         <label><input type="checkbox" checked={draft.requiresArtistApproval} onChange={event => setDraft({ ...draft, requiresArtistApproval: event.target.checked })} /> Requires provider approval</label>
-        <button type="button" disabled={saving} aria-label={draft.active ? "Deactivate service" : "Activate service"} title={draft.active ? "Deactivate service (save changes to apply)" : "Activate service (save changes to apply)"} onClick={() => setDraft({ ...draft, active: !draft.active })} style={catalogIconButton}><UiIcon name={draft.active ? "eye-off" : "eye"}/></button><span>{draft.active ? "Active" : "Inactive"} · Save changes to apply</span>
-        <label style={{ ...labelStyle, maxWidth: 150 }}>Sort order
+      </div>
+      <div className="service-editor-settings">
+        <div className="service-editor-status">
+          <button type="button" disabled={saving} aria-label={draft.active ? "Deactivate service" : "Activate service"} title={draft.active ? "Deactivate service (save changes to apply)" : "Activate service (save changes to apply)"} onClick={() => setDraft({ ...draft, active: !draft.active })} style={catalogIconButton}><UiIcon name={draft.active ? "eye-off" : "eye"}/></button>
+          <div><strong>{draft.active ? "Active" : "Inactive"}</strong><small>{editingId ? "Save changes to apply" : "Applies when you create this service"}</small></div>
+        </div>
+        <label style={labelStyle}>Sort order
           <input type="number" step={1} value={draft.sortOrder} onChange={event => setDraft({ ...draft, sortOrder: event.target.value })} style={field} />
         </label>
       </div>
-      <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
+      <div className="service-editor-actions">
         <button type="submit" disabled={saving} style={primaryButton}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create service'}</button>
         <button type="button" disabled={saving} onClick={closeEditor} style={secondaryButton}>Cancel</button>
       </div>
