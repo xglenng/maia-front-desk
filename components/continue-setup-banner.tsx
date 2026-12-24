@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { stageComplete, setupStages, wizardStage } from '@/packages/onboarding/wizard';
+import { stageComplete, setupStages, setupScreens, wizardStage } from '@/packages/onboarding/wizard';
 import type { OnboardingStep } from '@/packages/onboarding/readiness';
 import {useSession} from './session-gate';
 import {readSetupPosition,resumeSetupHref} from '@/packages/onboarding/position';
@@ -20,6 +20,8 @@ export function ContinueSetupBanner({ onNavigateToSetup }: ContinueSetupBannerPr
   const [dismissed, setDismissed] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [savedPosition,setSavedPosition]=useState<ReturnType<typeof readSetupPosition>>(null);
+  useEffect(()=>{if(user)setSavedPosition(readSetupPosition(user));},[user?.id,user?.organization_id]);
 
   useEffect(() => {
     let current = true;
@@ -60,10 +62,8 @@ export function ContinueSetupBanner({ onNavigateToSetup }: ContinueSetupBannerPr
   const nextStep = readiness.steps.find(step => step.id === nextIncompleteStep.checks[0]);
 
   const handleContinue = () => {
-    let unfinishedWebsite=false;
-    try{const value=user?localStorage.getItem(`maia:website-setup:${user.organization_id}:${user.id}`):null;unfinishedWebsite=value!==null&&['0','1','2'].includes(value);}catch{}
     const position=user?readSetupPosition(user):null;
-    window.location.href = unfinishedWebsite||!position?'/onboarding':resumeSetupHref(position,nextIncompleteStep.id);
+    window.location.href = position?resumeSetupHref(position,nextIncompleteStep.id):'/onboarding';
   };
 
   return (
@@ -85,7 +85,7 @@ export function ContinueSetupBanner({ onNavigateToSetup }: ContinueSetupBannerPr
         <strong style={{ display: 'block', marginBottom: 2 }}>Continue setup</strong>
         {nextStep && (
           <span style={{ color: '#ccc' }}>
-            Next setup step · {nextStep.title}
+            Resume setup · {setupScreens.find(screen=>screen.stage===savedPosition?.stage&&screen.id===savedPosition?.item)?.title||nextStep.title}
           </span>
         )}
       </div>

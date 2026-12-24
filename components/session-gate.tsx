@@ -3,6 +3,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import { usePathname } from 'next/navigation';
 import {studioAccessMessage,readOnlyStudioPage,setupPage,type StudioAccess} from '@/packages/billing/access-policy';
 import UiIcon from './ui-icon';
+import {setupLoginHref} from '@/packages/auth/setup-return';
 import SetupReturn from './setup-return';
 import './session-gate.css';
 import { RefreshContext, usePageRefreshController } from './page-refresh';
@@ -129,7 +130,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
         if (userRef.current) {
           setSessionError('Your session expired. Copy any unsaved work before signing in again.');
         } else {
-          window.location.replace(path === '/onboarding' || path === '/help' || path === '/settings/billing/card' ? `/login?next=${encodeURIComponent(path+(path==='/settings/billing/card'?window.location.search:''))}` : '/login');
+          window.location.replace(setupLoginHref(path+window.location.search));
         }
         return;
       }
@@ -236,7 +237,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
     </header>
     {access?.grant&&<div className={path==='/'?'session-trial-banner session-trial-banner-dashboard':'session-trial-banner'} role="status">{access.grant.source==='pilot'?'Pilot access':'Free trial'} ends {new Date(access.grant.endsAt).toLocaleDateString()}. {Date.parse(access.grant.endsAt)-Date.now()<=7*86400000?'Add a card before then to keep working without interruption. ':''}<a href="/settings/billing">Review billing</a></div>}
     {access?.readOnly&&<div className={path==='/'?'session-trial-banner session-trial-banner-dashboard':'session-trial-banner'} role="status">Your trial has ended. Records are read-only; AI, outgoing messages, and new bookings are paused. <a href="/settings/billing">Subscribe or redeem your pilot pass</a></div>}
-    {sessionError && <div className="session-refresh-error" role="alert"><span>{sessionError}</span><button type="button" onClick={() => setSessionRetry(value => value + 1)}>Try again</button><a href="/login">Sign in</a></div>}
+    {sessionError && <div className="session-refresh-error" role="alert"><span>{sessionError}</span><button type="button" onClick={() => setSessionRetry(value => value + 1)}>Try again</button><a href="/login" onClick={event=>{event.preventDefault();window.location.assign(setupLoginHref(window.location.pathname+window.location.search));}}>Sign in</a></div>}
     <div className="session-refresh-status" role="status" aria-live="polite">{pageRefresh.refreshing ? 'Refreshing page…' : ''}</div>
     {pageRefresh.error && <div className="session-refresh-error" role="alert"><span>{pageRefresh.error}</span><button type="button" onClick={() => void pageRefresh.refresh()}>Try again</button><button type="button" aria-label="Dismiss refresh error" onClick={pageRefresh.clearError}>✕</button></div>}
     <nav className="mobile-nav" aria-label="Main navigation">
