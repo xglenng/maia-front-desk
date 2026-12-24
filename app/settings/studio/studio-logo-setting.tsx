@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import LogoGenerator from './logo-generator';
 
 type LogoState={assetId:string|null;url:string|null};
 export default function StudioLogoSetting({compact=false,website=false}:{compact?:boolean;website?:boolean}){
@@ -32,7 +33,7 @@ export default function StudioLogoSetting({compact=false,website=false}:{compact
    const payload=new FormData();payload.set('logo',selectedFile);
    const response=await fetch('/api/studio/logo',{method:'POST',body:payload}),data=await response.json();
    if(!response.ok)throw Error(typeof data.error==='string'?data.error:'Unable to save studio logo.');
-   setLogo(data);setFile(null);setMessage(compact?'Logo saved.':'Studio logo saved.');
+   setLogo(data);setFile(null);setMessage(compact?'Logo saved.':'Studio logo saved.');return true;
   }catch(reason){setError(reason instanceof Error?reason.message:'Unable to save studio logo.');}
   finally{setBusy(false);}
  }
@@ -57,6 +58,7 @@ export default function StudioLogoSetting({compact=false,website=false}:{compact
    {error&&!loaded&&!loading&&<button type="button" style={removeButton} onClick={()=>void loadLogo()}>Retry loading logo</button>}
   </div>
   <p id="business-logo-help" style={{fontSize:13,color:'#706b66',marginBottom:0}}>JPEG, PNG, or WebP; up to 2 MB.</p>
+  <LogoGenerator save={save} disabled={busy||!loaded}/>
   {loading&&<p role="status">Loading logo…</p>}{message&&<p role="status">{message}</p>}{error&&<p id="business-logo-error" role="alert" style={{color:'#9b2f20'}}>{error}</p>}
  </div>;
  return <section id="studio-branding" style={{border:'1px solid #e4dfda',borderRadius:8,padding:18,background:'#fff',marginTop:16,scrollMarginTop:100}}>
@@ -71,6 +73,7 @@ export default function StudioLogoSetting({compact=false,website=false}:{compact
    {error&&!loaded&&!loading&&<button type="button" style={removeButton} onClick={()=>void loadLogo()}>Retry loading logo</button>}
    {logo.assetId&&<button type="button" disabled={busy} onClick={()=>void remove()} style={removeButton}>Remove logo</button>}
   </div>
+  <LogoGenerator save={save} disabled={busy||!loaded}/>
   {message&&<p role="status">{message}</p>}{error&&<p role="alert" style={{color:'#9b2f20'}}>{error}</p>}
  </section>;
 }
