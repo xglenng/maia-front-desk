@@ -59,3 +59,7 @@
 html[data-theme=dark] .payment-provider-brand img{filter:none}
 .artist-processors .payments-card .payment-choice{margin-top:22px}
 @media(max-width:600px){.payment-choice{max-width:none}.artist-processors .payments-card .payments-button{margin:5px 0}.payment-provider-heading{min-height:58px}.payment-provider-brand{min-height:58px;padding:10px 14px}}
+
+.payments-setup-skip,.payments-connection-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0}
+.payments-setup-skip p,.payments-connection-summary p{margin:0;flex:1 1 250px}
+.payments-card .payments-actions{margin-top:18px}
