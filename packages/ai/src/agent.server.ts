@@ -380,6 +380,7 @@ export async function runMaiaAgent(context: MaiaAgentContext, input: { message: 
     const candidateReply = quoteTermsPrompt || (quoteSummary ? 'I’ll get back to you with a price.' : result.text || 'I’ll get back to you shortly.');
     const unverifiedBookingClaim = approvedQuote?.action === 'QUOTE_AI_SCHEDULING' && !createdQuoteBooking && /\b(confirmed|booked|scheduled)|have you down/i.test(candidateReply);
     const plainReply = plainArtistReply(unverifiedBookingClaim ? 'That appointment isn’t booked yet. I need to finish checking that time before confirming it.' : candidateReply, artist.displayName);
+    if (!plainReply.trim()) throw new Error('AI reply did not contain a client-facing message.');
     const reply = input.availabilityOnly && approvedQuote?.action === 'QUOTE_AI_SCHEDULING'
       ? estimateBeforeAvailability(plainReply, approvedQuote.priceCents) : plainReply;
     if (input.automationGuard && !await input.automationGuard()) return { error: 'The automated response is no longer current.', conversationId: conversation.id, mode: 'HUMAN' };

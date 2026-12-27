@@ -1,3 +1,4 @@
+import {stripDraftScaffolding} from '@/packages/ai/src/reply-format';
 import {studioFeatures} from '@/packages/billing/features.server';
 import {validReviewFollowup} from './review-followup.server';
 import { getEstimateProgress } from './estimate-progress.server';
@@ -22,11 +23,12 @@ export async function latestDraft(organizationId: string, conversationId: string
   if (draft?.estimateRevisionId && (await getConversationQuote(organizationId, conversationId))?.revisionId !== draft.estimateRevisionId) return null;
   if (draft?.estimateRevisionId) { try { await assertDraftQuoteRevision(db, organizationId, conversationId, draft.estimateRevisionId, draft.bookingAppointmentId); } catch { return null; } }
   if (draft?.automationJobId && !await legacyQuoteDraftAllowed(organizationId, conversationId, draft.automationJobId)) return null;
-  return draft;
+  const body = draft && stripDraftScaffolding(draft.body);
+  return draft && body ? {...draft,body} : null;
 }
 
 export async function saveReplyDraft(context: MaiaAgentContext, body: string, inboundVersion: number, sourceMessageId: string, automationJobId?: string, manual = false, estimateRevisionId?: string, bookingAppointmentId?: string) {
-  const details = draftDetailsSchema.parse({ body: body.trim().slice(0, 1600), inboundVersion, sourceMessageId, status: 'PENDING', automationJobId, estimateRevisionId, bookingAppointmentId });
+  const details = draftDetailsSchema.parse({ body: stripDraftScaffolding(body).slice(0, 1600), inboundVersion, sourceMessageId, status: 'PENDING', automationJobId, estimateRevisionId, bookingAppointmentId });
   return db.transaction(async tx => {
     const [artist] = await tx.select().from(artists).where(and(eq(artists.id, context.artistId), eq(artists.organizationId, context.organizationId))).for('update');
     const [conversation] = await tx.select().from(conversations).where(and(eq(conversations.id, context.conversationId), eq(conversations.organizationId, context.organizationId), eq(conversations.artistId, context.artistId))).for('update');

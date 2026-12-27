@@ -17,7 +17,7 @@ test('website requests atomically enter the tenant inbox, queue unsent drafts, a
  const local=new Pool({host:'127.0.0.1',port:Number(mapping.split(':')[1]),database:'maia_forms_test',user:process.env.USER,options:`-c search_path=${schema}`,max:8});
  const env={COMPLIANCE_ENCRYPTION_KEY:randomBytes(32).toString('base64'),OPENAI_API_KEY:'synthetic-never-live',OPENAI_MODEL:'gpt-4.1-mini',MAIA_TIERED_BILLING_STARTS_AT:'2000-01-01T00:00:00Z'};
  const previous=Object.keys(env).map(k=>process.env[k]);Object.assign(process.env,env);
- let calls=0,fail=false,pausedDuringGeneration:string|undefined;
+ let calls=0,fail=false,empty=false,pausedDuringGeneration:string|undefined;
  try{
   await local.query(`CREATE SCHEMA ${schema}`);await local.query(readFileSync('packages/db/staging/schema.sql','utf8').replaceAll('"public".',`"${schema}".`));
   t.mock.method(pool,'query',local.query.bind(local));t.mock.method(pool,'connect',local.connect.bind(local));
@@ -28,7 +28,7 @@ test('website requests atomically enter the tenant inbox, queue unsent drafts, a
    for(const unsafe of ['createBookingHold','create_deposit_request','sendMessage','save_client_name','accept_quote_terms'])assert.ok(!tools.includes(unsafe),unsafe+' must not be exposed');
    if(pausedDuringGeneration)await local.query('UPDATE conversations SET ai_enabled=false WHERE id=$1',[pausedDuringGeneration]);
    if(fail)return Response.json({error:{message:'Synthetic provider rejection'}},{status:400});
-   return Response.json({id:'chatcmpl-test',object:'chat.completion',created:1,model:'gpt-4.1-mini',choices:[{index:0,message:{role:'assistant',content:'Thanks for your haircut request. We will review your preferred timing before confirming an appointment.'},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1,total_tokens:2}});
+   return Response.json({id:'chatcmpl-test',object:'chat.completion',created:1,model:'gpt-4.1-mini',choices:[{index:0,message:{role:'assistant',content:empty?'Here’s a draft reply:':"Here’s a draft reply for your request:\n\n---\n\nThanks for your haircut request. We will review your preferred timing before confirming an appointment.\n\n---\n\nLet me know if you need any changes!"},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1,total_tokens:2}});
   });
   const org=randomUUID(),other=randomUUID(),owner=randomUUID(),otherOwner=randomUUID(),artist=randomUUID(),otherArtist=randomUUID(),staff=randomUUID();
   for(const [tenant,user,provider,cookie] of [[org,owner,artist,'a'],[other,otherOwner,otherArtist,'b']]){
@@ -89,7 +89,12 @@ test('website requests atomically enter the tenant inbox, queue unsent drafts, a
   assert.equal((await control(auth(`/api/inbox/${conversation.id}`,'a',{action:'SET_REPLY_MODE',aiMode:'ASSISTED'},'http://localhost','PATCH'),ctx)).status,409);
   const [job]=await claimDueAutomationJobs();assert.equal(job.type,'WEBSITE_REQUEST_DRAFT');
   const outcome=await processClaimedAutomationJob(job);assert.equal(outcome.status,'COMPLETED',JSON.stringify((await local.query('SELECT last_error_code FROM automation_jobs WHERE id=$1',[job.id])).rows));assert.ok(calls>0);
-  const loaded=await detail(auth('/api/inbox/'+conversation.id),ctx);assert.equal(loaded.status,200);const body=await loaded.json();assert.equal(body.websiteRequest.id,submission.id);assert.equal(body.websiteRequest.draftStatus,'COMPLETED');assert.equal(body.draft.status,'PENDING');assert.ok(body.draft.body.includes('haircut'));assert.equal(body.messages.length,1);assert.equal(body.messages[0].senderType,'CLIENT');
+  const loaded=await detail(auth('/api/inbox/'+conversation.id),ctx);assert.equal(loaded.status,200);const body=await loaded.json();assert.equal(body.websiteRequest.id,submission.id);assert.equal(body.websiteRequest.draftStatus,'COMPLETED');assert.equal(body.draft.status,'PENDING');assert.equal(body.draft.body,'Thanks for your haircut request. We will review your preferred timing before confirming an appointment.');assert.equal(body.messages.length,1);assert.equal(body.messages[0].senderType,'CLIENT');
+  const stored=(await local.query("SELECT details FROM conversation_events WHERE id=$1",[body.draft.id])).rows[0].details;assert.equal(stored.body,body.draft.body);
+  const legacyBody='Here’s a draft reply for your request:\n\n---\n'+stored.body+'\n---\nLet me know if you need any changes!';
+  await local.query("UPDATE conversation_events SET details=jsonb_set(details,'{body}',to_jsonb($1::text)) WHERE id=$2",[legacyBody,body.draft.id]);
+  const legacyView=await (await detail(auth('/api/inbox/'+conversation.id),ctx)).json();assert.equal(legacyView.draft.body,stored.body);
+  assert.equal((await local.query('SELECT details FROM conversation_events WHERE id=$1',[body.draft.id])).rows[0].details.body,legacyBody,'Reading a legacy draft does not rewrite the record');
   // Retry after completion never overwrites or duplicates a prepared draft.
   await local.query("UPDATE automation_jobs SET status='RETRY',run_at=now() WHERE id=$1",[job.id]);const [reclaimed]=await claimDueAutomationJobs();assert.equal((await processClaimedAutomationJob(reclaimed)).status,'COMPLETED');
   assert.equal((await local.query("SELECT count(*)::int n FROM conversation_events WHERE action='AI_DRAFT_CREATED'")).rows[0].n,1);
@@ -98,6 +103,9 @@ test('website requests atomically enter the tenant inbox, queue unsent drafts, a
   const oldCtx={params:Promise.resolve({id:old})};const imports=await Promise.all([importRequest(auth(`/api/requests/${old}/inbox`,'a',{}),oldCtx),importRequest(auth(`/api/requests/${old}/inbox`,'a',{}),oldCtx)]);assert.deepEqual(imports.map(r=>r.status),[200,200]);assert.equal((await imports[0].json()).conversationId,(await imports[1].json()).conversationId);
   const [oldJob]=await claimDueAutomationJobs();fail=true;assert.equal((await processClaimedAutomationJob(oldJob)).status,'FAILED');fail=false;
   assert.equal((await local.query("SELECT count(*)::int n FROM messages WHERE sender_type<>'CLIENT'")).rows[0].n,0);
+  // A response containing only assistant scaffolding fails closed without saving a blank draft.
+  empty=true;await post();const [emptyJob]=await claimDueAutomationJobs();assert.equal((await processClaimedAutomationJob(emptyJob)).status,'FAILED');empty=false;
+  assert.equal((await local.query("SELECT count(*)::int n FROM conversation_events WHERE action='AI_DRAFT_CREATED'")).rows[0].n,1);
   // Takeover before and during generation suppresses automatic drafts.
   await post();let [paused]=await claimDueAutomationJobs();await local.query('UPDATE conversations SET ai_enabled=false WHERE id=$1',[paused.conversationId]);assert.equal((await processClaimedAutomationJob(paused)).status,'CANCELLED');
   await post();[paused]=await claimDueAutomationJobs();pausedDuringGeneration=paused.conversationId!;assert.equal((await processClaimedAutomationJob(paused)).status,'CANCELLED');pausedDuringGeneration=undefined;

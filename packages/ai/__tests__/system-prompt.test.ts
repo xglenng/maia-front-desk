@@ -71,3 +71,13 @@ test('Tattoo intake keeps service selection internal and requires a provider est
   assert.match(prompt, /Once style, size and placement are known, call request_artist_quote/);
   assert.match(prompt, /I’ll get back to you with a price/);
 });
+
+test('draft and ordinary replies are client-facing messages without assistant editing commentary', () => {
+ for(const draftMode of [false,true]){
+  const system=buildSystemPrompt({artistName:'Test Barber',currentDateTime:'Saturday, December 26, 2026',providerTimezone:'America/Denver',draftMode});
+  assert.match(system,/Return only the message addressed to the client/);
+  assert.match(system,/even when the client asks for a draft, example, or test response/);
+  assert.match(system,/Never add a draft introduction/);
+  if(draftMode)assert.match(system,/Draft status is internal; do not address the artist/);
+ }
+});
