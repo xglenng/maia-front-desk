@@ -6,6 +6,7 @@ const details = { body: 'What style are you thinking, and where would you like i
 test('Draft mode covers client channels while the existing owner test remains read-only chat', () => {
   for (const channel of ['SMS', 'FACEBOOK', 'INSTAGRAM', 'WEB']) assert.equal(shouldDraftReply('DRAFT', channel), true);
   assert.equal(shouldDraftReply('DRAFT', 'WEB_TEST'), false);
+  for (const mode of ['ASSISTED','AUTONOMOUS','DRAFT']) assert.equal(shouldDraftReply(mode,'WEBSITE'),true);
   assert.equal(shouldDraftReply('ASSISTED', 'SMS'), false);
   assert.equal(shouldDraftReply('AUTONOMOUS', 'SMS'), false);
   assert.equal(shouldDraftReply('ASSISTED', 'SMS', true), true);

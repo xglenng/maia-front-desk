@@ -1,3 +1,4 @@
+import {websiteRequestConversationSource} from '@/packages/waivers/request-inbox-source.server';
 import { conversationBookingSuggestion } from '@/packages/inbox/booking-selection-policy';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
 import { usesInternalScheduling } from '@/packages/scheduling/service';
@@ -44,6 +45,7 @@ async function handleGET(request: NextRequest, { params }: Context) {
   const [organization] = await db.select({ timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, access.user.organization_id));
   const [booking]=quote?.appointmentId?await db.select({id:appointments.id,startsAt:appointments.startsAt,status:appointments.status,depositStatus:appointments.depositStatus,depositCents:appointments.depositCents}).from(appointments).where(and(eq(appointments.id,quote.appointmentId),eq(appointments.organizationId,access.user.organization_id),eq(appointments.artistId,artist.id),eq(appointments.clientId,client.id),eq(appointments.conversationId,id))).limit(1):[];
   return NextResponse.json({
+    websiteRequest:conversation.channel === 'WEBSITE' ? await websiteRequestConversationSource(access.user.organization_id,id) : null,
     booking:booking??null,
     bookingSuggestion: quote && !quote.appointmentId && estimateProgress.status === 'ACCEPTED' ? conversationBookingSuggestion(messageRows, organization?.timezone || 'UTC', new Date(), eventRows.find(event => event.action === 'QUOTE_APPROVED' && ((event.details as { revisionId?: string } | null)?.revisionId === quote.revisionId || event.id === quote.revisionId))?.createdAt) : null,
     timezone: organization?.timezone || 'UTC',
@@ -72,6 +74,7 @@ async function handlePATCH(request: NextRequest, { params }: Context) {
   if (parsed.data.action === 'SET_REPLY_MODE') {
     const aiMode = parsed.data.aiMode;
     if (access.row.artist.requiresSupervisorApproval && aiMode !== 'DRAFT' && aiMode !== 'DEFAULT') return NextResponse.json({ error: 'Owner approval is required; automatic replies are disabled for this artist.' }, { status: 403 });
+    if (access.row.conversation.channel === 'WEBSITE' && aiMode !== 'DRAFT') return NextResponse.json({error:'Website requests remain in Draft mode.'},{status:409});
     if (!aiMode) return NextResponse.json({ error: 'Choose a reply mode.' }, { status: 400 });
     await db.transaction(async tx => {
       await tx.update(conversations).set({ aiReplyMode: aiMode === 'DEFAULT' ? null : aiMode, inboundVersion: sql`${conversations.inboundVersion} + 1`, updatedAt: new Date() }).where(and(eq(conversations.id, id), eq(conversations.organizationId, access.user.organization_id)));

@@ -38,6 +38,7 @@ export async function saveReplyDraft(context: MaiaAgentContext, body: string, in
     const previousDetails = draftDetailsSchema.safeParse(previous?.details);
     if (previousDetails.success && previousDetails.data.inboundVersion === inboundVersion) {
       if (['SENDING', 'REVIEW_REQUIRED'].includes(previousDetails.data.status)) throw new Error('Review the previous delivery before preparing another draft.');
+      if (context.channel === 'WEBSITE' && automationJobId) return { id: previous.id };
       if (automationJobId && previousDetails.data.automationJobId === automationJobId) return { id: previous.id };
     }
     const [event] = await tx.insert(conversationEvents).values({ organizationId: context.organizationId, conversationId: context.conversationId, action: 'AI_DRAFT_CREATED', details }).returning({ id: conversationEvents.id });

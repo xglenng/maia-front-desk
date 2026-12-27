@@ -1,3 +1,4 @@
+import {processWebsiteRequestDraft} from './website-request-draft.server';
 import {requireStudioAccess} from '@/packages/billing/access.server';
 import {isConsentService,consentFormMatchesService} from '@/packages/waivers/selection';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
@@ -248,6 +249,7 @@ async function processAiResponse(job: ClaimedAutomationJob, payload: Record<stri
 export async function processClaimedAutomationJob(job: ClaimedAutomationJob) {
   const payload = payloadRecord(job);
   try {
+    if (job.type === 'WEBSITE_REQUEST_DRAFT') return await processWebsiteRequestDraft(job);
     if (job.type === 'WAIVER_REMINDER') return await processWaiverReminder(job, payload);
     if (job.type === 'AI_RESPONSE') return await processAiResponse(job, payload);
     if (['APPOINTMENT_CONFIRMATION', 'APPOINTMENT_REMINDER', 'APPOINTMENT_WAIVER_SEND', 'AFTERCARE_FOLLOWUP', 'REVIEW_FOLLOWUP'].includes(job.type)) return await processAppointmentAutomationJob(job);

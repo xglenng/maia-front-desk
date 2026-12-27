@@ -38,6 +38,7 @@ type Detail = {
   estimateProgress: { status: string };
   schedulingProvider: string;
   smsReplyBlockReason: string | null;
+  websiteRequest?: {id:string;draftStatus:string|null}|null;
   quote?: { revisionId?: string; action: string; serviceId: string; priceCents: number; durationMinutes: number; bookingId?: string; startsAt?: string };
   invoiceServices: Array<{id:string;name:string}>;
   quoteServices: Array<{ id: string; name: string; durationMinutes: number; basePriceCents: number | null }>;
@@ -89,6 +90,7 @@ export default function InboxPage() {
   const [counts, setCounts] = useState({ total: 0, unread: 0, human: 0, quotes: 0 });
   const [mobileConversationOpen, setMobileConversationOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const requestedConversationHandled = useRef(false);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
@@ -157,7 +159,9 @@ export default function InboxPage() {
       const data = await json<{ conversations: InboxItem[]; counts: typeof counts }>(await fetch("/api/inbox", { cache: "no-store" }));
       setItems(data.conversations);
       setCounts(data.counts);
-      setSelectedId(current => current ?? (window.matchMedia("(max-width: 900px)").matches ? null : data.conversations[0]?.id ?? null));
+      const requested = !requestedConversationHandled.current ? data.conversations.find(item=>item.id===new URLSearchParams(window.location.search).get('conversationId')) : undefined;
+      if (requested) { requestedConversationHandled.current=true; setSelectedId(requested.id); setMobileConversationOpen(true); }
+      else setSelectedId(current => current ?? (window.matchMedia("(max-width: 900px)").matches ? null : data.conversations[0]?.id ?? null));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load inbox");
     } finally {
@@ -401,6 +405,7 @@ export default function InboxPage() {
   }
   async function send(event: FormEvent) {
     event.preventDefault();
+    if (detail?.conversation.channel === 'WEBSITE') return;
     if (requiresReview) { if (reviewingDraft) await submitForReview(); return; }
     await sendReply(replyBody, reviewingDraft ? detail?.draft?.id : undefined);
   }
@@ -410,7 +415,7 @@ export default function InboxPage() {
       <div>
         <a href="/" className="back-link">← Dashboard</a>
         <h1>Conversations</h1>
-        <p>One inbox for SMS, Instagram, and Facebook conversations.</p>
+        <p>One inbox for website requests, SMS, Instagram, and Facebook conversations.</p>
       </div>
       <div className="inbox-stats">
         <span><strong>{counts.quotes}</strong> awaiting quote</span>
@@ -451,7 +456,7 @@ export default function InboxPage() {
               <span className="thread-avatar">{initials(item.clientName)}</span>
               <span className="thread-copy">
                 <span className="thread-line"><strong>{item.clientName}</strong><time>{time(item.lastMessageAt)}</time></span>
-                <span className="thread-artist"><span className="artist-dot" style={{'--artist-color':artistColor(item.artistId,item.artistColor)} as CSSProperties}/> {item.channel} · {item.artistName}</span>
+                <span className="thread-artist"><span className="artist-dot" style={{'--artist-color':artistColor(item.artistId,item.artistColor)} as CSSProperties}/> {item.channel === 'WEBSITE' ? 'Website request' : item.channel} · {item.artistName}</span>
                 <span className="thread-preview">{item.latestMessage?.content ?? "No messages yet"}</span>
               </span>
               <span className="thread-flags"><span className={`mode-badge ${item.mode.toLowerCase()}`}>{item.status === "BOOKING_LINKED" ? "Booked" : item.status === "QUOTE_APPROVED" ? "Estimate approved" : item.status === "AWAITING_QUOTE" ? "Awaiting quote" : item.mode === "AI" ? item.replyMode === 'DRAFT' ? 'Draft mode' : "AI active" : item.mode === "HUMAN" ? "Human" : "Closed"}</span>{item.unreadCount > 0 && <span className="unread-count">{item.unreadCount}</span>}</span>
@@ -463,11 +468,11 @@ export default function InboxPage() {
         <button className="conversation-back" onClick={() => { setMobileConversationOpen(false); setSelectedId(null); setDraft(""); setEstimateRevisionId(null); }}>← Conversations</button>
         {!detail || detail.conversation.id !== selectedId ? <div className="chat-placeholder"><div>◌</div><h2>{selectedId ? "Loading conversation…" : "Select a conversation"}</h2><p>Messages and takeover controls will appear here.</p></div> : <>
           <header className="chat-header">
-            <div className="chat-person" style={{borderLeft:`4px solid ${artistColor(detail.artist.id,detail.artist.calendarColor)}`,paddingLeft:12}}><span className="thread-avatar large">{initials(detail.client.name)}</span><div><h2>{detail.client.name}</h2><p>{detail.conversation.channel === "SMS" ? detail.client.phone ?? "No phone" : `${detail.conversation.channel} · ${detail.conversation.externalParticipantId ?? "Unknown sender"}`} · {detail.artist.displayName}</p></div></div>
+            <div className="chat-person" style={{borderLeft:`4px solid ${artistColor(detail.artist.id,detail.artist.calendarColor)}`,paddingLeft:12}}><span className="thread-avatar large">{initials(detail.client.name)}</span><div><h2>{detail.client.name}</h2><p>{detail.conversation.channel === "SMS" ? detail.client.phone ?? "No phone" : detail.conversation.channel === 'WEBSITE' ? 'Website request' : `${detail.conversation.channel} · ${detail.conversation.externalParticipantId ?? "Unknown sender"}`} · {detail.artist.displayName}</p></div></div>
             <div className="chat-actions">
               <span className={`mode-badge ${detail.conversation.mode.toLowerCase()}`}>{detail.conversation.status === "BOOKING_LINKED" ? "Booked" : detail.conversation.status === "QUOTE_APPROVED" ? "Estimate approved" : detail.conversation.status === "AWAITING_QUOTE" ? "Awaiting quote" : detail.conversation.mode === "AI" ? detail.conversation.replyMode === 'DRAFT' ? 'AI drafting' : "AI responding" : detail.conversation.mode === "HUMAN" ? "AI off" : "Closed"}</span>
               <details className="conversation-options" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}><summary aria-label="Conversation settings" title="Conversation settings"><UiIcon name="settings" /></summary><div className="conversation-options-panel">              {features?.aiReplies&&detail.conversation.mode !== "CLOSED" && <button role="switch" aria-checked={detail.conversation.aiEnabled} aria-label="AI assistance for this conversation" disabled={working} onClick={() => action(detail.conversation.aiEnabled ? "TAKE_OVER" : "RETURN_TO_AI")} className="ai-assistance-toggle"><span>AI assistance</span><span className="ai-assistance-toggle-track" aria-hidden="true"><span /></span><span className="reply-sr-only">{detail.conversation.aiEnabled ? 'On' : 'Off'}</span></button>}<p className="draft-mode-note">{detail.conversation.aiEnabled ? 'AI assistance is enabled.' : 'AI assistance is paused. You can still generate a draft manually.'}</p>
-              {features?.aiReplies&&<label className="reply-mode-label">When AI assistance is enabled<select aria-label="Conversation reply mode" value={detail.conversation.aiReplyMode || 'DEFAULT'} disabled={working || detail.artist.requiresSupervisorApproval} onChange={event => changeReplyMode(event.target.value)}><option value="DEFAULT">Use artist default</option><option value="ASSISTED">Send automatically</option><option value="DRAFT">Draft only · review before sending</option></select></label>}
+              {features?.aiReplies&&<label className="reply-mode-label">When AI assistance is enabled<select aria-label="Conversation reply mode" value={detail.conversation.aiReplyMode || 'DEFAULT'} disabled={working || detail.artist.requiresSupervisorApproval || detail.conversation.channel === 'WEBSITE'} onChange={event => changeReplyMode(event.target.value)}><option value="DEFAULT">Use artist default</option><option value="ASSISTED">Send automatically</option><option value="DRAFT">Draft only · review before sending</option></select></label>}
               {detail.quote?.action === "QUOTE_AI_SCHEDULING" && <button disabled={working} className="plain-btn" onClick={() => quoteScheduling("MANUAL_SCHEDULE")}>Book manually</button>}
                 <p className="draft-mode-note">{detail.artist.requiresSupervisorApproval ? 'Owner approval required. Automatic replies are disabled.' : 'Applies only to this conversation.'} Artist default: {detail.artist.aiMode === 'DRAFT' ? 'Draft only · review before sending' : 'Send automatically'}.</p>
               {detail.conversation.mode === "CLOSED" ? <button disabled={working} onClick={() => action("REOPEN")} className="plain-btn">Reopen</button> : <button disabled={working} onClick={() => action("CLOSE")} className="plain-btn">Close conversation</button>}
@@ -476,6 +481,7 @@ export default function InboxPage() {
           </header>
 
           <div className="message-stream" ref={messageStreamRef}>
+            {detail.websiteRequest&&<p className="reply-notice"><a href={`/requests/${detail.websiteRequest.id}`}>View submitted request & attachments</a></p>}
             {detail.conversation.status === "AWAITING_QUOTE" && <div className="composer-lock"><strong>Awaiting your estimate</strong><span>Requested {time(detail.conversation.humanTakeoverAt)}. Maia is paused. Review the request, reply with your estimate or questions, then enable AI scheduling when ready.</span><p>{(detail.events.find(event => event.action === "QUOTE_REQUESTED")?.details as { summary?: string } | undefined)?.summary}</p></div>}
             {detail.messages.length === 0 ? <div className="inbox-empty">No messages yet.</div> : detail.messages.map(message => {
               const client = message.senderType === "CLIENT";
@@ -488,7 +494,8 @@ export default function InboxPage() {
 
           <div className={`composer-area ${detail.conversation.replyMode === 'DRAFT' ? 'draft-composer' : ''}`}>
             <section className="reply-panel" aria-label="Reply panel">
-              <header className="reply-panel-heading"><h3>Reply</h3><span>{detail.conversation.replyMode === 'DRAFT' ? 'Draft mode · Review before sending' : detail.conversation.mode === 'HUMAN' ? 'AI paused' : 'Studio reply'}</span></header>
+              <header className="reply-panel-heading"><h3>Reply</h3><span>{detail.conversation.replyMode === 'DRAFT' ? (detail.conversation.channel === 'WEBSITE' ? 'Draft mode · Nothing sent' : 'Draft mode · Review before sending') : detail.conversation.mode === 'HUMAN' ? 'AI paused' : 'Studio reply'}</span></header>
+              {detail.conversation.channel === 'WEBSITE' && <p className="reply-notice">Website requests support unsent drafts only. No delivery channel is connected and the supplied phone number does not grant SMS consent.{!detail.draft && <span> {['PENDING','PROCESSING','RETRY'].includes(detail.websiteRequest?.draftStatus || '') ? 'An AI draft is queued for background processing. You can also use Draft reply now.' : 'Use Draft reply to prepare or retry a reply.'}</span>}</p>}
               {draftNotice && <p role="status" className={draftNotice==='New draft ready for review.'?'reply-sr-only':'reply-notice'}>{draftNotice}</p>}
               {detail.conversation.mode === 'CLOSED' ? <div className="composer-lock"><strong>Conversation closed</strong><button type="button" disabled={working} onClick={() => action('REOPEN')}>Reopen conversation</button></div> : <>
                 <form onSubmit={send} className="composer reply-composer">
@@ -505,7 +512,7 @@ export default function InboxPage() {
                   </div></details>
                   <div className="reply-input-shell">
                   <textarea id="reply-editor" ref={manualReplyRef} aria-label={reviewingDraft ? 'Edit Maia draft' : 'Reply as the studio'} value={replyBody} onChange={event => { if (reviewingDraft && detail.draft) setInlineDraft({ id: detail.draft.id, body: event.target.value }); else { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); } }} rows={5} placeholder={requiresReview ? 'Generate a draft to submit for owner review…' : 'Reply as the studio…'} maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason) || (requiresReview && !reviewingDraft)} />
-                    <div className="reply-inline-actions">{features?.aiReplies&&detail.conversation.replyMode === 'DRAFT' && <button aria-busy={draftAction==='generate'} className="reply-draft-icon" aria-label={draftAction === 'generate' ? 'Preparing draft' : reviewingDraft ? 'Regenerate draft' : 'Draft reply'} type="button" disabled={working} title="Draft a reply to the latest unanswered client message" onClick={() => manageDraft()}>{draftAction==='generate'&&<span className="reply-draft-spinner" aria-hidden="true"/>}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 12-12 4 4L8 24M13 11l4 4M5 3v4M3 5h4M18 1v4M16 3h4M21 17v4M19 19h4" transform="translate(0 -2)"/></svg></button>}<button type="submit" className="reply-send-icon" aria-label={working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`} title={working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`} disabled={working || !replyBody.trim() || Boolean(detail.smsReplyBlockReason) || (requiresReview && (!reviewingDraft || inlineDraft?.id !== detail.draft?.id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div>
+                    <div className="reply-inline-actions">{features?.aiReplies&&detail.conversation.replyMode === 'DRAFT' && <button aria-busy={draftAction==='generate'} className="reply-draft-icon" aria-label={draftAction === 'generate' ? 'Preparing draft' : reviewingDraft ? 'Regenerate draft' : 'Draft reply'} type="button" disabled={working} title="Draft a reply to the latest unanswered client message" onClick={() => manageDraft()}>{draftAction==='generate'&&<span className="reply-draft-spinner" aria-hidden="true"/>}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 12-12 4 4L8 24M13 11l4 4M5 3v4M3 5h4M18 1v4M16 3h4M21 17v4M19 19h4" transform="translate(0 -2)"/></svg></button>}<button type="submit" className="reply-send-icon" aria-label={working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`} title={working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`} disabled={detail.conversation.channel === 'WEBSITE' || working || !replyBody.trim() || Boolean(detail.smsReplyBlockReason) || (requiresReview && (!reviewingDraft || inlineDraft?.id !== detail.draft?.id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div>
                   </div>
                   <p className="reply-character-count">{detail.smsReplyBlockReason ?? `${replyBody.length}/1600`}</p>
                 </form>

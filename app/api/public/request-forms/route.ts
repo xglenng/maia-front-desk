@@ -1,3 +1,4 @@
+import {connectRequestToInbox} from '@/packages/waivers/request-inbox.server';
 import { createHash } from 'node:crypto';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
@@ -94,6 +95,7 @@ export async function POST(request: NextRequest) {
         organizationId:form.organizationId,formId:form.id,artistId:form.artistId,requestType:form.requestType,
         clientName:`${first} ${last}`,definition:definition.data,answers:checked.data,idempotencyKey:values.idempotencyKey,payloadHash,
       }).returning({id:requestSubmissions.id});
+      await connectRequestToInbox(tx,form.organizationId,saved.id);
       if (attachments.length) await tx.insert(requestAttachments).values(attachments.map(item => ({...item,organizationId:form.organizationId,submissionId:saved.id})));
       const [artist] = await tx.select({userId:artists.userId}).from(artists).where(and(eq(artists.id,form.artistId),eq(artists.organizationId,form.organizationId)));
       const recipients = await tx.select({id:users.id}).from(users).where(and(eq(users.organizationId,form.organizationId),

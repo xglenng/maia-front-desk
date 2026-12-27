@@ -129,7 +129,7 @@ export async function runMaiaAgent(context: MaiaAgentContext, input: { message: 
   };
 
   try {
-    const birthDateRecorded=!input.availabilityOnly&&await recordClientBirthDateReply(context);
+    const birthDateRecorded=context.channel!=='WEBSITE'&&!input.availabilityOnly&&await recordClientBirthDateReply(context);
     const birthDateQuote=await getConversationQuote(context.organizationId,context.conversationId);
     if(!input.availabilityOnly&&birthDateQuote?.serviceId&&!birthDateQuote.appointmentId&&!birthDateQuote.bookingId&&['QUOTE_APPROVED','QUOTE_AI_SCHEDULING'].includes(birthDateQuote.action)&&(await getEstimateProgress(context.organizationId,context.conversationId,birthDateQuote)).status==='ACCEPTED'&&await bookingNeedsBirthDate(db,context,birthDateQuote.serviceId)){
       if(input.automationGuard&&!await input.automationGuard())return {error:'The automated response is no longer current.',conversationId:conversation.id,mode:'HUMAN'};

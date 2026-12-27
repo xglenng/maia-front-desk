@@ -66,7 +66,8 @@ test('website request drafts require publication; 0048 preserves existing forms 
   }
   await local.query('UPDATE organizations SET request_forms_enabled=false WHERE id=$1',[org]);
   assert.equal((await POST(request('a',create('GENERAL_REQUEST',false)),undefined)).status,409);
-  assert.equal((await local.query('SELECT count(*)::int n FROM messages')).rows[0].n,0);
+  assert.equal((await local.query("SELECT count(*)::int n FROM messages WHERE sender_type='CLIENT'")).rows[0].n,3);
+  assert.equal((await local.query("SELECT count(*)::int n FROM messages WHERE role='assistant'")).rows[0].n,0);
   assert.equal((await local.query('SELECT count(*)::int n FROM appointments')).rows[0].n,0);
   assert.equal((await local.query('SELECT ai_mode FROM artists WHERE id=$1',[artist])).rows[0].ai_mode,'DRAFT');
  }finally{

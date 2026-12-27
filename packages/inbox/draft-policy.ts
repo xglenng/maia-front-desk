@@ -14,7 +14,7 @@ export const draftDetailsSchema = z.object({
 export type ReplyDraft = z.infer<typeof draftDetailsSchema> & { id: string };
 
 export function shouldDraftReply(aiMode: string, channel: string, forced = false) {
-  return forced || (aiMode === 'DRAFT' && channel !== 'WEB_TEST');
+  return channel === 'WEBSITE' || forced || (aiMode === 'DRAFT' && channel !== 'WEB_TEST');
 }
 
 export function reviewableDraft(event: { id: string; details: unknown } | undefined, inboundVersion: number, aiMode: string): ReplyDraft | null {

@@ -1,3 +1,4 @@
+import {requestConversation} from '@/packages/waivers/request-inbox.server';
 import { and, eq } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -16,6 +17,7 @@ async function handleGET(request:NextRequest,{params}:Context) {
   if (!submission) return NextResponse.json({error:'Request not found.'},{status:404});
   const attachments=await db.select({id:requestAttachments.id,fieldId:requestAttachments.fieldId}).from(requestAttachments)
     .where(and(eq(requestAttachments.submissionId,id),eq(requestAttachments.organizationId,user.organization_id)));
-  return NextResponse.json({submission:{id:submission.id,requestType:submission.requestType,clientName:submission.clientName,definition:submission.definition,answers:submission.answers,createdAt:submission.createdAt},attachments});
+  const linked = await requestConversation(user.organization_id,id);
+  return NextResponse.json({conversationId:linked?.conversationId ?? null,submission:{id:submission.id,requestType:submission.requestType,clientName:submission.clientName,definition:submission.definition,answers:submission.answers,createdAt:submission.createdAt},attachments});
 }
 export const GET=protectedRoute(handleGET,false);

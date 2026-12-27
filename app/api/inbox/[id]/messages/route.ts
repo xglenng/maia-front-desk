@@ -27,6 +27,7 @@ async function handlePOST(request: NextRequest, { params }: Context) {
   const access = await accessibleConversation(request, id);
   if (!access.ok) return access.error;
   const { conversation, client } = access.row;
+  if (conversation.channel === 'WEBSITE') return NextResponse.json({error:'Website requests support unsent drafts only. No delivery channel is connected.'},{status:409});
   if (access.row.artist.requiresSupervisorApproval && access.user.role !== 'OWNER') return NextResponse.json({ error: 'A studio owner must review and send this reply.' }, { status: 403 });
   if (conversation.status === "CLOSED") return NextResponse.json({ error: "Reopen this conversation before replying." }, { status: 409 });
   let estimate: { revisionId: string; serviceId: string; priceCents: number; durationMinutes: number } | undefined;

@@ -489,6 +489,7 @@ export async function getWaiverLink(ctx: AgentContext, appointmentId: string) {
 }
 
 export async function sendMessage(ctx: AgentContext, content: string, automationJobId?: string, automationInboundVersion?: number) {
+  if (ctx.channel === 'WEBSITE') throw new Error('Website requests support unsent drafts only.');
   const [message] = await db.insert(messages).values({ conversationId: ctx.conversationId, senderType: 'AI', role: 'assistant', content, metadata: { source: 'ai-receptionist', ...(automationJobId ? { automationJobId } : {}), ...(automationInboundVersion == null ? {} : { automationInboundVersion }) } }).returning();
   await db.update(conversations).set({ lastMessageAt: new Date() }).where(eq(conversations.id, ctx.conversationId));
   return message;

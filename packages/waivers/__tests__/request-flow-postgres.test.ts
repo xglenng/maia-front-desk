@@ -264,6 +264,10 @@ test('request migration and routes support isolated forms, uploads, retries and 
     const {db}=await import('@/packages/db/src');
     const {automationJobs}=await import('@/packages/db/src/schema');
     const {eq}=await import('drizzle-orm');
+    // Exercise the disabled-consent gate with a consent-applicable service.
+    const consentService=randomUUID();
+    await local.query("INSERT INTO services(id,organization_id,artist_id,service_type,name,duration_minutes,pricing_type) VALUES($1,$2,$3,'TATTOO','Consent test service',60,'FLAT')",[consentService,org,artist]);
+    await local.query('UPDATE appointments SET service_id=$1 WHERE id=$2',[consentService,appointment]);
     await local.query('UPDATE artists SET appointment_waiver_send_enabled=true WHERE id=$1',[artist]);
     const jobId=randomUUID(),lock=randomUUID();
     await local.query("INSERT INTO automation_jobs(id,organization_id,artist_id,client_id,appointment_id,dedupe_key,type,run_at,status,lock_token,payload) VALUES($1,$2,$3,$4,$5,$6,'APPOINTMENT_WAIVER_SEND',now(),'PROCESSING',$7,'{\"scheduleRevision\":0}')",[jobId,org,artist,client,appointment,jobId,lock]);
