@@ -50,3 +50,21 @@
 /* The public studio brand is independent of the signed-in app appearance. */
 :global(html[data-theme=dark]):has(.site) { filter:none; background:#f7f4ef; }
 :global(html[data-theme=dark]) .site :is(img,video,canvas,iframe,picture) { filter:none; }
+
+.previewNotice{padding:12px 16px;background:#fff3cd;color:#342b0a;border:1px solid #c5ad58;border-radius:8px;font:14px/1.5 Arial,sans-serif}
+.site[data-designed=true]{background:var(--site-background);color:var(--site-ink)}
+.site[data-designed=true] .hero{background:var(--site-primary);color:var(--site-hero-ink);border-radius:var(--site-radius);text-align:var(--site-align)}
+.site[data-designed=true] :is(.brand,.hero h1,.section h2,.location h3,.requestCard>summary strong){font-family:var(--site-font)}
+.site[data-designed=true] .hero :is(.eyebrow,p){color:var(--site-hero-ink)}
+.site[data-designed=true] .hero p{margin-inline:0}
+.site[data-designed=true] .heroLinks{justify-content:start}
+.site[data-designed=true] .action{background:var(--site-accent);color:var(--site-accent-ink);border:1px solid var(--site-hero-ink)}
+.site[data-designed=true] :is(.sectionLabel,.intro,.artistName,.contactLinks span,.location address,.faqs p,.faqLocation,.footer){color:var(--site-ink)}
+.site[data-designed=true] .requestCard{background:var(--site-background);color:var(--site-ink);border-color:currentColor;border-radius:var(--site-radius)}
+.site[data-designed=true] :is(.section,.faqs details){border-color:var(--site-ink)}
+.site[data-designed=true] :is(a,summary,button,input,select,textarea):focus-visible{outline-color:currentColor}
+.site[data-layout=bold] .hero h1{font-weight:800;text-transform:uppercase;font-size:clamp(2.4rem,7vw,5.2rem)}
+.site[data-layout=minimal] .hero{padding-inline:clamp(20px,4vw,40px);padding-block:36px}
+.site[data-layout=minimal] .section{padding-block:32px}
+.site[data-layout=editorial] .hero{padding-block:clamp(40px,8vw,88px)}
+.site[data-alignment=center] .hero p{margin-inline:auto}.site[data-alignment=center] .heroLinks{justify-content:center}

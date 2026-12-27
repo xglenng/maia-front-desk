@@ -1,3 +1,8 @@
+import {headers} from 'next/headers';
+import {NextRequest} from 'next/server';
+import type {CSSProperties} from 'react';
+import {identity} from '@/packages/auth/server';
+import {websiteDesignStyle} from '@/packages/studio/website-design';
 import styles from './studio.module.css';
 import { notFound } from 'next/navigation';
 import { publicStudioSite } from '@/packages/studio/public-site.server';
@@ -11,15 +16,20 @@ function webLink(value?: string | null) {
 }
 function phoneLink(phone: string) { return `tel:${phone.replace(/[^+\d]/g, '')}`; }
 
-export default async function PublicBusinessPage({ params, searchParams }: { searchParams: Promise<{ fromSmsSetup?: string; from?: string;setupStep?:string;setupItem?:string;websiteSetup?:string }>; params: Promise<{ slug: string }> }) {
+export default async function PublicBusinessPage({ params, searchParams }: { searchParams: Promise<{ fromSmsSetup?: string; from?: string;setupStep?:string;setupItem?:string;websiteSetup?:string;designPreview?:string }>; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const site = await publicStudioSite(slug);
+  const query=await searchParams;
+  const preview=query.designPreview==='1';
+  const viewer=preview?await identity(new NextRequest('https://maia.invalid',{headers:await headers()})):undefined;
+  if(preview&&!viewer)notFound();
+  const site = await publicStudioSite(slug,preview?viewer!:undefined);
   if (!site) notFound();
   const { fromSmsSetup, from,setupStep,setupItem,websiteSetup } = await searchParams;
   const setupPreview=setupScreens.some(screen=>screen.stage===setupStep&&screen.id===setupItem);
   const hasContact = Boolean(site.phone || site.email || site.locations.length);
   const privacy = webLink(site.legal?.privacy), terms = webLink(site.legal?.terms);
-  return <main className={styles.site}>
+  return <main className={styles.site} inert={preview||undefined} data-design-preview={preview?'true':undefined} data-designed={site.design?'true':undefined} data-layout={site.design?.layout} data-alignment={site.design?.alignment} style={site.design?websiteDesignStyle(site.design) as CSSProperties:undefined}>
+    {preview&&<p className={styles.previewNotice}>Design preview · Not published. Request forms remain subject to their own publishing settings.</p>}
     <div className={styles.container}>
       {(from === 'settings' || from === 'studio' || fromSmsSetup) && <nav className={styles.backLinks} aria-label="Studio settings">
         {from==='studio'&&<a href={websiteSetup==='1'?'/onboarding':setupPreview?setupReturnHref(setupStep||null,'studio',setupItem):'/settings/studio'}>{websiteSetup==='1'||setupPreview?'← Return to setup':'← Back to Maia'}</a>}

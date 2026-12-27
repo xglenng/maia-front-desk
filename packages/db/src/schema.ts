@@ -1463,3 +1463,9 @@ export const invoiceNotifications = pgTable('invoice_notifications', {
  foreignKey({name:'invoice_notifications_invoice_tenant_fk',columns:[table.invoiceId,table.organizationId],foreignColumns:[studioInvoices.id,studioInvoices.organizationId]}),
  foreignKey({name:'invoice_notifications_user_tenant_fk',columns:[table.userId,table.organizationId],foreignColumns:[users.id,users.organizationId]}),
 ]);
+
+export const studioWebsiteDesigns=pgTable('studio_website_designs',{
+ organizationId:uuid('organization_id').primaryKey().references(()=>organizations.id),
+ draft:jsonb('draft'),published:jsonb('published'),version:integer('version').notNull().default(0),
+ publishedAt:timestamp('published_at',{withTimezone:true}),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()
+},table=>({versionCheck:check('studio_website_designs_version_check',sql`${table.version}>=0`)}));

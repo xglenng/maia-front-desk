@@ -344,6 +344,13 @@
       "when": 1798156800000,
       "tag": "0048_website_request_types",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798329600000,
+      "tag": "0049_studio_website_designs",
+      "breakpoints": true
     }
   ]
 }

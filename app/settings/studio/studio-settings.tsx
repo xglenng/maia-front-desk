@@ -4,6 +4,7 @@ import KnowledgeSuggestions from '@/components/studio-knowledge-suggestions';
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useSession } from '@/components/session-gate';
+import WebsiteDesignEditor from '@/components/website-design-editor';
 import StudioLogoSetting from './studio-logo-setting';
 import IndustrySettings from '@/components/industry-settings';
 import { industrySettings, type IndustrySettingsValue } from '@/packages/onboarding/industry';
@@ -265,7 +266,7 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
 
     {!setupTask && (industry ? <IndustrySettings mode="embedded" settings={industry} onChange={value => { setIndustry(value); setNotice(''); }} disabled={user.role !== 'OWNER' || saving} saveVersion={industrySaveVersion} /> : <p role={industryError ? 'alert' : 'status'}>{industryError || 'Loading specialties and forms…'} {industryError && <button type="button" onClick={() => setIndustryRefresh(value => value + 1)}>Retry</button>}</p>)}
     {industry && user.role !== 'OWNER' && <p>Only the business owner can change specialties and form settings.</p>}
-    {(!setupTask || setupTask === 'studio_profile') && <StudioLogoSetting />}
+    {(!setupTask || setupTask === 'studio_profile') && <><StudioLogoSetting /><WebsiteDesignEditor/></>}
     <form id="artist-create-form" onSubmit={createArtist} />
     <form id="studio-config-form" noValidate onSubmit={saveConfiguration}>
       <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
