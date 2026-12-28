@@ -7,7 +7,7 @@ export class FirstAccountConflict extends Error {}
 export function assertFirstAccountEnabled() {
   if(process.env.MAIA_STAGING_ISOLATED==='1' || process.env.TWILIO_PROVISION_MODE!=='live' || process.env.TWILIO_ACCOUNT_CREATION_ENABLED!=='true')throw new FirstAccountConflict('Live account creation is disabled. Explicit operator authorization is required.');
 }
-export async function createFirstLegalAccount(actor:Identity,input:{legalCustomerId:string;artistId:string}) {
+export async function createFirstLegalAccount(actor:Pick<Identity,'id'|'organization_id'|'role'>,input:{legalCustomerId:string;artistId:string}) {
   assertFirstAccountEnabled();
   if(actor.role!=='OWNER')throw new FirstAccountConflict('Owner authorization required.');
   twilioProvisionPreflight({});

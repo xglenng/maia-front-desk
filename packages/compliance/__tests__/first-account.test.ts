@@ -48,7 +48,7 @@ test('provider credential rejection preserves intent and logs only safe numeric 
   t.mock.method(console,'error',(...args:unknown[])=>{logs.push(args);});
   t.mock.method(globalThis,'fetch',async()=>Response.json({code:20003,message:'sensitive provider details synthetic-secret'},{status:401}));
   const {createFirstLegalAccount}=await import('../first-account.server');
-  await assert.rejects(createFirstLegalAccount({id:org,organization_id:org,role:'OWNER',name:'Synthetic',email:'test@example.test'},{artistId:org,legalCustomerId:org}),/Twilio rejected the messaging account credentials/);
+  await assert.rejects(createFirstLegalAccount({id:org,organization_id:org,role:'OWNER'},{artistId:org,legalCustomerId:org}),/Twilio rejected the messaging account credentials/);
   assert.deepEqual(logs,[['TWILIO_FIRST_ACCOUNT_FAILED',{phase:'PROVIDER_CREATE',httpStatus:401,providerCode:20003}]]);
   assert.ok(!queries.some(sql=>sql.startsWith('DELETE')));assert.equal(queries.at(-1),'ROLLBACK');
 });

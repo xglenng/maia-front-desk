@@ -6,6 +6,7 @@ import { decryptComplianceSecret } from './secrets';
 
 type RegistrationDraft = {
   legal_name: string;
+  customer_type: 'STUDIO' | 'INDEPENDENT_BUSINESS' | null;
   website_url: string | null;
   business_address: string | null;
   address_line_1: string | null;
@@ -23,7 +24,7 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
   const [form, result] = await Promise.all([
     loadConsentForm(organizationId, artistId),
     pool.query<RegistrationDraft>(`
-      SELECT coalesce(customer.legal_name, profile.business_name) AS legal_name,
+      SELECT coalesce(customer.legal_name, profile.business_name, studio.name) AS legal_name, customer.customer_type,
         profile.website_url, profile.business_address, profile.address_line_1,
         profile.city, profile.region, profile.postal_code, profile.contact_first_name,
         profile.contact_last_name, profile.contact_email, profile.contact_phone,
@@ -56,6 +57,7 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
       PrivacyPolicyUrl: hosted ? `${legalBase}/privacy` : '',
       TermsAndConditionsUrl: hosted ? `${legalBase}/terms` : '',
     },
+    customerType: draft.customer_type,
     hasSavedEin: draft.has_saved_ein,
     optInFormUrl: hosted ? form.publicUrl : null,
     optInDisclosure: hosted ? form.form?.disclosureText : null,

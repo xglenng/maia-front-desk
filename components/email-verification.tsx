@@ -11,7 +11,7 @@ function verifiedDestination(result:{next?:string;organizationId?:string;role?:s
   const key=`maia:texting-setup:${result.organizationId}`;
   if(localStorage.getItem(key)==='managed'){
    localStorage.removeItem(key);
-   return '/settings/sms?tab=business&setup=managed';
+   return '/settings?welcome=texting';
   }
  }catch{}
  return next;

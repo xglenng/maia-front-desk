@@ -1,6 +1,6 @@
 # Shared studio SMS
 
-An owner confirms the enrolled studio and evidence once. The setup records one request per organization. The cron worker purchases and submits the sender after checking studio access, the reviewed Twilio account, and the published hosted consent surface. Verification polls run through the same worker. Uncertain attempts move to Action required so support can reconcile provider state before a retry.
+An owner can set up services, operating hours, and availability before reviewing shared texting. The owner confirms the legal business and opt-in evidence once. The setup records one request per organization. When live first-account creation is enabled, the cron worker creates the first Twilio subaccount if needed, then requests the number and submits verification. It reuses an existing active reviewed account. An unbound account or an uncertain prior creation attempt requires reconciliation. Verification polls run through the same worker. Uncertain attempts move to Action required so support can reconcile provider state before a retry.
 
 The owner review form prefills saved business and contact details and links to the published policies and hosted SMS opt-in form. A saved EIN is reused server-side when the owner leaves its field blank. The owner supplies any missing information and public screenshot URLs showing the unchecked opt-in before confirming.
 

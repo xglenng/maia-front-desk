@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {identity,protectedRoute} from '@/packages/auth/server';
-import {getStudioSmsSetup,queueStudioSmsSetup} from '@/packages/compliance/studio-sms-setup.server';
+import {getStudioSmsSetup,managedCustomerType,queueStudioSmsSetup} from '@/packages/compliance/studio-sms-setup.server';
 import {processTollFreeVerification} from '@/packages/compliance/toll-free-verification.server';
 import {tollFreeInput} from '@/packages/compliance/toll-free-input';
 import {z} from 'zod';
@@ -8,7 +8,7 @@ import {loadStudioSmsPrefill,readSavedStudioEin} from '@/packages/compliance/stu
 
 const enqueue = z.object({
   organizationId:z.string().uuid(), artistId:z.string().uuid(), action:z.literal('QUEUE_SHARED'),
-  details:tollFreeInput.extend({BusinessRegistrationNumber:tollFreeInput.shape.BusinessRegistrationNumber.optional()}), confirmed:z.literal(true),
+  details:tollFreeInput.extend({BusinessRegistrationNumber:tollFreeInput.shape.BusinessRegistrationNumber.optional()}), confirmed:z.literal(true), customerType:managedCustomerType.optional(),
 }).strict();
 
 export const GET = protectedRoute(async request => {
@@ -36,7 +36,7 @@ export const POST = protectedRoute(async (request: NextRequest) => {
     const details = tollFreeInput.safeParse({...command.data.details, BusinessRegistrationNumber});
     if(!details.success)return NextResponse.json({error:'Enter the studio’s valid EIN.'},{status:400});
     const status = await queueStudioSmsSetup({...command.data,details:details.data,ownerId:user.id});
-    return NextResponse.json({status,message:'Maia will request the shared number and submit it for review in the background.'},{status:202});
+    return NextResponse.json({status,message:'Maia will set up texting and submit the shared number for review in the background.'},{status:202});
   }catch(error){
     return NextResponse.json({error:error instanceof Error?error.message:'Unable to queue studio texting setup.'},{status:409});
   }

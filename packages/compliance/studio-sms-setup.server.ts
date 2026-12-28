@@ -3,23 +3,49 @@ import { pool } from '@db';
 import { loadConsentForm } from '@/packages/consent/server';
 import { requireStudioAccess } from '@/packages/billing/access.server';
 import { decryptSecret, encryptSecret } from '@/packages/integrations/twilio';
-import { resolveLegalCustomerAccount } from './legal-customer.server';
+import { createLegalCustomer, LegalCustomerConflict, resolveLegalCustomerAccount } from './legal-customer.server';
+import { assertFirstAccountEnabled, createFirstLegalAccount } from './first-account.server';
+import { twilioProvisionPreflight } from '@/packages/integrations/twilio-provision-preflight';
 import { tollFreeInput } from './toll-free-input';
 import { processTollFreeVerification } from './toll-free-verification.server';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 type Details = z.infer<typeof tollFreeInput>;
+export const managedCustomerType = z.enum(['STUDIO', 'INDEPENDENT_BUSINESS']);
+const confirmedSetup = z.object({ details: tollFreeInput, customerType: managedCustomerType });
 
-export async function queueStudioSmsSetup(input: { organizationId: string; artistId: string; ownerId: string; details: Details }) {
+async function existingAccountOrFirstAccount(organizationId: string) {
+  try {
+    return await resolveLegalCustomerAccount(organizationId);
+  } catch (error) {
+    if (!(error instanceof LegalCustomerConflict)) throw error;
+  }
+  assertFirstAccountEnabled();
+  twilioProvisionPreflight({});
+  const result = await pool.query<{ existing: boolean }>(`
+    SELECT EXISTS(SELECT 1 FROM twilio_accounts WHERE organization_id=$1)
+      OR EXISTS(SELECT 1 FROM twilio_account_creation_intents WHERE organization_id=$1)
+      OR EXISTS(SELECT 1 FROM twilio_messaging_services WHERE organization_id=$1)
+      OR EXISTS(SELECT 1 FROM phone_numbers WHERE organization_id=$1) AS existing
+  `, [organizationId]);
+  if (result.rows[0].existing) throw new LegalCustomerConflict('Existing Twilio setup needs review before Maia can continue.');
+  return null;
+}
+
+export async function queueStudioSmsSetup(input: { organizationId: string; artistId: string; ownerId: string; details: Details; customerType?: z.infer<typeof managedCustomerType> }) {
   await requireStudioAccess(input.organizationId);
-  await resolveLegalCustomerAccount(input.organizationId);
+  const existing = await getStudioSmsSetup(input.organizationId);
+  if (existing) return existing.status;
   const form = await loadConsentForm(input.organizationId, input.artistId);
   if (!form?.ready || !form.hostedPoliciesReady || form.form?.mode !== 'HOSTED') throw Error('Publish both studio policies and prepare the hosted SMS opt-in form first.');
+  if (input.customerType) await existingAccountOrFirstAccount(input.organizationId);
+  else await resolveLegalCustomerAccount(input.organizationId);
+  const payload = input.customerType ? { details: input.details, customerType: input.customerType } : input.details;
   const result = await pool.query<{status: string}>(`
     INSERT INTO studio_sms_setups (organization_id, artist_id, confirmed_by, details_encrypted)
     VALUES ($1,$2,$3,$4)
     ON CONFLICT (organization_id) DO NOTHING RETURNING status
-  `, [input.organizationId, input.artistId, input.ownerId, encryptSecret(JSON.stringify(input.details))]);
+  `, [input.organizationId, input.artistId, input.ownerId, encryptSecret(JSON.stringify(payload))]);
   return result.rows[0]?.status ?? (await getStudioSmsSetup(input.organizationId))?.status;
 }
 
@@ -39,7 +65,7 @@ export async function processStudioSmsSetups() {
     UPDATE studio_sms_setups SET status='ACTION_REQUIRED', updated_at=now()
     WHERE status='PROCESSING' AND updated_at < now()-interval '15 minutes'
   `);
-  const jobs = await pool.query<{organization_id:string; artist_id:string; details_encrypted:string|null; idempotent_sync:boolean}>(`
+  const jobs = await pool.query<{organization_id:string; artist_id:string; confirmed_by:string; details_encrypted:string|null; idempotent_sync:boolean}>(`
     WITH next AS (
       SELECT organization_id, status FROM studio_sms_setups
       WHERE status IN ('QUEUED','PENDING_REVIEW') AND next_check_at <= now()
@@ -47,7 +73,7 @@ export async function processStudioSmsSetups() {
     )
     UPDATE studio_sms_setups setup SET status='PROCESSING',updated_at=now()
     FROM next WHERE setup.organization_id=next.organization_id
-    RETURNING setup.organization_id,setup.artist_id,setup.details_encrypted,(next.status='PENDING_REVIEW') AS idempotent_sync
+    RETURNING setup.organization_id,setup.artist_id,setup.confirmed_by,setup.details_encrypted,(next.status='PENDING_REVIEW') AS idempotent_sync
   `);
   await Promise.all(jobs.rows.map(async job => {
     const organizationId = job.organization_id;
@@ -55,7 +81,19 @@ export async function processStudioSmsSetups() {
       await requireStudioAccess(organizationId);
       const form = await loadConsentForm(organizationId, job.artist_id);
       if (!form?.ready || !form.hostedPoliciesReady || form.form?.mode !== 'HOSTED') throw Error('Public consent setup needs review.');
-      const details = job.idempotent_sync ? undefined : tollFreeInput.parse(JSON.parse(decryptSecret(job.details_encrypted!)));
+      let details: Details | undefined;
+      if (!job.idempotent_sync) {
+        const payload: unknown = JSON.parse(decryptSecret(job.details_encrypted!));
+        const managed = confirmedSetup.safeParse(payload);
+        details = managed.success ? managed.data.details : tollFreeInput.parse(payload);
+        const owner = await pool.query("SELECT 1 FROM users WHERE id=$1 AND organization_id=$2 AND role='OWNER'", [job.confirmed_by, organizationId]);
+        if (!owner.rowCount) throw new LegalCustomerConflict('The confirming owner no longer has access.');
+        if (managed.success && !await existingAccountOrFirstAccount(organizationId)) {
+          const actor = { id: job.confirmed_by, organization_id: organizationId, role: 'OWNER' } as const;
+          const customer = await createLegalCustomer(actor, { legalName: details.BusinessName, customerType: managed.data.customerType });
+          await createFirstLegalAccount(actor, { legalCustomerId: customer.id, artistId: job.artist_id });
+        }
+      }
       const response = await processTollFreeVerification(new Request('http://localhost/api/twilio/toll-free', {
         method: 'POST',
         body: JSON.stringify({ organizationId, artistId: job.artist_id, action: job.idempotent_sync ? 'SYNC' : 'SET_UP', details, confirmed: true }),

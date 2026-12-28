@@ -9,6 +9,8 @@ export default function SettingsPage() {
   const user = useSession();
   const features=usePlanFeatures();
   const [platform,setPlatform]=useState(false);
+  const [welcome,setWelcome]=useState(false);
+  useEffect(()=>{setWelcome(new URLSearchParams(window.location.search).get('welcome')==='texting');},[]);
   useEffect(()=>{const abort=new AbortController();fetch('/api/platform/access',{cache:'no-store',signal:abort.signal}).then(async response=>{if(response.ok)setPlatform((await response.json()).allowed===true);}).catch(()=>{});return()=>abort.abort();},[]);
 
   if (!user) return null;
@@ -17,6 +19,16 @@ export default function SettingsPage() {
   return <main style={{ maxWidth: 900, margin: '0 auto', padding: '40px 20px 80px', color: '#181716' }}>
     <a href="/">← Dashboard</a><h1>Settings</h1>
     <p style={{ color: '#77736e' }}>Manage studio operations and the information Maia can share with clients.</p>
+    {owner&&welcome&&<section aria-labelledby="studio-start" style={{ marginTop: 24 }}>
+      <h2 id="studio-start">Set up your studio</h2>
+      <p>You can set up bookings while texting is off.</p>
+      <ul>
+        <li><a href="/settings/services">Add services and prices</a></li>
+        <li><a href="/settings/studio#locations">Set studio hours</a></li>
+        <li><a href="/settings/scheduling">Set artist availability</a></li>
+        <li><a href="/settings/sms?setup=managed">Review shared texting setup</a></li>
+      </ul>
+    </section>}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 16, marginTop: 24 }}>
       {platform&&<a href="/platform" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="chart" />Platform dashboard</strong><p>Private artist list, AI/SMS usage, and studio subscriptions.</p></a>}
       <a href="/settings/account" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="settings" />Account &amp; passkeys</strong><p>Manage your personal sign-in methods.</p></a>
@@ -29,7 +41,7 @@ export default function SettingsPage() {
       <a href="/onboarding" style={{...card,borderColor:'#b98b7f'}}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="wand" />Guided studio activation</strong><p>Follow one production checklist from business profile through tested go-live.</p></a>
       <a href="/compliance" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="document" />Legal pages</strong><p>Business information, Privacy Policy, and Terms required for SMS registration.</p></a>
 
-      <a href="/settings/sms" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="message" />SMS setup</strong><p>Find your assigned Twilio number under Phone setup. Manage porting, campaign registration, and client consent.</p></a>
+      <a href="/settings/sms" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="message" />SMS setup</strong><p>Set up shared studio texting, check verification, or manage an existing number.</p></a>
       <a href="/settings/automations" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="clock" />Automations &amp; review requests</strong><p>Set reply timing, reminders, and each artist’s Google review link.</p></a>
       <a href="/settings/studio" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="settings" />Studio Configuration</strong><p>Manage public studio details, locations, hours, policies, FAQs, aftercare, and Maia&apos;s receptionist preferences.</p></a>
       {user.organization_slug && <a href="/api/studio/website?from=settings" style={card}>

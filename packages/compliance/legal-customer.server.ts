@@ -4,8 +4,9 @@ import { a2pCampaigns, legalCustomers, legalCustomerAccounts, phoneNumbers, twil
 import type { Identity } from '@/packages/auth/server';
 
 export class LegalCustomerConflict extends Error {}
+type LegalCustomerActor = Pick<Identity,'id'|'organization_id'|'role'>;
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-async function ownerTransaction<T>(actor: Identity, work: (tx: Transaction) => Promise<T>) {
+async function ownerTransaction<T>(actor: LegalCustomerActor, work: (tx: Transaction) => Promise<T>) {
   if (actor.role !== 'OWNER') throw new LegalCustomerConflict('Studio owner review is required.');
   return db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`legal-customer:${actor.organization_id}`}, 0))`);
@@ -14,7 +15,7 @@ async function ownerTransaction<T>(actor: Identity, work: (tx: Transaction) => P
     return work(tx);
   });
 }
-export async function createLegalCustomer(actor: Identity, input: { legalName: string; customerType: 'STUDIO' | 'INDEPENDENT_BUSINESS' }) {
+export async function createLegalCustomer(actor: LegalCustomerActor, input: { legalName: string; customerType: 'STUDIO' | 'INDEPENDENT_BUSINESS' }) {
   const legalName = input.legalName.trim();
   if (!legalName || legalName.length > 200 || !['STUDIO', 'INDEPENDENT_BUSINESS'].includes(input.customerType)) throw new LegalCustomerConflict('Valid legal business identity is required.');
   return ownerTransaction(actor, async tx => {
