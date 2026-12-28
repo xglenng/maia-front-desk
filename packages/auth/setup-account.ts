@@ -10,3 +10,9 @@ export function setupAccountPath(ownerId: string, selection?: string): string {
 export function setupAccountMatches(ownerId: string, user: {id: string; role: string}): boolean {
   return uuid.test(ownerId) && user.id === ownerId && user.role === 'OWNER';
 }
+
+// An owner hint identifies an email link even if its fragment was dropped.
+export function verificationLinkState(ownerHint: string | null, token: string) {
+  if (token) return 'confirmation';
+  return ownerHint ? 'incomplete-email-link' : 'signup';
+}

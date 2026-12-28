@@ -1,6 +1,6 @@
 'use client';
-import {useEffect,useState} from 'react';
-import {setupAccountMatches,setupAccountPath} from '@/packages/auth/setup-account';
+import {useEffect,useRef,useState} from 'react';
+import {setupAccountMatches,setupAccountPath,verificationLinkState} from '@/packages/auth/setup-account';
 import {billingSelection} from '@/packages/billing/plans';
 import {BRAND_ASSET_ROOT} from '@/app/brand-assets';
 import './email-verification.css';
@@ -19,17 +19,59 @@ function verifiedDestination(result:{next?:string;organizationId?:string;role?:s
 export default function EmailVerification(){
  const [mismatch,setMismatch]=useState(false),[signInNext,setSignInNext]=useState(''),[email,setEmail]=useState('');
  const [token,setToken]=useState(''),[verified,setVerified]=useState(false),[signedIn,setSignedIn]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[billing,setBilling]=useState('/settings/billing/card'),[continueTo,setContinueTo]=useState('/');
+ const tokenRef=useRef<string|undefined>(undefined);
+ const [missingLinkToken,setMissingLinkToken]=useState(false);
  useEffect(()=>{
-  const raw=new URLSearchParams(window.location.hash.slice(1)).get('token')||'';setToken(raw);window.history.replaceState(null,'',window.location.pathname+window.location.search);
-  const ownerHint=new URLSearchParams(window.location.search).get('owner');
-  if(ownerHint){try{setSignInNext(setupAccountPath(ownerHint,window.location.search));}catch{setMismatch(true);}}
-  const selection=billingSelection(window.location.search);setBilling('/settings/billing/card?'+new URLSearchParams({plan:selection.plan,...(selection.aiAddon?{ai:'1'}:{})}));
-  fetch('/api/auth/email-verification').then(async r=>{if(r.status===401){setSignedIn(false);return;}const b=await r.json();if(!r.ok)throw Error(b.error);setEmail(b.email||'');const owner=new URLSearchParams(window.location.search).get('owner');if(owner&&!setupAccountMatches(owner,{id:b.accountId,role:b.role})){setMismatch(true);return;}setContinueTo(b.next||'/');setVerified(b.verified&&!raw);if(!b.verified&&!raw&&b.required&&b.role==='OWNER')void submit('ensure',selection);if(b.verified&&!raw)window.location.replace(verifiedDestination(b));}).catch(()=>setError('Unable to check verification status. Please try again.'));
+  const url=new URL(window.location.href);
+  const ownerHint=url.searchParams.get('owner');
+  if(tokenRef.current===undefined){
+   tokenRef.current=new URLSearchParams(url.hash.slice(1)).get('token')||'';
+   setToken(tokenRef.current);
+   window.history.replaceState(window.history.state,'',url.pathname+url.search);
+  }
+  const linkState=verificationLinkState(ownerHint,tokenRef.current);
+  if(ownerHint){
+   try{setSignInNext(setupAccountPath(ownerHint,url.search));}
+   catch{setMismatch(true);return;}
+  }
+  const selection=billingSelection(url.search);
+  setBilling('/settings/billing/card?'+new URLSearchParams({plan:selection.plan,...(selection.aiAddon?{ai:'1'}:{})}));
+  let active=true;
+  async function checkStatus(){
+   try{
+    const response=await fetch('/api/auth/email-verification',{cache:'no-store'});
+    if(!active)return;
+    if(response.status===401){
+     setSignedIn(false);
+     setMissingLinkToken(linkState==='incomplete-email-link');
+     return;
+    }
+    const status=await response.json();
+    if(!active)return;
+    if(!response.ok)throw Error(status.error);
+    setEmail(status.email||'');
+    if(ownerHint&&!setupAccountMatches(ownerHint,{id:status.accountId,role:status.role})){
+     setMismatch(true);
+     return;
+    }
+    setContinueTo(status.next||'/');
+    if(status.verified){
+     setVerified(true);
+     window.location.replace(verifiedDestination(status));
+    }else if(linkState==='incomplete-email-link'){
+     setMissingLinkToken(true);
+    }else if(linkState==='signup'&&status.required&&status.role==='OWNER'){
+     void submit('ensure',selection);
+    }
+   }catch{if(active)setError('Unable to check verification status. Please try again.');}
+  }
+  void checkStatus();
+  return()=>{active=false;};
  },[]);
  async function submit(action:'complete'|'resend'|'ensure',selectionOverride?:{plan:string;aiAddon:boolean}){
   setBusy(true);setError('');setMessage('');
   const selected=selectionOverride||billingSelection(billing.split('?')[1]||'');
-  try{const r=await fetch('/api/auth/email-verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(action==='complete'?{token}:{plan:selected.plan,aiAddon:selected.aiAddon})})});const b=await r.json();if(b.code==='ACCOUNT_MISMATCH')setMismatch(true);if(!r.ok)throw Error(b.error||'Unable to verify email.');setMessage(b.message);if(b.email)setEmail(b.email);if(action==='resend'&&b.sent){setToken('');const query=new URLSearchParams(window.location.search);query.delete('owner');window.history.replaceState(null,'',window.location.pathname+(query.size?'?'+query:''));}if(b.verified){setContinueTo(b.next||'/');setVerified(true);setToken('');if(signedIn)window.location.replace(verifiedDestination(b));}}
+  try{const r=await fetch('/api/auth/email-verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(action==='complete'?{token}:{plan:selected.plan,aiAddon:selected.aiAddon})})});const b=await r.json();if(b.code==='ACCOUNT_MISMATCH')setMismatch(true);if(!r.ok)throw Error(b.error||'Unable to verify email.');setMessage(b.message);if(b.email)setEmail(b.email);if(action==='resend'&&b.sent){setToken('');setMissingLinkToken(false);const query=new URLSearchParams(window.location.search);query.delete('owner');window.history.replaceState(null,'',window.location.pathname+(query.size?'?'+query:''));}if(b.verified){setContinueTo(b.next||'/');setVerified(true);setToken('');if(signedIn)window.location.replace(verifiedDestination(b));}}
   catch(e){setError(e instanceof Error?e.message:'Unable to connect. Please try again.');}finally{setBusy(false);}
  }
  async function switchAccount(){setError('');try{const r=await fetch('/api/auth/session',{method:'DELETE'});if(!r.ok)throw Error();window.history.replaceState(null,'',window.location.pathname+window.location.search+(token?'#token='+encodeURIComponent(token):''));window.location.reload();}catch{setError('Unable to sign out. Please try again.');}}
@@ -43,6 +85,7 @@ export default function EmailVerification(){
   {!mismatch&&!verified&&signedIn&&<button disabled={busy} onClick={()=>submit('resend')} className="verification-primary">Resend verification email</button>}
   {!mismatch&&verified&&<a href={signedIn?continueTo:'/login?next='+encodeURIComponent(signInNext||continueTo)} className="verification-primary">{signedIn?'Continue to Maia':'Sign in to continue'}</a>}
   {!signedIn&&!verified&&<p><a href="/login">Sign in</a> to request a new verification email.</p>}
+  {missingLinkToken&&!mismatch&&!verified&&<p className="verification-error" role="alert">The verification link opened without its code. Copy the full link from your latest Maia email into this browser. If it still opens here, request a new email and use the newest link.</p>}
   {message&&<p className="verification-notice" role="status">{message}</p>}{error&&<p className="verification-error" role="alert">{error}</p>}
   {!verified&&<div className="verification-trial"><strong>30 days free. No card required.</strong><p>Your trial starts after verification and keeps the plan you selected.</p></div>}
   <p className="verification-help">For the smoothest setup, open your email link in the browser where you signed up. Using another browser? Verify there, then sign in with the same email address.</p>
