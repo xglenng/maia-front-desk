@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {emailOrigin} from '../email-origin';
 import {setupAccountMatches,setupAccountPath,verificationLinkState} from '../setup-account';
+import {guidedSetupWelcomePath,verifiedStudioDestination} from '@/packages/onboarding/welcome';
 import {setupReturnPath} from '../setup-return';
 const owner='11111111-1111-4111-8111-111111111111';
 test('email links prefer the canonical Maia origin over the old service origin',()=>{
@@ -24,4 +25,13 @@ test('a missing email-link token takes the recovery path instead of normal signu
  assert.equal(verificationLinkState(null,''),'signup');
  assert.equal(verificationLinkState(owner,'synthetic-token'),'confirmation');
  assert.equal(verificationLinkState(null,'synthetic-token'),'confirmation');
+});
+
+test('verified studio owners reach the dashboard invitation while other destinations are preserved',()=>{
+ assert.equal(verifiedStudioDestination({required:true,role:'OWNER',next:'/'}),guidedSetupWelcomePath);
+ assert.equal(verifiedStudioDestination({required:true,role:'OWNER',next:'/settings/billing/card'}),'/settings/billing/card');
+ assert.equal(verifiedStudioDestination({required:true,role:'ARTIST',next:'/'}),'/');
+ assert.equal(verifiedStudioDestination({required:false,role:'OWNER',next:'/'}),'/');
+ assert.equal(setupReturnPath(guidedSetupWelcomePath),guidedSetupWelcomePath);
+ assert.equal(setupReturnPath(guidedSetupWelcomePath+'&next=//evil.example'),'/');
 });

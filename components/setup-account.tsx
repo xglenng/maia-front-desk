@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {guidedSetupWelcomePath} from '@/packages/onboarding/welcome';
 import {setupAccountMatches,setupAccountPath} from '@/packages/auth/setup-account';
 export default function SetupAccount(){
  const [state,setState]=useState('loading'),[error,setError]=useState(''),[next,setNext]=useState('');
@@ -14,7 +15,8 @@ export default function SetupAccount(){
    const data=await response.json();if(!response.ok)throw Error();
    if(!setupAccountMatches(owner,data.user)){setState('mismatch');return;}
    // Normal session gating still enforces verification and card setup at the destination.
-   const destination=data.access?.state==='ready'?'/onboarding':data.access?.next||'/verify-email';
+   if(data.access?.state==='ready'){window.location.replace(guidedSetupWelcomePath);return;}
+   const destination=data.access?.next||'/verify-email';
    const selection=new URLSearchParams(path.split('?')[1]);selection.delete('owner');
    window.location.replace(destination+(selection.size?'?'+selection:''));
   }catch{if(active){setState('error');setError('Unable to open this setup link. Check the link and try again.');}}}

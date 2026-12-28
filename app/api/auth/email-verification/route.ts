@@ -16,7 +16,7 @@ export async function POST(request:NextRequest){
    const current=await identity(request);
    if(current&&typeof body.token==='string'&&await verificationAccountMismatch(body.token,{ownerId:current.id,organizationId:current.organization_id}))return NextResponse.json({error:'This verification link belongs to a different Maia account. Sign out of the current account to continue.',code:'ACCOUNT_MISMATCH'},{status:409,headers});
    if(typeof body.token!=='string'||!await completeStudioEmailVerification(body.token,current?{ownerId:current.id,organizationId:current.organization_id}:undefined))return NextResponse.json({error:'This link is invalid or expired. Request a new verification email.'},{status:400,headers});
-   return NextResponse.json({verified:true,organizationId:current?.organization_id,role:current?.role,next:current?(await studioAccess(current.organization_id)).next:'/',message:'Email verified. You can now start your trial and activate messaging.'},{headers});
+   return NextResponse.json({verified:true,required:true,organizationId:current?.organization_id,role:current?.role,next:current?(await studioAccess(current.organization_id)).next:'/',message:'Email verified. You can now start your trial and activate messaging.'},{headers});
   }
   if(!['resend','ensure'].includes(body?.action))return NextResponse.json({error:'Invalid request'},{status:400,headers});
   const user=await identity(request);if(!user||user.role!=='OWNER')return NextResponse.json({error:'Studio owner sign-in required.'},{status:403,headers});

@@ -10,6 +10,7 @@ import NativeCalendar from '@/components/native-calendar';
 import { StripeBalance } from '@/components/stripe-balance';
 import ClientDirectory from '@/components/client-directory';
 import UiIcon from '@/components/ui-icon';
+import { GuidedSetupPrompt } from '@/components/guided-setup-prompt';
 import { ContinueSetupBanner } from '@/components/continue-setup-banner';
 import { BusinessManagerPanel } from '@/components/business-manager-panel';
 import { BusinessManagerLauncher } from '@/components/business-manager-launcher';
@@ -116,6 +117,7 @@ export default function Home() {
 
   return (
     <div className="app-shell">
+      {user?.role === 'OWNER' && user.organization_id && <GuidedSetupPrompt key={user.id+':'+user.organization_id} ownerId={user.id} organizationId={user.organization_id} />}
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark">✦</div><div><strong>MAIA</strong><span>AI Receptionist</span></div></div>
         <div className="artist-card"><div className="avatar">{artistInitials}</div><div><strong>{data?.artist.displayName ?? "Artist"}</strong><span>{data?.organization?.name ?? "Organization"}</span></div><select aria-label="Switch artist" value={selectedArtistId || data?.artist.id || artistOptions[0]?.id || ''} onChange={event => setSelectedArtistId(event.target.value)} disabled={loading || artistOptions.length < 2}>{artistOptions.map(artist => <option key={artist.id} value={artist.id}>{artist.displayName}</option>)}</select></div>
