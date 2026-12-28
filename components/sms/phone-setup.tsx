@@ -115,7 +115,13 @@ export default function TwilioSetupPage({embedded=false,onArtistChange}:{embedde
         <option value="">Select an artist</option>{artists.map(row => <option key={row.artist.id} value={row.artist.id}>{row.artist.displayName}{row.phoneNumber ? ` — ${row.phoneNumber.phoneNumber}` : " — no number"}</option>)}
       </select></label>
       {selected?.phoneNumber && <p style={{fontSize:13}}>Primary number: <strong>{selected.phoneNumber.phoneNumber}</strong> · {selected.phoneNumber.lifecycleRole === "TEMPORARY" ? "New number" : selected.phoneNumber.lifecycleRole} · {selected.phoneNumber.complianceStatus}</p>}
-      <div role="group" aria-label="Phone number setup option" style={{display:"flex",gap:10,marginTop:16}}><button type="button" style={{...button,background:choice==="new"?"#181716":"#fff",color:choice==="new"?"#fff":"#181716"}} aria-pressed={choice === "new"} onClick={()=>setChoice("new")}>New toll-free number</button><button type="button" style={{...button,background:choice==="port"?"#181716":"#fff",color:choice==="port"?"#fff":"#181716"}} aria-pressed={choice === "port"} onClick={()=>setChoice("port")}>Port existing number</button></div>
+      <fieldset style={{border:0,padding:0,margin:"16px 0 0"}}>
+        <legend>How would you like to set up your number?</legend>
+        <div style={{display:"flex",flexWrap:"wrap",gap:12,marginTop:8}}>
+          <label><input type="radio" name="phone-setup-option" checked={choice==="new"} onChange={()=>setChoice("new")}/> Use a new number</label>
+          <label><input type="radio" name="phone-setup-option" checked={choice==="port"} onChange={()=>setChoice("port")}/> Keep my existing number</label>
+        </div>
+      </fieldset>
     </section>
 
     {selected?.provisioned && selected.phoneNumber && <NumberConfirmation artistName={selected.artist.displayName} phoneNumber={selected.phoneNumber.phoneNumber} complianceStatus={selected.phoneNumber.complianceStatus} />}
