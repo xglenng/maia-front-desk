@@ -66,14 +66,34 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
    if(url.includes('/AvailablePhoneNumbers/US/TollFree.json?'))return Response.json({available_phone_numbers:[{phone_number:'+18885550124'}]});
    if(url.endsWith('/IncomingPhoneNumbers.json')){purchases++;assert.equal(new URLSearchParams(String(init?.body)).get('PhoneNumber'),'+18885550124');return Response.json({sid:newNumberSid,phone_number:'+18885550124'});}
    if(url.endsWith(`/Services/${newServiceSid}/PhoneNumbers`))return Response.json({phone_number_sid:newNumberSid});
+   if(url.includes('/IncomingPhoneNumbers/'+newNumberSid))return Response.json({sid:newNumberSid,account_sid:accountSid,phone_number:'+18885550124'});
+   if(url.endsWith(`/Services/${newServiceSid}/PhoneNumbers?PageSize=100`))return Response.json({phone_numbers:[{sid:newNumberSid}]});
+   if(url.includes('/Tollfree/Verifications?'))return Response.json({verifications:verification?[verification]:[],meta:{next_page_url:null}});
+   if(url.endsWith('/Tollfree/Verifications')&&init?.method==='POST'){
+    assert.equal(new URLSearchParams(String(init.body)).get('TollfreePhoneNumberSid'),newNumberSid);
+    creates++;
+    verification={sid:verificationSid,account_sid:accountSid,tollfree_phone_number_sid:newNumberSid,status:'PENDING_REVIEW'};
+    return Response.json(verification,{status:201});
+   }
    throw Error('Unexpected provisioning request');
   };
+  const managed={...submit,artistId:newArtist,action:'SET_UP'};
+  assert.equal((await POST(request('/api/twilio/toll-free','a',{...managed,confirmed:false}),undefined)).status,400);
+  assert.equal(requests.length,0,'Confirmation must precede provider calls');
+  const result=await POST(request('/api/twilio/toll-free','a',managed),undefined);
+  assert.equal(result.status,200,result.status!==200?await result.clone().text():'');
+  assert.equal((await result.json()).status,'TOLL_FREE_PENDING');
+  assert.equal(purchases,1);
+  assert.equal(creates,2);
+  assert.deepEqual((await local.query('SELECT phone_number,active,compliance_status FROM phone_numbers WHERE artist_id=$1',[newArtist])).rows[0],{phone_number:'+18885550124',active:false,compliance_status:'TOLL_FREE_PENDING'});
+  assert.equal((await POST(request('/api/twilio/toll-free','a',managed),undefined)).status,200);
+  assert.equal(purchases,1);
+  assert.equal(creates,2);
   const {POST:provision}=await import('../../../app/api/twilio/provision/route');
   const provisionInput={organizationId:org,artistId:newArtist};
-  const newNumber=await provision(request('/api/twilio/provision','a',provisionInput),undefined);assert.equal(newNumber.status,200,newNumber.status!==200?await newNumber.clone().text():'');
-  assert.equal((await newNumber.json()).numberType,'TOLL_FREE');assert.equal(purchases,1);
-  assert.deepEqual((await local.query('SELECT phone_number,active,compliance_status FROM phone_numbers WHERE artist_id=$1',[newArtist])).rows[0],{phone_number:'+18885550124',active:false,compliance_status:'TOLL_FREE_NOT_SUBMITTED'});
-  const callCount=requests.length;assert.equal((await provision(request('/api/twilio/provision','a',provisionInput),undefined)).status,200);assert.equal(requests.length,callCount);assert.equal(purchases,1);
+  const callCount=requests.length;
+  assert.equal((await provision(request('/api/twilio/provision','a',provisionInput),undefined)).status,200);
+  assert.equal(requests.length,callCount);
   assert.equal((await provision(request('/api/twilio/provision','a',{...provisionInput,areaCode:'303'}),undefined)).status,400);
  }finally{globalThis.fetch=previousFetch;keys.forEach((key,i)=>{if(prior[i]===undefined)delete process.env[key];else process.env[key]=prior[i];});}
 }
