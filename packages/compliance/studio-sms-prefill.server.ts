@@ -1,0 +1,73 @@
+import 'server-only';
+import { pool } from '@db';
+import { appBaseUrl } from '@/packages/consent';
+import { loadConsentForm } from '@/packages/consent/server';
+import { decryptComplianceSecret } from './secrets';
+
+type RegistrationDraft = {
+  legal_name: string;
+  website_url: string | null;
+  business_address: string | null;
+  address_line_1: string | null;
+  city: string | null;
+  region: string | null;
+  postal_code: string | null;
+  contact_first_name: string | null;
+  contact_last_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  has_saved_ein: boolean;
+};
+
+export async function loadStudioSmsPrefill(organizationId: string, artistId: string) {
+  const [form, result] = await Promise.all([
+    loadConsentForm(organizationId, artistId),
+    pool.query<RegistrationDraft>(`
+      SELECT coalesce(customer.legal_name, profile.business_name) AS legal_name,
+        profile.website_url, profile.business_address, profile.address_line_1,
+        profile.city, profile.region, profile.postal_code, profile.contact_first_name,
+        profile.contact_last_name, profile.contact_email, profile.contact_phone,
+        coalesce(profile.business_registration_type = 'EIN'
+          AND profile.business_registration_number_encrypted IS NOT NULL, false) AS has_saved_ein
+      FROM organizations studio
+      LEFT JOIN legal_customers customer ON customer.organization_id = studio.id
+      LEFT JOIN compliance_profiles profile ON profile.organization_id = studio.id
+      WHERE studio.id = $1
+    `, [organizationId]),
+  ]);
+  const draft = result.rows[0];
+  if (!form || !draft) return null;
+
+  const hosted = form.ready && form.hostedPoliciesReady && form.form?.mode === 'HOSTED';
+  const legalBase = `${appBaseUrl()}/legal/${encodeURIComponent(form.organizationSlug)}`;
+  return {
+    fields: {
+      BusinessName: draft.legal_name ?? '',
+      BusinessWebsite: draft.website_url ?? '',
+      BusinessStreetAddress: draft.address_line_1 ?? draft.business_address ?? '',
+      BusinessCity: draft.city ?? '',
+      BusinessStateProvinceRegion: draft.region ?? '',
+      BusinessPostalCode: draft.postal_code ?? '',
+      BusinessContactFirstName: draft.contact_first_name ?? '',
+      BusinessContactLastName: draft.contact_last_name ?? '',
+      BusinessContactEmail: draft.contact_email ?? '',
+      BusinessContactPhone: draft.contact_phone ?? '',
+      NotificationEmail: draft.contact_email ?? '',
+      PrivacyPolicyUrl: hosted ? `${legalBase}/privacy` : '',
+      TermsAndConditionsUrl: hosted ? `${legalBase}/terms` : '',
+    },
+    hasSavedEin: draft.has_saved_ein,
+    optInFormUrl: hosted ? form.publicUrl : null,
+    optInDisclosure: hosted ? form.form?.disclosureText : null,
+  };
+}
+
+export async function readSavedStudioEin(organizationId: string) {
+  const result = await pool.query<{ business_registration_number_encrypted: string }>(`
+    SELECT business_registration_number_encrypted FROM compliance_profiles
+    WHERE organization_id = $1 AND business_registration_type = 'EIN'
+      AND business_registration_number_encrypted IS NOT NULL
+  `, [organizationId]);
+  const encrypted = result.rows[0]?.business_registration_number_encrypted;
+  return encrypted ? decryptComplianceSecret(encrypted) : undefined;
+}

@@ -29,7 +29,7 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   throw Error('Unexpected provider request '+url);
  };
  try{
-  const {POST}=await import('../../../app/api/twilio/toll-free/route');
+  const {GET,POST}=await import('../../../app/api/twilio/toll-free/route');
   const payload={organizationId:org,artistId:tfArtist,action:'SYNC'};
   assert.equal((await POST(request('/api/twilio/toll-free','a',payload),undefined)).status,200);
   assert.equal((await POST(request('/api/twilio/toll-free','d',{...payload,organizationId:other}),undefined)).status,404);
@@ -71,6 +71,7 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
    if(url.includes('/Tollfree/Verifications?'))return Response.json({verifications:verification?[verification]:[],meta:{next_page_url:null}});
    if(url.endsWith('/Tollfree/Verifications')&&init?.method==='POST'){
     assert.equal(new URLSearchParams(String(init.body)).get('TollfreePhoneNumberSid'),newNumberSid);
+    assert.equal(new URLSearchParams(String(init.body)).get('BusinessRegistrationNumber'),savedEin);
     creates++;
     verification={sid:verificationSid,account_sid:accountSid,tollfree_phone_number_sid:newNumberSid,status:'PENDING_REVIEW'};
     return Response.json(verification,{status:201});
@@ -81,7 +82,26 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   assert.equal((await POST(request('/api/twilio/toll-free','a',{...managed,confirmed:false}),undefined)).status,400);
   await local.query("INSERT INTO artist_consent_forms(organization_id,artist_id,slug,disclosure_text) VALUES($1,$2,$3,'Synthetic consent')",[org,newArtist,'shared-'+newArtist]);
   await local.query("INSERT INTO legal_documents(organization_id,type,status,title,content,effective_date) SELECT $1,kind,'PUBLISHED',kind,'Synthetic policy',current_date FROM unnest(ARRAY['PRIVACY','TERMS']) AS kind",[org]);
-  const queued=await POST(request('/api/twilio/toll-free','a',managed),undefined);
+  const {encryptComplianceSecret}=await import('../../compliance/secrets');
+  const savedEin='843726591';
+  await local.query(`INSERT INTO compliance_profiles
+    (organization_id,business_name,business_address,contact_email,website_url,business_registration_number_encrypted)
+    VALUES($1,'Saved studio','123 Test Street','owner@example.test','https://studio.example.com',$2)
+    ON CONFLICT (organization_id) DO UPDATE SET business_registration_number_encrypted=excluded.business_registration_number_encrypted,
+    contact_email=excluded.contact_email,business_registration_type='EIN'`,[org,encryptComplianceSecret(savedEin)]);
+  const prefill=await GET(request('/api/twilio/toll-free?artistId='+newArtist,'a'),undefined);
+  assert.equal(prefill.status,200);
+  const draft=await prefill.json();
+  assert.equal(draft.fields.BusinessName,'Synthetic Studio LLC');
+  assert.equal(draft.fields.NotificationEmail,'owner@example.test');
+  assert.equal(draft.hasSavedEin,true);
+  assert.match(draft.optInFormUrl,/\/book\//);
+  assert.match(draft.fields.PrivacyPolicyUrl,/\/legal\/[^/]+\/privacy$/);
+  assert.equal(draft.optInDisclosure,'Synthetic consent');
+  assert.ok(!JSON.stringify(draft).includes(savedEin));
+  assert.equal((await GET(request('/api/twilio/toll-free?artistId='+newArtist,'d'),undefined)).status,404);
+  const savedEinPayload={...managed,details:{...details,BusinessRegistrationNumber:undefined}};
+  const queued=await POST(request('/api/twilio/toll-free','a',savedEinPayload),undefined);
   assert.equal(queued.status,202,queued.status!==202?await queued.clone().text():'');
   assert.equal((await queued.json()).status,'QUEUED');
   assert.equal(requests.length,0,'Owner confirmation queues setup without calling the provider');
