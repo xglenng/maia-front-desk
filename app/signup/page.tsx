@@ -202,7 +202,7 @@ export default function SignupPage() {
 
           <label style={{display:"block",marginBottom:16}}>
             <input type="checkbox" checked={managedTexting} onChange={event=>setManagedTexting(event.target.checked)} /> Set up texting for me
-            <small style={{display:"block"}}>After email verification, confirm your business and how clients opt in. Maia can then request your toll-free number and submit verification.</small>
+            <small style={{display:"block"}}>After email verification, confirm your business and how clients opt in. Maia can then request one shared toll-free number for your studio and submit verification.</small>
           </label>
           <button
             type="submit"

@@ -4,7 +4,7 @@ import { settingsArtistId } from "@/packages/studio/artist-selection";
 import { NumberConfirmation } from "./number-confirmation";
 import { useSession } from "@/components/session-gate";
 
-type ArtistStatus = { artist: { id: string; displayName: string }; provisioned: boolean; phoneNumber: { phoneNumber: string; active: boolean; complianceStatus: string; lifecycleRole: string } | null };
+type ArtistStatus = { artist: { id: string; displayName: string }; provisioned: boolean; shared?: boolean; phoneNumber: { phoneNumber: string; active: boolean; complianceStatus: string; lifecycleRole: string } | null };
 type PortRequest = { id: string; phoneNumber: string; status: string; numberType?: string | null; pinRequired: boolean; targetPortDate?: string | null; confirmedPortAt?: string | null; rejectionReasonCode?: string | null; rejectionReason?: string | null; supportTicketId?: string | null; lastStatusCheckedAt?: string | null };
 type Portability = { portable: boolean; phoneNumber: string; numberType?: string; pinRequired: boolean; reason?: string | null };
 
@@ -114,14 +114,14 @@ export default function TwilioSetupPage({embedded=false,onArtistChange}:{embedde
       <label style={label}>Artist<select required value={artistId} onChange={e => { setArtistId(e.target.value); setPortability(null); }} style={field}>
         <option value="">Select an artist</option>{artists.map(row => <option key={row.artist.id} value={row.artist.id}>{row.artist.displayName}{row.phoneNumber ? ` — ${row.phoneNumber.phoneNumber}` : " — no number"}</option>)}
       </select></label>
-      {selected?.phoneNumber && <p style={{fontSize:13}}>Primary number: <strong>{selected.phoneNumber.phoneNumber}</strong> · {selected.phoneNumber.lifecycleRole === "TEMPORARY" ? "New number" : selected.phoneNumber.lifecycleRole} · {selected.phoneNumber.complianceStatus}</p>}
-      <fieldset style={{border:0,padding:0,margin:"16px 0 0"}}>
+      {selected?.phoneNumber && <p style={{fontSize:13}}>{selected.shared ? "Shared studio number:" : "Primary number:"} <strong>{selected.phoneNumber.phoneNumber}</strong> · {selected.phoneNumber.lifecycleRole === "TEMPORARY" ? "New number" : selected.phoneNumber.lifecycleRole} · {selected.phoneNumber.complianceStatus}</p>}
+      {!selected?.shared && <fieldset style={{border:0,padding:0,margin:"16px 0 0"}}>
         <legend>How would you like to set up your number?</legend>
         <div style={{display:"flex",flexWrap:"wrap",gap:12,marginTop:8}}>
           <label><input type="radio" name="phone-setup-option" checked={choice==="new"} onChange={()=>setChoice("new")}/> Use a new number</label>
           <label><input type="radio" name="phone-setup-option" checked={choice==="port"} onChange={()=>setChoice("port")}/> Keep my existing number</label>
         </div>
-      </fieldset>
+      </fieldset>}
     </section>
 
     {selected?.provisioned && selected.phoneNumber && <NumberConfirmation artistName={selected.artist.displayName} phoneNumber={selected.phoneNumber.phoneNumber} complianceStatus={selected.phoneNumber.complianceStatus} />}
@@ -138,7 +138,7 @@ export default function TwilioSetupPage({embedded=false,onArtistChange}:{embedde
       {selected?.provisioned && <p>This artist already has a number. Refresh phone status if it was recently removed.</p>}
     </form>}
 
-    {choice === "port" && <>
+    {choice === "port" && !selected?.shared && <>
       <section style={card}><h2 style={{marginTop:0}}>Move the existing business number</h2>
         {!selected?.provisioned && <p style={{color:"#8f2f22"}}>Create a new number first to use during the carrier transfer.</p>}
         {selected?.provisioned && !["APPROVED","MOCK_APPROVED"].includes(selected.phoneNumber?.complianceStatus || "") && <p style={{color:"#8f2f22"}}>Complete messaging verification and test the new number before beginning the port.</p>}

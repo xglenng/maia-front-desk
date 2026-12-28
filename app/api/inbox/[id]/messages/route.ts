@@ -1,3 +1,4 @@
+import {resolveArtistSmsNumber} from '@/packages/integrations/studio-sms-routing.server';
 import { approvedEstimateReply } from '@/packages/ai/src/reply-format';
 import { getConversationQuote } from '@/packages/inbox/quote-state.server';
 import { services } from '@db/schema';
@@ -10,7 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@db/index";
-import { channelConnections, conversationEvents, conversations, messages, phoneNumbers, twilioAccounts } from "@db/schema";
+import { channelConnections, conversationEvents, conversations, messages, twilioAccounts } from "@db/schema";
 import { decryptSecret, sendSms } from "@integrations/twilio";
 import { decryptComplianceSecret } from "@/packages/compliance/secrets";
 import { isMetaAuthError, sendMetaMessage, withinSocialReplyWindow } from "@channels/meta";
@@ -47,10 +48,11 @@ async function handlePOST(request: NextRequest, { params }: Context) {
   let providerStatus = "sent";
   let providerMetadata: Record<string, unknown>;
   if (conversation.channel === "SMS") {
+    if (conversation.externalParticipantId === "studio-sms-review") return NextResponse.json({error:"Assign this shared SMS conversation before replying."},{status:409});
     const blocked = smsReplyBlockReason(client, conversation.lastInboundAt);
     if (blocked || !client.phone) return NextResponse.json({ error: blocked ?? "This client needs a phone number." }, { status: 409 });
     if (client.smsOptIn && !await hasScopedSmsConsent({ organizationId: access.user.organization_id, artistId: conversation.artistId, clientId: client.id, phone: client.phone })) return NextResponse.json({ error: "This client has no recorded SMS consent for this artist." }, { status: 409 });
-    const [number] = await db.select().from(phoneNumbers).where(and(eq(phoneNumbers.organizationId, access.user.organization_id), eq(phoneNumbers.artistId, conversation.artistId), eq(phoneNumbers.isPrimary, true), eq(phoneNumbers.active, true))).limit(1);
+    const number = await resolveArtistSmsNumber(access.user.organization_id, conversation.artistId);
     if (!number || !["APPROVED", "MOCK_APPROVED"].includes(number.complianceStatus)) return NextResponse.json({ error: "Outbound SMS is disabled until the artist's primary number and A2P campaign are active." }, { status: 409 });
     const [account] = number.twilioAccountId ? await db.select().from(twilioAccounts).where(and(eq(twilioAccounts.id, number.twilioAccountId), eq(twilioAccounts.organizationId, access.user.organization_id), eq(twilioAccounts.status, "ACTIVE"))) : [];
     if (!account) return NextResponse.json({ error: "Twilio is not configured for this artist." }, { status: 409 });

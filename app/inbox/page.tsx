@@ -42,6 +42,7 @@ type Detail = {
   quote?: { revisionId?: string; action: string; serviceId: string; priceCents: number; durationMinutes: number; bookingId?: string; startsAt?: string };
   invoiceServices: Array<{id:string;name:string}>;
   quoteServices: Array<{ id: string; name: string; durationMinutes: number; basePriceCents: number | null }>;
+  sharedSmsArtists?: Array<{id:string;name:string}>;
   conversation: InboxItem & { humanTakeoverAt: string | null; externalParticipantId: string | null };
   artist: { id: string; displayName: string; calendarColor: string | null; aiMode: string; requiresSupervisorApproval: boolean };
   draft?: { id: string; body: string } | null;
@@ -468,6 +469,24 @@ export default function InboxPage() {
         <button className="conversation-back" onClick={() => { setMobileConversationOpen(false); setSelectedId(null); setDraft(""); setEstimateRevisionId(null); }}>← Conversations</button>
         {!detail || detail.conversation.id !== selectedId ? <div className="chat-placeholder"><div>◌</div><h2>{selectedId ? "Loading conversation…" : "Select a conversation"}</h2><p>Messages and takeover controls will appear here.</p></div> : <>
           <header className="chat-header">
+            {detail.conversation.externalParticipantId === 'studio-sms-review' && detail.conversation.channel === 'SMS' && <div>
+              <strong>Shared SMS needs an artist</strong>
+              {Boolean(detail.sharedSmsArtists?.length) && <label> Assign to
+                <select aria-label="Assign shared SMS to an artist" value="" disabled={working} onChange={async event=>{
+                  const artistId=event.target.value;
+                  if(!artistId||!selectedId)return;
+                  setWorking(true);
+                  try{
+                    await json(await fetch(`/api/inbox/${selectedId}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'ASSIGN_SHARED_SMS',artistId})}));
+                    await Promise.all([loadDetail(selectedId,false),loadList()]);
+                  }catch(error){setError(error instanceof Error?error.message:'Could not assign this conversation.');}
+                  finally{setWorking(false);}
+                }}>
+                  <option value="">Choose an artist</option>
+                  {detail.sharedSmsArtists?.map(artist=><option key={artist.id} value={artist.id}>{artist.name}</option>)}
+                </select>
+              </label>}
+            </div>}
             <div className="chat-person" style={{borderLeft:`4px solid ${artistColor(detail.artist.id,detail.artist.calendarColor)}`,paddingLeft:12}}><span className="thread-avatar large">{initials(detail.client.name)}</span><div><h2>{detail.client.name}</h2><p>{detail.conversation.channel === "SMS" ? detail.client.phone ?? "No phone" : detail.conversation.channel === 'WEBSITE' ? 'Website request' : `${detail.conversation.channel} · ${detail.conversation.externalParticipantId ?? "Unknown sender"}`} · {detail.artist.displayName}</p></div></div>
             <div className="chat-actions">
               <span className={`mode-badge ${detail.conversation.mode.toLowerCase()}`}>{detail.conversation.status === "BOOKING_LINKED" ? "Booked" : detail.conversation.status === "QUOTE_APPROVED" ? "Estimate approved" : detail.conversation.status === "AWAITING_QUOTE" ? "Awaiting quote" : detail.conversation.mode === "AI" ? detail.conversation.replyMode === 'DRAFT' ? 'AI drafting' : "AI responding" : detail.conversation.mode === "HUMAN" ? "AI off" : "Closed"}</span>

@@ -1,0 +1,82 @@
+import 'server-only';
+import { pool } from '@db';
+import { loadConsentForm } from '@/packages/consent/server';
+import { requireStudioAccess } from '@/packages/billing/access.server';
+import { decryptSecret, encryptSecret } from '@/packages/integrations/twilio';
+import { resolveLegalCustomerAccount } from './legal-customer.server';
+import { tollFreeInput } from './toll-free-input';
+import { processTollFreeVerification } from './toll-free-verification.server';
+import type { z } from 'zod';
+
+type Details = z.infer<typeof tollFreeInput>;
+
+export async function queueStudioSmsSetup(input: { organizationId: string; artistId: string; ownerId: string; details: Details }) {
+  await requireStudioAccess(input.organizationId);
+  await resolveLegalCustomerAccount(input.organizationId);
+  const form = await loadConsentForm(input.organizationId, input.artistId);
+  if (!form?.ready || !form.hostedPoliciesReady || form.form?.mode !== 'HOSTED') throw Error('Publish both studio policies and prepare the hosted SMS opt-in form first.');
+  const result = await pool.query<{status: string}>(`
+    INSERT INTO studio_sms_setups (organization_id, artist_id, confirmed_by, details_encrypted)
+    VALUES ($1,$2,$3,$4)
+    ON CONFLICT (organization_id) DO NOTHING RETURNING status
+  `, [input.organizationId, input.artistId, input.ownerId, encryptSecret(JSON.stringify(input.details))]);
+  return result.rows[0]?.status ?? (await getStudioSmsSetup(input.organizationId))?.status;
+}
+
+export async function getStudioSmsSetup(organizationId: string) {
+  const result = await pool.query<{status: string; phone_number: string | null}>(`
+    SELECT setup.status, number.phone_number FROM studio_sms_setups setup
+    LEFT JOIN phone_numbers number ON number.id=setup.phone_number_id AND number.organization_id=setup.organization_id
+    WHERE setup.organization_id=$1
+  `, [organizationId]);
+  return result.rows[0] ?? null;
+}
+
+export async function processStudioSmsSetups() {
+  if (process.env.MAIA_STAGING_ISOLATED === '1' || process.env.TWILIO_PROVISION_MODE === 'mock' ||
+      process.env.TWILIO_COMPLIANCE_MODE === 'mock') return 0;
+  await pool.query(`
+    UPDATE studio_sms_setups SET status='ACTION_REQUIRED', updated_at=now()
+    WHERE status='PROCESSING' AND updated_at < now()-interval '15 minutes'
+  `);
+  const jobs = await pool.query<{organization_id:string; artist_id:string; details_encrypted:string|null; idempotent_sync:boolean}>(`
+    WITH next AS (
+      SELECT organization_id, status FROM studio_sms_setups
+      WHERE status IN ('QUEUED','PENDING_REVIEW') AND next_check_at <= now()
+      ORDER BY next_check_at LIMIT 3 FOR UPDATE SKIP LOCKED
+    )
+    UPDATE studio_sms_setups setup SET status='PROCESSING',updated_at=now()
+    FROM next WHERE setup.organization_id=next.organization_id
+    RETURNING setup.organization_id,setup.artist_id,setup.details_encrypted,(next.status='PENDING_REVIEW') AS idempotent_sync
+  `);
+  await Promise.all(jobs.rows.map(async job => {
+    const organizationId = job.organization_id;
+    try {
+      await requireStudioAccess(organizationId);
+      const form = await loadConsentForm(organizationId, job.artist_id);
+      if (!form?.ready || !form.hostedPoliciesReady || form.form?.mode !== 'HOSTED') throw Error('Public consent setup needs review.');
+      const details = job.idempotent_sync ? undefined : tollFreeInput.parse(JSON.parse(decryptSecret(job.details_encrypted!)));
+      const response = await processTollFreeVerification(new Request('http://localhost/api/twilio/toll-free', {
+        method: 'POST',
+        body: JSON.stringify({ organizationId, artistId: job.artist_id, action: job.idempotent_sync ? 'SYNC' : 'SET_UP', details, confirmed: true }),
+      }));
+      if (!response.ok) throw Error('Twilio setup needs review.');
+      const {status,phoneNumber} = await response.json();
+      const next = status === 'APPROVED' ? 'APPROVED' : status === 'TOLL_FREE_PENDING' ? 'PENDING_REVIEW' : 'ACTION_REQUIRED';
+      const updated = await pool.query(`
+        UPDATE studio_sms_setups setup SET status=$2, phone_number_id=number.id, details_encrypted=NULL,
+          next_check_at=now()+interval '5 minutes',updated_at=now()
+        FROM phone_numbers number
+        WHERE setup.organization_id=$1 AND setup.status='PROCESSING' AND number.organization_id=setup.organization_id
+          AND number.artist_id=setup.artist_id AND number.phone_number=$3 AND number.is_primary AND number.provider='twilio'
+      `, [organizationId,next,phoneNumber]);
+      if (!updated.rowCount) throw Error('SMS sender mapping requires review.');
+    } catch {
+      await pool.query(`
+        UPDATE studio_sms_setups SET status='ACTION_REQUIRED',details_encrypted=NULL,updated_at=now()
+        WHERE organization_id=$1 AND status='PROCESSING'
+      `, [organizationId]);
+    }
+  }));
+  return jobs.rowCount ?? 0;
+}

@@ -4,7 +4,7 @@ import { useSession } from "@/components/session-gate";
 
 type Artist = { id: string; displayName: string };
 type ConsentMode = "HOSTED" | "EXTERNAL" | "INBOUND_SMS_CONFIRMATION";
-type FormData = { form: { id: string; mode: ConsentMode; externalUrl?: string | null; publicCallToActionUrl?: string | null; externalVerifiedAt?: string | null; inboundFlowVerifiedAt?: string | null; disclosureText: string; confirmationText?: string | null } | null; publicUrl: string | null; ready: boolean; artistName: string; organizationName: string; organizationSlug: string };
+type FormData = { form: { id: string; mode: ConsentMode; externalUrl?: string | null; publicCallToActionUrl?: string | null; externalVerifiedAt?: string | null; inboundFlowVerifiedAt?: string | null; disclosureText: string; confirmationText?: string | null } | null; publicUrl: string | null; ready: boolean; hostedPoliciesReady?: boolean; artistName: string; organizationName: string; organizationSlug: string };
 const field = { width: "100%", boxSizing: "border-box" as const, padding: 12, border: "1px solid #d9d3cc", borderRadius: 8, font: "inherit" };
 const card = { background: "white", border: "1px solid #e4dfda", borderRadius: 12, padding: 22, marginTop: 16 };
 
@@ -42,7 +42,8 @@ export default function ConsentFormsPage({embedded=false}:{embedded?:boolean}={}
     : null;
   return <Container style={{ maxWidth: 850, margin: "0 auto", padding: embedded ? "0" : "40px 20px 80px", color: "#181716" }}>{!embedded&&<a href="/settings/sms">← SMS setup</a>}<Heading>SMS consent workflow</Heading><p>Configure how each artist obtains and records permission for appointment-related text messages.</p>
     <section style={card}><label style={{ display: "grid", gap: 7, fontWeight: 700 }}>Artist<select style={field} value={artistId} onChange={event => { setArtistId(event.target.value); setData(null); void load(event.target.value); }}><option value="">Choose an artist</option>{artists.map(artist => <option key={artist.id} value={artist.id}>{artist.displayName}</option>)}</select></label></section>
-    {data?.form && <section style={card}><h2 style={{ marginTop: 0 }}>{data.artistName}</h2><p>Status: <strong>{data.ready ? "Ready for Twilio review" : "Action required"}</strong></p>
+    {data?.hostedPoliciesReady === false && <p>Publish your studio’s Privacy Policy and SMS Terms before using the hosted opt-in form for Twilio verification. <a href="/compliance">Open business information and legal pages →</a></p>}
+    {data?.form && <section style={card}><h2 style={{ marginTop: 0 }}>{data.artistName}</h2><p>Status: <strong>{data.ready && data.hostedPoliciesReady !== false ? "Ready for Twilio review" : "Action required"}</strong></p>
       {websiteUrl && <p><a href={websiteUrl}>Open Maia-hosted studio website →</a></p>}
       <label style={{ display: "grid", gap: 7, fontWeight: 700 }}>Consent method<select value={mode} onChange={event => { setMode(event.target.value as ConsentMode); setAttested(false); }} style={field}><option value="INBOUND_SMS_CONFIRMATION">Client texts first, then replies YES (recommended for this studio)</option><option value="HOSTED">Maia-hosted booking form checkbox</option><option value="EXTERNAL">Verified external form checkbox</option></select></label>
       {mode === "HOSTED" && <div><p><strong>Public opt-in URL</strong></p>{previewUrl ? <><p><a href={previewUrl}>Preview public opt-in form →</a></p><p style={{ overflowWrap: "anywhere" }}>{data.publicUrl}</p></> : <p>Save the hosted consent method to get its public link.</p>}<p>The checkbox is separate, optional, and unchecked by default. Booking still works without SMS consent.</p></div>}

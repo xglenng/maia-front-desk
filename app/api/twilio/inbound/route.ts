@@ -1,3 +1,5 @@
+import {sharedSmsArtist} from '@/packages/integrations/studio-sms-routing';
+import {isSharedSmsNumber,sharedSmsConversationArtists} from '@/packages/integrations/studio-sms-routing.server';
 import {studioAccess} from '@/packages/billing/access.server';
 import { reopenAfterClientMessage } from '@/packages/inbox/inbound-reopen.server';
 import { incomingTwilioAttachments, type TwilioAttachment } from '@/packages/inbox/twilio-media-policy';
@@ -170,23 +172,43 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const surface = await loadConsentSurface(number.organizationId, number.artistId);
   const [profile] = await db.select().from(complianceProfiles).where(eq(complianceProfiles.organizationId, number.organizationId)).limit(1);
 
   let [client] = await db.select().from(clients).where(and(eq(clients.organizationId, number.organizationId), eq(clients.phone, from))).limit(1);
   if (!client) {
     [client] = await db.insert(clients).values({ organizationId: number.organizationId, firstName: params.ProfileName?.split(' ')[0] || 'SMS', lastName: params.ProfileName?.split(' ').slice(1).join(' ') || null, phone: from, ...inboundOnlyConsentState() }).returning();
   }
-  const [conversation] = await db.select().from(conversations).where(and(eq(conversations.organizationId, number.organizationId), eq(conversations.artistId, number.artistId), eq(conversations.clientId, client.id), eq(conversations.channel, 'SMS'))).orderBy(sql`${conversations.lastMessageAt} DESC NULLS LAST`, desc(conversations.createdAt)).limit(1);
-  let conv = conversation ?? (await db.insert(conversations).values({ organizationId: number.organizationId, artistId: number.artistId, clientId: client.id, channel: 'SMS', status: 'OPEN', aiEnabled: true, lastMessageAt: new Date() }).returning())[0];
-
   const action = smsKeywordAction(text);
+  const shared = await isSharedSmsNumber(number.organizationId, number.id);
+  const routing = shared
+    ? sharedSmsArtist(await sharedSmsConversationArtists(number.organizationId, client.id, to), number.artistId)
+    : { artistId: number.artistId, needsReview: false };
+  const {artistId} = routing;
+  const reviewKey = "studio-sms-review";
+  const surface = await loadConsentSurface(number.organizationId, artistId);
+  const [conversation] = await db.select().from(conversations).where(and(
+    eq(conversations.organizationId, number.organizationId), eq(conversations.artistId, artistId),
+    eq(conversations.clientId, client.id), eq(conversations.channel, 'SMS'),
+    ...(shared ? [
+      eq(conversations.status, 'OPEN'),
+      routing.needsReview ? eq(conversations.externalParticipantId, reviewKey)
+        : sql`${conversations.externalParticipantId} IS DISTINCT FROM ${reviewKey}`,
+    ] : []),
+  )).orderBy(sql`${conversations.lastMessageAt} DESC NULLS LAST`, desc(conversations.createdAt)).limit(1);
+  let conv = conversation ?? (await db.insert(conversations).values({
+    organizationId: number.organizationId, artistId, clientId: client.id, channel: 'SMS', status: 'OPEN',
+    aiEnabled: !routing.needsReview, externalParticipantId: routing.needsReview ? reviewKey : null, lastMessageAt: new Date(),
+  }).returning())[0];
+  if (routing.needsReview && action !== 'STOP' && action !== 'HELP') {
+    await recordInbound(conv.id, text, params.MessageSid, to, new Date(), attachments);
+    return xmlResponse();
+  }
   logInbound('keyword_branch_selected', { branch: action || 'NON_KEYWORD', to: maskedPhone(to) });
   const upper = text.toUpperCase();
   const now = new Date();
   const twilioHandledKeyword = (params.OptOutType || '').trim().toUpperCase();
   const consentSurfaceReady = Boolean(surface?.form && isConsentFormReady(surface.form));
-  const scopedOptedIn = await hasScopedSmsConsent({ organizationId: number.organizationId, artistId: number.artistId, clientId: client.id, phone: from });
+  const scopedOptedIn = await hasScopedSmsConsent({ organizationId: number.organizationId, artistId, clientId: client.id, phone: from });
   const scopedOptedOut = client.smsConsentStatus === 'OPTED_OUT' || (!scopedOptedIn && await hasStudioSmsOptOutHistory({ organizationId: number.organizationId, clientId: client.id }));
   const startDecision = inboundConsentDecision({ action, mode: surface?.form.mode || 'HOSTED', optedIn: scopedOptedIn, optedOut: scopedOptedOut, pendingConfirmation: false, consentSurfaceReady });
   if (!client.smsOptIn && client.smsConsentStatus !== 'OPTED_OUT' && client.smsConsentStatus !== 'INBOUND_ONLY') {
@@ -195,9 +217,13 @@ export async function POST(request: NextRequest) {
 
   if (action === 'STOP') {
     await recordInbound(conv.id, text, params.MessageSid, to, now, attachments);
-    await cancelUndeliveredAiResponses(conv.id, 'SMS_OPT_OUT');
+    if (shared) {
+      const threads = await db.select({id: conversations.id}).from(conversations).where(and(
+        eq(conversations.organizationId, number.organizationId), eq(conversations.clientId, client.id), eq(conversations.channel, 'SMS'),
+      ));
+      await Promise.all(threads.map(thread => cancelUndeliveredAiResponses(thread.id, 'SMS_OPT_OUT')));
+    } else await cancelUndeliveredAiResponses(conv.id, 'SMS_OPT_OUT');
     conv = { ...conv, lastInboundAt: now, lastMessageAt: now };
-  if((await studioAccess(number.organizationId)).state!=='ready')return xmlResponse();
     await revokeStudioSmsConsent({ organizationId: number.organizationId, clientId: client.id, phone: from });
     const pending = await pendingConfirmation(conv.id);
     if (pending.message) {
@@ -205,6 +231,7 @@ export async function POST(request: NextRequest) {
       const confirmation = metadata.consentConfirmation && typeof metadata.consentConfirmation === 'object' ? metadata.consentConfirmation as Record<string, unknown> : {};
       await db.update(messages).set({ metadata: { ...metadata, consentConfirmation: { ...confirmation, status: 'CANCELLED' } } }).where(eq(messages.id, pending.message.id));
     }
+    if((await studioAccess(number.organizationId)).state!=='ready')return xmlResponse();
     // Twilio is expected to send its configured opt-out reply when it supplies OptOutType; Maia replies only when Twilio did not.
     if (twilioHandledKeyword !== 'STOP') await recordOutbound(conv.id, from, to, surface?.organization.name ? optOutConfirmation(surface.organization.name) : 'You have been opted out of SMS messages. Reply START to opt back in.', account ? { accountSid: account.accountSid, authToken } : undefined, 'STOP', number.twilioMessagingServiceSid);
     return xmlResponse();
@@ -229,7 +256,7 @@ export async function POST(request: NextRequest) {
       await db.update(messages).set({ metadata: { ...metadata, consentConfirmation: { ...confirmation, status: 'CANCELLED' } } }).where(eq(messages.id, pending.message.id));
     }
     if (surface?.form && isConsentFormReady(surface.form)) {
-      await recordInboundConsent({ organizationId: number.organizationId, artistId: number.artistId, clientId: client.id, phone: from, studioPhone: to, messageSid: params.MessageSid, form: surface.form, organizationSlug: surface.organization.slug, keyword: upper, source: 'INBOUND_KEYWORD', disclosureText: inboundSubscriptionConfirmation(surface.organization.name) });
+      await recordInboundConsent({ organizationId: number.organizationId, artistId, clientId: client.id, phone: from, studioPhone: to, messageSid: params.MessageSid, form: surface.form, organizationSlug: surface.organization.slug, keyword: upper, source: 'INBOUND_KEYWORD', disclosureText: inboundSubscriptionConfirmation(surface.organization.name) });
     }
     if (twilioHandledKeyword !== 'START') await recordOutbound(conv.id, from, to, inboundSubscriptionConfirmation(surface?.organization.name || artist.displayName), account ? { accountSid: account.accountSid, authToken } : undefined, 'START', number.twilioMessagingServiceSid);
     return xmlResponse();
@@ -246,7 +273,7 @@ export async function POST(request: NextRequest) {
       ? await pendingConfirmation(conv.id)
       : { message: undefined, confirmation: undefined };
     const scope = surface?.form ? {
-      organizationId: number.organizationId, artistId: number.artistId, clientId: client.id,
+      organizationId: number.organizationId, artistId, clientId: client.id,
       consentFormId: surface.form.id, phone: from, studioPhone: to
     } : null;
     const validPending = Boolean(scope && pendingSmsConfirmationMatches(pending.confirmation, scope));
@@ -259,7 +286,7 @@ export async function POST(request: NextRequest) {
       const metadata = pending.message.metadata && typeof pending.message.metadata === 'object' ? pending.message.metadata as Record<string, unknown> : {};
       const confirmation = metadata.consentConfirmation && typeof metadata.consentConfirmation === 'object' ? metadata.consentConfirmation as Record<string, unknown> : {};
       await db.update(messages).set({ metadata: { ...metadata, consentConfirmation: { ...confirmation, status: 'CONFIRMED', confirmedAt: now.toISOString() } } }).where(eq(messages.id, pending.message.id));
-      await recordInboundConsent({ organizationId: number.organizationId, artistId: number.artistId, clientId: client.id, phone: from, studioPhone: to, messageSid: params.MessageSid, form: surface.form, organizationSlug: surface.organization.slug, keyword: upper, source: 'INBOUND_SMS_CONFIRMATION', disclosureText: pending.message.content });
+      await recordInboundConsent({ organizationId: number.organizationId, artistId, clientId: client.id, phone: from, studioPhone: to, messageSid: params.MessageSid, form: surface.form, organizationSlug: surface.organization.slug, keyword: upper, source: 'INBOUND_SMS_CONFIRMATION', disclosureText: pending.message.content });
       await recordOutbound(conv.id, from, to, inboundSubscriptionConfirmation(surface.organization.name), account ? { accountSid: account.accountSid, authToken } : undefined, 'YES_CONFIRMED', number.twilioMessagingServiceSid);
     } else if (!client.smsOptIn && client.smsConsentStatus !== 'OPTED_OUT') {
       await recordOutbound(conv.id, from, to, `${surface?.organization.name || artist.displayName}: No SMS confirmation is pending. Send your question or text START to opt in.`, account ? { accountSid: account.accountSid, authToken } : undefined, 'YES_REJECTED', number.twilioMessagingServiceSid);
@@ -272,7 +299,7 @@ export async function POST(request: NextRequest) {
   const pending = surface?.form.mode === 'INBOUND_SMS_CONFIRMATION' && isConsentFormReady(surface.form)
     ? await pendingConfirmation(conv.id)
     : { message: undefined, confirmation: undefined };
-  const scope = surface?.form ? { organizationId: number.organizationId, artistId: number.artistId, clientId: client.id, consentFormId: surface.form.id, phone: from, studioPhone: to } : null;
+  const scope = surface?.form ? { organizationId: number.organizationId, artistId, clientId: client.id, consentFormId: surface.form.id, phone: from, studioPhone: to } : null;
   const validPending = Boolean(scope && pendingSmsConfirmationMatches(pending.confirmation, scope));
   const decision = inboundConsentDecision({ action, mode: surface?.form.mode || 'HOSTED', optedIn: scopedOptedIn, optedOut: scopedOptedOut, pendingConfirmation: validPending, consentSurfaceReady });
   if (decision === 'SUPPRESS') return xmlResponse();
@@ -281,7 +308,7 @@ export async function POST(request: NextRequest) {
 
     const confirmationRequest = inboundConfirmationRequest(surface.organization.name);
     const confirmationState = {
-      status: 'PENDING', organizationId: number.organizationId, artistId: number.artistId,
+      status: 'PENDING', organizationId: number.organizationId, artistId,
       clientId: client.id, consentFormId: surface.form.id, phone: from, studioPhone: to,
       expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString()
     };
@@ -308,16 +335,16 @@ export async function POST(request: NextRequest) {
   if (!shouldRunAi(conv)) return xmlResponse();
   const delaySeconds = aiResponseDelaySeconds('SMS', artist);
   if (delaySeconds > 0) {
-    await enqueueAiResponse({ organizationId: number.organizationId, artistId: number.artistId, clientId: client.id, conversationId: conv.id, channel: 'SMS', latestInboundMessageId: latestInbound.messageId, latestInboundVersion: latestInbound.inboundVersion, delaySeconds, now });
+    await enqueueAiResponse({ organizationId: number.organizationId, artistId, clientId: client.id, conversationId: conv.id, channel: 'SMS', latestInboundMessageId: latestInbound.messageId, latestInboundVersion: latestInbound.inboundVersion, delaySeconds, now });
     return xmlResponse();
   }
-  const { context } = await resolveVerifiedChannelMaiaAgentContext({ organizationId: number.organizationId, artistId: number.artistId, clientId: client.id, conversationId: conv.id }, 'SMS');
+  const { context } = await resolveVerifiedChannelMaiaAgentContext({ organizationId: number.organizationId, artistId, clientId: client.id, conversationId: conv.id }, 'SMS');
   const aiData = await runMaiaAgent(context, { message: text, messageAlreadyStored: true });
   if ('error' in aiData && (aiData.mode === 'HUMAN' || aiData.mode === 'CLOSED')) return new NextResponse('<Response></Response>', { headers: { 'Content-Type': 'text/xml' } });
   if ('error' in aiData || !aiData.reply) return new NextResponse('AI processing failed', { status: 500 });
   if (aiData.draft) return xmlResponse();
   if (!await autoReplyStillAllowed(context)) return xmlResponse();
-  if (await hasScopedSmsConsent({ organizationId: number.organizationId, artistId: number.artistId, clientId: client.id, phone: from }) ||
+  if (await hasScopedSmsConsent({ organizationId: number.organizationId, artistId, clientId: client.id, phone: from }) ||
       (!scopedOptedOut && !await hasStudioSmsOptOutHistory({ organizationId: number.organizationId, clientId: client.id }))) {
     const sent = await sendInboundReply(from, to, aiData.reply, account ? { accountSid: account.accountSid, authToken } : undefined, 'AI_REPLY', number.twilioMessagingServiceSid, aiData.messageId);
     if (aiData.messageId) await db.update(messages).set({

@@ -1,6 +1,6 @@
 import { db } from "@db";
 import { and, eq, sql } from "drizzle-orm";
-import { artistConsentForms, artists, organizations, clients, smsConsentEvidence, conversations, messages } from "@db/schema";
+import { artistConsentForms, artists, organizations, legalDocuments, clients, smsConsentEvidence, conversations, messages } from "@db/schema";
 import { appBaseUrl, consentDisclosure, formOptInUrl, isConsentFormReady, slugifyName, smsConfirmationText } from ".";
 
 export async function loadConsentForm(organizationId: string, artistId: string) {
@@ -10,8 +10,15 @@ export async function loadConsentForm(organizationId: string, artistId: string) 
     .leftJoin(artistConsentForms, and(eq(artistConsentForms.artistId, artists.id), eq(artistConsentForms.organizationId, artists.organizationId)))
     .where(and(eq(artists.organizationId, organizationId), eq(artists.id, artistId))).limit(1);
   if (!row) return null;
+  const published = row.form?.mode === "HOSTED"
+    ? await db.select({ type: legalDocuments.type }).from(legalDocuments)
+      .where(and(eq(legalDocuments.organizationId, organizationId), eq(legalDocuments.status, "PUBLISHED")))
+    : [];
+  const hostedPoliciesReady = row.form?.mode !== "HOSTED"
+    || (published.some(doc => doc.type === "PRIVACY") && published.some(doc => doc.type === "TERMS"));
   return {
     ...row,
+    hostedPoliciesReady,
     ready: isConsentFormReady(row.form),
     publicUrl: row.form ? formOptInUrl(row.form, appBaseUrl(), row.organizationSlug) : null
   };

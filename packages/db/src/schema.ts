@@ -1094,6 +1094,23 @@ export const phoneNumbers = pgTable("phone_numbers", {
   tenantTwilioAccountIdReference: foreignKey({ name: "phone_numbers_twilio_account_id_tenant_fk", columns: [table.twilioAccountId, table.organizationId], foreignColumns: [twilioAccounts.id, twilioAccounts.organizationId] }),
 }));
 
+export const studioSmsSetups = pgTable("studio_sms_setups", {
+  organizationId: uuid("organization_id").primaryKey().references(() => organizations.id),
+  artistId: uuid("artist_id").notNull(),
+  phoneNumberId: uuid("phone_number_id"),
+  confirmedBy: uuid("confirmed_by").notNull(),
+  detailsEncrypted: text("details_encrypted"),
+  status: text("status").notNull().default("QUEUED"),
+  nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => ({
+  artistTenant: foreignKey({columns: [table.artistId, table.organizationId], foreignColumns: [artists.id, artists.organizationId]}),
+  phoneTenant: foreignKey({columns: [table.phoneNumberId, table.organizationId], foreignColumns: [phoneNumbers.id, phoneNumbers.organizationId]}),
+  confirmerTenant: foreignKey({columns: [table.confirmedBy, table.organizationId], foreignColumns: [users.id, users.organizationId]}),
+  statusCheck: check("studio_sms_setups_status_check", sql`${table.status} IN ('QUEUED','PROCESSING','PENDING_REVIEW','APPROVED','ACTION_REQUIRED')`),
+  dueIndex: index("studio_sms_setups_due_idx").on(table.nextCheckAt).where(sql`${table.status} IN ('QUEUED','PENDING_REVIEW')`),
+}));
+
 export const phoneNumberPortRequests = pgTable("phone_number_port_requests", {
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: uuid("organization_id").references(() => organizations.id).notNull(),
