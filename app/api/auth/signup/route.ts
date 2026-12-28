@@ -4,6 +4,7 @@ import { cookieName, sameOrigin } from "@/packages/auth/server";
 import { digest, hashPassword, token } from "@/packages/auth/crypto";
 import { isSignupRateLimited } from "@/packages/auth/signup-rate-limit";
 
+import { industry, suggestedStaffTerm } from '@/packages/onboarding/industry';
 import {isPlanId} from '@/packages/billing/plans';
 import {requestStudioEmailVerification} from '@/packages/auth/email-verification.server';
 
@@ -52,6 +53,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ error: "Please check your signup information." }, { status: 400 });
+    }
+
+    const selectedIndustry = industry.optional().safeParse(body.industry);
+    if (!selectedIndustry.success) {
+      return NextResponse.json({ error: 'Choose a business industry.' }, { status: 400 });
     }
 
     const studioName =
@@ -144,6 +150,13 @@ export async function POST(req: NextRequest) {
       }
       suffix += 1;
       slug = `${baseSlug}-${suffix}`;
+    }
+
+    if (selectedIndustry.data) {
+      const industries = [selectedIndustry.data];
+      await client.query('UPDATE organizations SET industries=$2::jsonb, staff_term=$3 WHERE id=$1', [
+        organization.id, JSON.stringify(industries), suggestedStaffTerm(industries)
+      ]);
     }
 
     const userResult = await client.query(

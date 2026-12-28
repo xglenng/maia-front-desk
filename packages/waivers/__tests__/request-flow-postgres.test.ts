@@ -67,6 +67,32 @@ test('request migration and routes support isolated forms, uploads, retries and 
     const {GET:consentList,POST:createConsent}=await import('@/app/api/waiver-integrations/route');
     const {GET:readConsent,POST:signConsent}=await import('@/app/api/public/waivers/native/route');
     const {GET:readIndustry,PUT:saveIndustry}=await import('@/app/api/studio/industry/route');
+    const {POST:signup}=await import('@/app/api/auth/signup/route');
+    const {suggestedStarters}=await import('../starter-catalog');
+    const {publicSiteIndustry}=await import('@/packages/studio/public-site-policy');
+    const signupBody={studioName:'Fresh Barber Studio',ownerName:'Synthetic Owner',artistName:'Synthetic Barber',email:'barber-signup@example.test',password:'synthetic-test-password'};
+    const signupRequest=(industry:string)=>new NextRequest('http://localhost/api/auth/signup',{
+      method:'POST',headers:{origin:'http://localhost','content-type':'application/json'},
+      body:JSON.stringify({...signupBody,industry}),
+    });
+    assert.equal((await signup(signupRequest('UNKNOWN'))).status,400);
+    const signupResponse=await signup(signupRequest('BARBER'));
+    assert.equal(signupResponse.status,201,await signupResponse.clone().text());
+    const signupPayload=await signupResponse.clone().json();
+    const rawVerificationToken=randomBytes(32).toString('hex');
+    await local.query("UPDATE studio_email_verifications SET token_hash=$2,expires_at=now()+interval '10 minutes' WHERE organization_id=$1",[
+      signupPayload.organizationId,createHash('sha256').update(rawVerificationToken).digest('hex')
+    ]);
+    const {completeStudioEmailVerification}=await import('@/packages/auth/email-verification.server');
+    assert.equal(await completeStudioEmailVerification(rawVerificationToken),true);
+    const signupCookie=signupResponse.headers.get('set-cookie')!.split(';')[0];
+    const savedIndustryResponse=await readIndustry(new NextRequest('http://localhost/api/studio/industry',{headers:{cookie:signupCookie}}),undefined);
+    assert.equal(savedIndustryResponse.status,200);
+    const freshSettings=(await savedIndustryResponse.json()).settings;
+    assert.deepEqual(freshSettings.industries,['BARBER']);
+    assert.equal(freshSettings.staffTerm,'barber');
+    assert.deepEqual(suggestedStarters(freshSettings,'ANY').requests.map(item=>item.kind),['BARBER_REQUEST']);
+    assert.deepEqual(publicSiteIndustry(freshSettings.industries).requestTypes,['BARBER_REQUEST']);
     const sharp=(await import('sharp')).default;
     const org=randomUUID(),other=randomUUID(),owner=randomUUID(),artistUser=randomUUID(),peerUser=randomUUID(),foreignUser=randomUUID(),artist=randomUUID(),peer=randomUUID(),foreignArtist=randomUUID();
     const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
@@ -184,6 +210,28 @@ test('request migration and routes support isolated forms, uploads, retries and 
     assert.equal((await post(piercingToken,retryKey,piercingAnswers)).status,201);
     assert.equal((await post(piercingToken,retryKey,piercingAnswers)).status,200);
     assert.equal((await local.query('SELECT count(*)::int AS n FROM request_notifications')).rows[0].n,6);
+    await local.query(readFileSync('packages/db/drizzle/0048_website_request_types.sql','utf8'));
+    const createDraft=async()=>{
+      const starter=buildRequestStarter('GENERAL_REQUEST');
+      const response=await saveForm(authenticated('/api/request-forms','b',{
+        action:'CREATE',artistId:artist,name:starter.name,requestType:'GENERAL_REQUEST',
+        definition:{body:starter.body,fields:starter.fields},active:false
+      }),undefined);
+      assert.equal(response.status,201,await response.clone().text());
+      return (await response.json()).id;
+    };
+    const retainedDraft=await createDraft(),duplicateDraft=await createDraft();
+    const removeDraft=(cookie:string,formId:string,version:number)=>saveForm(authenticated('/api/request-forms',cookie,{
+      action:'REMOVE_DRAFT',formId,version
+    }),undefined);
+    assert.equal((await removeDraft('d',duplicateDraft,1)).status,404);
+    assert.equal((await removeDraft('c',duplicateDraft,1)).status,404);
+    assert.equal((await removeDraft('a',duplicateDraft,2)).status,409);
+    assert.equal((await removeDraft('a',tattooId,1)).status,409);
+    const draftList=await (await listForms(authenticated('/api/request-forms','a'),undefined)).json();
+    assert.equal(draftList.forms.find((form:{id:string})=>form.id===duplicateDraft).canRemove,true);
+    assert.equal((await removeDraft('a',duplicateDraft,1)).status,200);
+    assert.deepEqual((await local.query('SELECT id FROM request_forms WHERE id=ANY($1::uuid[])',[[retainedDraft,duplicateDraft]])).rows,[{id:retainedDraft}]);
     const updated={action:'UPDATE',formId:tattooId,name:'Updated tattoo request',definition,version:1,active:true};
     assert.equal((await saveForm(authenticated('/api/request-forms','c',updated),undefined)).status,404);
     assert.equal((await saveForm(authenticated('/api/request-forms','b',updated),undefined)).status,200);
@@ -191,6 +239,7 @@ test('request migration and routes support isolated forms, uploads, retries and 
     assert.equal((await post(tattooToken,randomUUID(),answers,uploads)).status,409);
     assert.equal((await post(tattooToken,key,answers,uploads)).status,200);
     assert.equal((await saveForm(authenticated('/api/request-forms','b',{...updated,version:2,active:false}),undefined)).status,200);
+    assert.equal((await removeDraft('a',tattooId,3)).status,409,'Inactive forms with client submissions are retained');
     assert.equal((await publicForm(new NextRequest(`http://localhost/api/public/request-forms?token=${tattooToken}`))).status,404);
     assert.equal((await post(tattooToken,key,answers,uploads)).status,200);
     assert.equal((await post(tattooToken,randomUUID(),answers,uploads)).status,404);

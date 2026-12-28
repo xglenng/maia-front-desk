@@ -1,5 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {PrimaryIndustrySelect} from '@/components/primary-industry-select';
+import {suggestedStaffTerm,type Industry,type IndustrySettingsValue} from '@/packages/onboarding/industry';
 import {useSession} from '@/components/session-gate';
 import WebsiteRequestForms from './website-request-forms';
 import {websiteSetupResume} from '@/packages/onboarding/website-setup-policy';
@@ -10,11 +12,60 @@ type Profile={publicName:string|null;publicPhone:string|null;publicEmail:string|
 export default function WebsiteSetup(){
  const user=useSession();const [profile,setProfile]=useState<Profile|null>(null),[step,setStep]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [requestFormsReady,setRequestFormsReady]=useState(false);
+ const [settings,setSettings]=useState<IndustrySettingsValue|null>(null);
+ const [selectedIndustry,setSelectedIndustry]=useState<Industry|''>('');
+ const organizationId=user?.organization_id;
+ useEffect(()=>{
+  if(!organizationId)return;
+  const controller=new AbortController();
+  setSettings(null);
+  setSelectedIndustry('');
+  fetch('/api/studio/industry',{cache:'no-store',signal:controller.signal}).then(async response=>{
+   const body=await response.json();
+   if(!response.ok)throw Error(body.error||'Unable to load your industry.');
+   if(!controller.signal.aborted)setSettings(body.settings);
+  }).catch(reason=>{
+   if(!controller.signal.aborted)setError(reason instanceof Error?reason.message:'Unable to load your industry.');
+  });
+  return ()=>controller.abort();
+ },[organizationId]);
+ async function saveIndustry(event:React.FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  if(!settings||!selectedIndustry||busy)return;
+  setBusy(true);
+  setError('');
+  try {
+   const industries=[selectedIndustry];
+   const response=await fetch('/api/studio/industry',{
+    method:'PUT',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({...settings,industries,staffTerm:suggestedStaffTerm(industries)}),
+   });
+   const body=await response.json();
+   if(!response.ok)throw Error(body.error||'Unable to save your industry.');
+   setSettings(body.settings);
+   window.dispatchEvent(new Event('maia-industry-settings'));
+  }catch(reason){
+   setError(reason instanceof Error?reason.message:'Unable to save your industry.');
+  }finally{
+   setBusy(false);
+  }
+ }
  const key=user?`maia:website-setup:v2:${user.organization_id}:${user.id}`:'';
  useEffect(()=>{if(!user)return;try{setStep(websiteSetupResume(localStorage.getItem(key),localStorage.getItem(`maia:website-setup:${user.organization_id}:${user.id}`)));}catch{}void fetch(`/api/studio/config?organizationId=${user.organization_id}`,{cache:'no-store'}).then(async r=>{const b=await r.json();if(!r.ok)throw Error(b.error||'Unable to load your website.');setProfile({...b.profile,publicName:b.profile.publicName||''});}).catch(e=>setError(e.message));},[key]);
  function move(next:number){setStep(next);try{localStorage.setItem(key,String(next));}catch{}}
  async function next(){if(!user||!profile||busy)return;if(step===2){if(requestFormsReady)move(3);return;}setBusy(true);setError('');try{const r=await fetch('/api/studio/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId:user.organization_id,profile:{...profile,publicName:profile.publicName?.trim()||null,publicPhone:profile.publicPhone?.trim()||null,publicEmail:profile.publicEmail?.trim()||null}})});const b=await r.json();if(!r.ok)throw Error(typeof b.error==='string'?b.error:'Check your website details.');move(step+1);}catch(e){setError(e instanceof Error?e.message:'Unable to save.');}finally{setBusy(false);}}
  const url=user?.organization_slug?`/a/${encodeURIComponent(user.organization_slug)}`:'';
+ if(!settings||!settings.industries.length)return <div className="flow-surface"><main className="maia-flow">
+  <header><span>Website setup</span><a href="/" aria-label="Close setup">×</a></header>
+  {settings?<form onSubmit={saveIndustry}>
+   <h1>What kind of business do you run?</h1>
+   <p>Maia uses your industry to suggest request forms and tailor your website.</p>
+   <label>Business industry <PrimaryIndustrySelect value={selectedIndustry} onChange={setSelectedIndustry}/></label>
+   <button type="submit" className="flow-primary" disabled={busy||!selectedIndustry}>{busy?'Saving…':'Continue'}</button>
+  </form>:!error&&<p role="status">Loading your business settings…</p>}
+  {error&&<p role="alert" className="flow-error">{error}</p>}
+ </main></div>;
  return <div className="flow-surface"><main className={`maia-flow ${step===4?'flow-success':''}`}><header><button type="button" aria-label="Previous step" disabled={!step||busy} onClick={()=>move(step-1)}>←</button><span>Website setup</span><a href="/" aria-label="Close setup">×</a></header>{step<4&&<><progress value={step+1} max={4}/><span className="flow-count">{step+1} / 4</span></>}
  {error&&<p role="alert" className="flow-error">{error}</p>}{!profile&&!error&&<p role="status">Loading your website…</p>}
  {profile&&<>{step===0&&<><h1>What’s the name of your business?</h1><p>Make it yours. You can update these details later in Settings.</p><label>Business name<input autoComplete="organization" maxLength={120} required value={profile.publicName||''} onChange={e=>setProfile({...profile,publicName:e.target.value})}/></label><div className="flow-preview"><small>Your Maia website</small><h2>{profile.publicName||'Your studio'}</h2><p>A place for clients to get to know your business.</p></div></>}
@@ -22,6 +73,6 @@ export default function WebsiteSetup(){
  {step===2&&<WebsiteRequestForms onReady={setRequestFormsReady}/>}
  {step===3&&<><h1>Your website address</h1><p>Your studio already has a unique Maia address. Keep it handy to share with clients.</p><div className="flow-address">{typeof window!=='undefined'?window.location.origin:''}{url}</div><div className="flow-preview"><small>{user?.organization_slug}</small><h2>{profile.publicName}</h2><p>Your contact details, location, FAQs, and published request forms appear here as you add them.</p></div></>}
  {step===4&&<><div className="flow-symbol" aria-hidden="true">✓</div><h1>Congratulations, you have a new website!</h1><p>You can update it anytime in Studio settings. Only request forms you have reviewed and published appear on the website. Payment setup is separate.</p><div className="flow-address">{typeof window!=='undefined'?window.location.origin:''}{url}</div><footer><button type="button" className="flow-primary" onClick={()=>move(2)}>Manage request forms</button><a className="flow-secondary" href="/settings/payments?welcome=1">Set up payments</a>{url&&<a className="flow-secondary" href={`${url}?from=studio&websiteSetup=1`}>View website</a>}<a className="flow-secondary" href="/onboarding?advanced=1">Continue studio setup</a><a className="flow-secondary" href="/">Skip for now</a></footer></>}
- {step<4&&<footer className="flow-fixed"><button className="flow-primary" disabled={busy||!profile.publicName?.trim()||(step===2&&!requestFormsReady)} onClick={()=>void next()}>{busy?'Saving…':step===3?'Finish website':'Next'}</button>{step===2?<button type="button" className="flow-secondary" disabled={busy} onClick={()=>move(3)}>Skip for now</button>:<a className="flow-secondary" href="/onboarding?advanced=1">Skip for now</a>}</footer>}</>}
+ {step<4&&<footer className="flow-fixed"><button className="flow-primary" disabled={busy||(step===2?!requestFormsReady:!profile.publicName?.trim())} onClick={()=>void next()}>{busy?'Saving…':step===3?'Finish website':'Next'}</button>{step===2?<button type="button" className="flow-secondary" disabled={busy} onClick={()=>move(3)}>Skip for now</button>:<a className="flow-secondary" href="/onboarding?advanced=1">Skip for now</a>}</footer>}</>}
  </main></div>;
 }
