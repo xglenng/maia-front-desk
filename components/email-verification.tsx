@@ -58,6 +58,8 @@ export default function EmailVerification(){
     if(status.verified){
      setVerified(true);
      window.location.replace(verifiedDestination(status));
+    }else if(linkState==='confirmation'&&ownerHint&&status.role==='OWNER'){
+     await submit('complete',undefined,tokenRef.current);
     }else if(linkState==='incomplete-email-link'){
      setMissingLinkToken(true);
     }else if(linkState==='signup'&&status.required&&status.role==='OWNER'){
@@ -68,10 +70,10 @@ export default function EmailVerification(){
   void checkStatus();
   return()=>{active=false;};
  },[]);
- async function submit(action:'complete'|'resend'|'ensure',selectionOverride?:{plan:string;aiAddon:boolean}){
+ async function submit(action:'complete'|'resend'|'ensure',selectionOverride?:{plan:string;aiAddon:boolean},verificationToken=token){
   setBusy(true);setError('');setMessage('');
   const selected=selectionOverride||billingSelection(billing.split('?')[1]||'');
-  try{const r=await fetch('/api/auth/email-verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(action==='complete'?{token}:{plan:selected.plan,aiAddon:selected.aiAddon})})});const b=await r.json();if(b.code==='ACCOUNT_MISMATCH')setMismatch(true);if(!r.ok)throw Error(b.error||'Unable to verify email.');setMessage(b.message);if(b.email)setEmail(b.email);if(action==='resend'&&b.sent){setToken('');setMissingLinkToken(false);const query=new URLSearchParams(window.location.search);query.delete('owner');window.history.replaceState(null,'',window.location.pathname+(query.size?'?'+query:''));}if(b.verified){setContinueTo(b.next||'/');setVerified(true);setToken('');if(signedIn)window.location.replace(verifiedDestination(b));}}
+  try{const r=await fetch('/api/auth/email-verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(action==='complete'?{token:verificationToken}:{plan:selected.plan,aiAddon:selected.aiAddon})})});const b=await r.json();if(b.code==='ACCOUNT_MISMATCH')setMismatch(true);if(!r.ok)throw Error(b.error||'Unable to verify email.');setMessage(b.message);if(b.email)setEmail(b.email);if(action==='resend'&&b.sent){setToken('');setMissingLinkToken(false);const query=new URLSearchParams(window.location.search);query.delete('owner');window.history.replaceState(null,'',window.location.pathname+(query.size?'?'+query:''));}if(b.verified){setContinueTo(b.next||'/');setVerified(true);setToken('');if(signedIn)window.location.replace(verifiedDestination(b));}}
   catch(e){setError(e instanceof Error?e.message:'Unable to connect. Please try again.');}finally{setBusy(false);}
  }
  async function switchAccount(){setError('');try{const r=await fetch('/api/auth/session',{method:'DELETE'});if(!r.ok)throw Error();window.history.replaceState(null,'',window.location.pathname+window.location.search+(token?'#token='+encodeURIComponent(token):''));window.location.reload();}catch{setError('Unable to sign out. Please try again.');}}
