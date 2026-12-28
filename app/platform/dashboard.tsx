@@ -1,4 +1,5 @@
 'use client';
+import PlatformNavigation from '@/components/platform-navigation';
 import PilotPassAdmin from '@/components/pilot-pass-admin';
 import {useEffect,useRef,useState} from 'react';
 import type {PlanSummary} from '@/packages/billing/plan-summary.server';
@@ -22,7 +23,7 @@ export default function PlatformDashboard(){
  useEffect(()=>{if(!studioIds)return;const controller=new AbortController();setPlansLoading(true);setPlanError('');setPlans({});setSignupEmails({});
  fetch(`/api/platform/plans?studios=${encodeURIComponent(studioIds)}`,{cache:'no-store',signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to load plans.');setPlans(data.plans);setSignupEmails(data.signupEmails||{});}).catch(reason=>{if(!controller.signal.aborted)setPlanError(reason.message);}).finally(()=>{if(!controller.signal.aborted)setPlansLoading(false);});return()=>controller.abort();},[studioIds,version]);
  const totals=artists.reduce((sum,row)=>({runs:sum.runs+row.aiRuns,tokens:sum.tokens+row.inputTokens+row.outputTokens,sms:sum.sms+row.smsMessages,segments:sum.segments+row.estimatedSmsSegments}),{runs:0,tokens:0,sms:0,segments:0});
- return <main className="platform-dashboard"><a href="/settings">← Settings</a><header><div><p className="platform-eyebrow">Private platform administration</p><h1>Maia dashboard</h1></div><button onClick={()=>setVersion(v=>v+1)} disabled={loading||plansLoading}>Refresh</button></header>
+ return <main className="platform-dashboard"><PlatformNavigation/><header><div><p className="platform-eyebrow">Private platform administration</p><h1>Maia dashboard</h1></div><button onClick={()=>setVersion(v=>v+1)} disabled={loading||plansLoading}>Refresh</button></header>
  <p>Artist usage is measured by calendar month in UTC. Subscription plans belong to studios and appear beside each of their artists.</p>
  <div className="platform-filters"><label>Usage month<input type="month" value={month} onChange={event=>{setMonth(event.target.value);setPage(0);}}/></label><label>Find artist or studio<input type="search" value={search} onChange={event=>{setSearch(event.target.value);setPage(0);}}/></label></div>
  {error?<p role="alert">{error}</p>:loading?<p role="status">Loading artists and usage…</p>:<><section className="platform-totals" aria-label="Platform totals">{Object.entries({'Onboarded artists':artists.length,'Studios':new Set(artists.map(a=>a.organization_id)).size,'AI runs':totals.runs,'AI tokens':totals.tokens,'SMS messages':totals.sms,'Estimated SMS segments':totals.segments}).map(([label,value])=><div key={label}><span>{label}</span><strong>{value.toLocaleString()}</strong></div>)}</section>

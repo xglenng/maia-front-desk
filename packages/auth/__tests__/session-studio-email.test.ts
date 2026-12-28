@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {NextRequest} from 'next/server';
 import {pool} from '../../db/src';
-import {GET} from '../../../app/api/auth/session/route';
+import {GET,DELETE} from '../../../app/api/auth/session/route';
 
 test('session returns the authenticated user sign-in email independently of studio contact details',async t=>{
   const token='a'.repeat(64);
@@ -26,3 +26,11 @@ test('session does not read studio data without authentication',async t=>{
   assert.equal(response.status,401);
   assert.deepEqual(await response.json(),{user:null});
 });
+
+ test('sign out removes only the current session and rejects cross-origin requests',async t=>{
+ let deletes=0;
+ t.mock.method(pool,'query',async(sql:string,params:unknown[])=>{deletes++;assert.equal(sql,'DELETE FROM auth_sessions WHERE token_hash=$1');assert.equal(params.length,1);assert.notEqual(params[0],'a'.repeat(64));return {rows:[]};});
+ const request=(origin:string)=>new NextRequest('http://localhost/api/auth/session',{method:'DELETE',headers:{origin,cookie:'inkflow_session='+('a'.repeat(64))}});
+ assert.equal((await DELETE(request('https://other.example'))).status,403);assert.equal(deletes,0);
+ const response=await DELETE(request('http://localhost'));assert.equal(response.status,200);assert.equal(deletes,1);assert.match(response.headers.get('set-cookie')||'',/Max-Age=0/i);
+ });

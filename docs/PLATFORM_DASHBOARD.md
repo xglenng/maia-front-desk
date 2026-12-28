@@ -25,3 +25,5 @@ Apply this migration transactionally with a short lock timeout after local Postg
 ## Artist rows and details
 
 The platform list uses compact artist rows and a native dialog for detailed monthly usage and the studio subscription. Each row shows the studio signup owner’s current login email, selected from the welcome-email signup owner when available, or the earliest OWNER account for legacy studios. Email history is not stored, so this is not an immutable record of an address before later account changes. Emails are returned only by the platform-admin plans endpoint for the requested, bounded studio IDs and remain available even when Stripe lookup fails. Ordinary studio usage responses do not expose signup emails.
+
+Platform navigation includes a dashboard link and sign out. Tenantless platform administrators use an account settings modal for appearance and sign-in details; studio operators retain studio dashboard and settings links. Signing out uses the existing same-origin session DELETE endpoint and clears only the current session.
