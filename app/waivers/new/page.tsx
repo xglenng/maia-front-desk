@@ -1,5 +1,6 @@
 "use client";
 
+import {websiteSetupHref} from '@/packages/onboarding/website-setup-policy';
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import NativeEditor from "../native-editor";
@@ -34,10 +35,10 @@ export default function NewConsentFormPage() {
     return () => controller.abort();
   }, []);
   return <main className="waiver-admin">
-    <header><a href={websiteSetup?'/onboarding':'/waivers'}>{websiteSetup?'← Return to website setup':'← Current forms'}</a><h1>{websiteSetup?'Prepare a request form':'Create a form'}</h1><p>{websiteSetup?'Review an editable request template and save an unpublished draft.':'Build a consent form or request form using a template.'}</p></header>
+    <header><a href={websiteSetup?websiteSetupHref:'/waivers'}>{websiteSetup?'← Return to website setup':'← Current forms'}</a><h1>{websiteSetup?'Prepare a request form':'Create a form'}</h1><p>{websiteSetup?'Review an editable request template and save an unpublished draft.':'Build a consent form or request form using a template.'}</p></header>
     {error && <p role="alert" className="waiver-notice">{error} <button onClick={() => window.location.reload()}>Try again</button></p>}
     {!setup && !error && <p role="status">Loading form builder…</p>}
     {setup && <section className="waiver-section native-create"><NativeEditor draftRequest={websiteSetup} initialPurpose={initialPurpose} currentArtist={setup.currentArtist} artistProfileCount={setup.artistProfileCount} studioBrand={setup.studioBrand || ""} studioLogoAssetId={setup.studioLogoAssetId} studioLogoAvailable={setup.studioLogoAvailable} busy={false} onSaved={async purpose => { const query=new URLSearchParams(window.location.search);
-        router.push(query.get('websiteSetup')==='1'?'/onboarding':query.has('onboardingStep')?setupReturnHref(query.get('onboardingStep'),'payments',query.get('onboardingItem')):`/waivers?created=${purpose==='REQUEST'?'request':'1'}`); }} /></section>}
+        router.push(query.get('websiteSetup')==='1'?websiteSetupHref:query.has('onboardingStep')?setupReturnHref(query.get('onboardingStep'),'payments',query.get('onboardingItem')):`/waivers?created=${purpose==='REQUEST'?'request':'1'}`); }} /></section>}
   </main>;
 }

@@ -15,6 +15,7 @@ export const setupScreens = [
   { id: 'knowledge', stage: 'studio', title: 'How your studio works', description: 'Add a few useful policies and answers. You can refine these later.' },
   { id: 'artist', stage: 'calendar', title: 'Meet your team', description: 'Set up the people who take appointments.' },
   { id: 'scheduling', stage: 'calendar', title: 'Add bookable hours', description: 'Set the weekly hours clients can book with each provider.' },
+  { id: 'website', stage: 'calendar', title: 'Set up your website', description: 'Add your branding and client request forms after your services and bookable hours are ready.' },
   { id: 'payments', stage: 'payments', title: 'Payment setup', description: 'Review payment collection and your saved deposit rules.' },
   { id: 'waivers', stage: 'payments', title: 'Set up consent forms', description: 'Create a new form, or connect a form you already use.' },
   { id: 'requests', stage: 'payments', title: 'Receive client requests', description: 'Set up an inquiry form for your public website.' },

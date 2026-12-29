@@ -10,6 +10,7 @@ import IndustrySettings from '@/components/industry-settings';
 import styles from './setup-wizard.module.css';
 import dynamic from 'next/dynamic';
 import StudioSettings from '../settings/studio/studio-settings';
+import {websiteSetupHref} from '@/packages/onboarding/website-setup-policy';
 import {readSetupPosition,saveSetupPosition} from '@/packages/onboarding/position';
 const inlineSetups={
  services:dynamic(()=>import('../settings/services/setup-content')),
@@ -83,6 +84,7 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
   const screen = setupScreen(selection.stage, selection.item, formCapabilities);
   const index = screens.findIndex(item => item.id === screen.id);
   const stage = setupStages.find(item => item.id === screen.stage)!;
+  const websiteReady=Boolean(readiness?.websiteSetup.hasServices&&readiness.websiteSetup.hasAvailability);
   const check = readiness && visibleStageChecks(stage, readiness.steps).find(item => item.id === screen.id);
   const completed = readiness ? setupStages.filter(item => stageComplete(item, readiness.steps)).length : 0;
   const taskHref = (href: string) => setupTaskHref(href, screen.stage, screen.id);
@@ -143,7 +145,13 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
         <a className={styles.choice} href={taskHref('/waivers/new?setup=consent')}><span className={styles.choiceIcon} aria-hidden="true">+</span><span><strong>Create a new consent form</strong><small>Start with an industry-specific template or build your own. Review and edit it before saving.</small></span><span aria-hidden="true">›</span></a>
         <a className={styles.choice} href={taskHref('/waivers?setup=connect')}><span className={styles.choiceIcon} aria-hidden="true">↗</span><span><strong>Connect an existing form</strong><small>Use a hosted form link or connect Jotform. Your original form stays with its provider.</small></span><span aria-hidden="true">›</span></a>
         {check?.status === 'COMPLETE' && <p className={styles.complete}>Consent setup is already complete. <a href={taskHref('/waivers')}>Review saved forms</a></p>}
-      </div> : screen.id === 'requests' ? <div className={styles.choices}><a className={styles.choice} href={taskHref('/waivers/new?setup=request')}><span className={styles.choiceIcon} aria-hidden="true">+</span><span><strong>Create a request form</strong><small>Choose a template for your business specialties. Requests go to staff for review.</small></span><span aria-hidden="true">›</span></a><a href={taskHref('/waivers')}>Review existing request forms</a></div> : check && <article className={styles.task}>
+      </div> : screen.id === 'requests' ? <div className={styles.choices}><a className={styles.choice} href={taskHref('/waivers/new?setup=request')}><span className={styles.choiceIcon} aria-hidden="true">+</span><span><strong>Create a request form</strong><small>Choose a template for your business specialties. Requests go to staff for review.</small></span><span aria-hidden="true">›</span></a><a href={taskHref('/waivers')}>Review existing request forms</a></div> : screen.id === 'website' ? <div className={styles.choices}>
+        {websiteReady ? <a className={styles.primary} href={websiteSetupHref}>Start website setup</a> : <>
+          <p>Save at least one service and bookable hours for a provider who offers it before starting website setup.</p>
+          {!readiness.websiteSetup.hasServices&&<a href="/onboarding?step=studio&amp;item=services">Add services and prices</a>}
+          {!readiness.websiteSetup.hasAvailability&&<a href="/onboarding?step=calendar&amp;item=scheduling">Set bookable hours</a>}
+        </>}
+      </div> : check && <article className={styles.task}>
         <div className={styles.taskTitle}><strong>{check.title}</strong><span>{statusLabels[check.status]}</span></div>
         <p>{check.description}</p>
         {check.blockers.length > 0 && <ul>{[...new Set(check.blockers)].map(blocker => <li key={blocker}>{blocker}</li>)}</ul>}
@@ -151,7 +159,7 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
       </article>}
     </>}
     {actionError && <p role="alert" className={styles.error}>{actionError}</p>}
-    <footer className={styles.footer}>{index===0?<a href="/">Back to dashboard</a>:<button type="button" disabled={saving || embeddedSaving} onClick={() => void navigate(screens[index - 1], false)}>Back</button>}<div>{index < screens.length - 1 ? <><button type="button" disabled={saving || embeddedSaving || loading || !readiness || Boolean(error)} onClick={() => void navigate(screens[index + 1], false)}>Skip for now</button><button type="button" className={styles.primary} disabled={saving || embeddedSaving || loading || !readiness || Boolean(error)} onClick={() => void navigate(screens[index + 1])}>{saving || embeddedSaving ? 'Saving…' : 'Continue'}</button></> : <a className={styles.primary} href="/">Return to dashboard</a>}</div></footer>
+    <footer className={styles.footer}>{index===0?<a href="/">Back to dashboard</a>:<button type="button" disabled={saving || embeddedSaving} onClick={() => void navigate(screens[index - 1], false)}>Back</button>}<div>{index < screens.length - 1 ? <><button type="button" disabled={saving || embeddedSaving || loading || !readiness || Boolean(error)} onClick={() => void navigate(screens[index + 1], false)}>Skip for now</button>{screen.id!=='website'&&<button type="button" className={styles.primary} disabled={saving || embeddedSaving || loading || !readiness || Boolean(error)} onClick={() => void navigate(screens[index + 1])}>{saving || embeddedSaving ? 'Saving…' : 'Continue'}</button>}</> : <a className={styles.primary} href="/">Return to dashboard</a>}</div></footer>
     <p className={styles.footnote}>Progress reflects saved settings. Skipping a step does not mark it complete or activate messaging.</p>
   </section>;
 }

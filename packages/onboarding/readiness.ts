@@ -103,6 +103,12 @@ export function buildOnboardingReadiness(facts: OnboardingFacts) {
   const bookingRequired = bookingTargets.length > 0;
   const bookingStatus: FeatureStatus = !bookingRequired ? 'OPTIONAL' : bookingErrors.length ? 'ERROR' : bookingBlockers.length ? (bookingTargets.some(artistId => facts.availabilityRules.some(rule => rule.artistId === artistId && rule.active) || facts.schedulingConnections.some(connection => connection.artistId === artistId)) ? 'CONFIGURED' : 'NOT_CONFIGURED') : 'READY';
   const bookingReady = !bookingRequired || bookingStatus === 'READY';
+  const ownersOfActiveServices = new Set(activeServices.map(service => service.artistId));
+  const websiteSetup = {
+    hasServices: activeServices.length > 0,
+    hasAvailability: facts.availabilityRules.some(rule => rule.active && ownersOfActiveServices.has(rule.artistId))
+      || bookingTargets.length > 0 && bookingStatus === 'READY',
+  };
 
   const depositServices = activeArtistServices.filter(hasDeposit).map(service=>{const account=facts.artistPaymentAccounts?.find(a=>a.artistId===service.artistId);return account&&service.paymentProvider!=='VENMO_MANUAL'?{...service,paymentProvider:account.processor}:service;});
   const paymentBlockers: string[] = [];
@@ -170,6 +176,7 @@ export function buildOnboardingReadiness(facts: OnboardingFacts) {
   ];
 
   return {
+    websiteSetup,
     core: { ready: coreReady, blockers: coreBlockers },
     booking: { status: bookingStatus, ready: bookingReady, required: bookingRequired, blockers: unique([...bookingBlockers, ...bookingErrors]) },
     payments: { status: paymentStatus, ready: paymentsReady, required: depositServices.length > 0, depositServiceCount: depositServices.length, blockers: unsupportedPaymentProviders.length ? [`Unsupported deposit payment provider: ${unsupportedPaymentProviders.join(', ')}.`] : unique(paymentBlockers) },

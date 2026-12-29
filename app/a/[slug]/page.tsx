@@ -1,3 +1,4 @@
+import {websiteSetupHref} from '@/packages/onboarding/website-setup-policy';
 import {headers} from 'next/headers';
 import {NextRequest} from 'next/server';
 import type {CSSProperties} from 'react';
@@ -32,7 +33,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
     {preview&&<p className={styles.previewNotice}>Design preview · Not published. Request forms remain subject to their own publishing settings.</p>}
     <div className={styles.container}>
       {(from === 'settings' || from === 'studio' || fromSmsSetup) && <nav className={styles.backLinks} aria-label="Studio settings">
-        {from==='studio'&&<a href={websiteSetup==='1'?'/onboarding':setupPreview?setupReturnHref(setupStep||null,'studio',setupItem):'/settings/studio'}>{websiteSetup==='1'||setupPreview?'← Return to setup':'← Back to Maia'}</a>}
+        {from==='studio'&&<a href={websiteSetup==='1'?websiteSetupHref:setupPreview?setupReturnHref(setupStep||null,'studio',setupItem):'/settings/studio'}>{websiteSetup==='1'||setupPreview?'← Return to setup':'← Back to Maia'}</a>}
         {from === 'settings' && <a href="/settings">← Back to Settings</a>}
         {fromSmsSetup && <a href={`/settings/sms?tab=consent&artistId=${encodeURIComponent(fromSmsSetup)}`}>← Back to SMS setup</a>}
       </nav>}

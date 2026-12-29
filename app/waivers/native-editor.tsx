@@ -1,4 +1,5 @@
 'use client';
+import {websiteSetupHref} from '@/packages/onboarding/website-setup-policy';
 import {usePlanFeatures} from '@/components/plan-features';
 import {useEffect,useRef,useState} from 'react';
 import QuestionBuilder from './question-builder';
@@ -137,10 +138,10 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
  if(draftRequest&&!initialRequest&&specialties&&!specialties.industries.length)return <section className="waiver-card">
   <h2>Choose your business industry first</h2>
   <p>Maia uses your industry to suggest request forms for the services you offer.</p>
-  <a href="/onboarding">Choose your business industry →</a>
+  <a href={websiteSetupHref}>Choose your business industry →</a>
  </section>;
 
- if(features&&!features.consentForms&&!requestKind&&currentArtist)return <section className="waiver-card"><h2>Create a client request form</h2><p>Consent forms require Professional or Premium. Client request forms are included with your website.</p><TemplatePicker purpose="REQUEST" specialties={{industries:specialties?.industries||[],consentFormsEnabled:false,requestFormsEnabled:specialties?.requestFormsEnabled??false}} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={false} onApply={loadStarter} onClose={()=>window.location.assign(draftRequest?'/onboarding':'/waivers')}/></section>;
+ if(features&&!features.consentForms&&!requestKind&&currentArtist)return <section className="waiver-card"><h2>Create a client request form</h2><p>Consent forms require Professional or Premium. Client request forms are included with your website.</p><TemplatePicker purpose="REQUEST" specialties={{industries:specialties?.industries||[],consentFormsEnabled:false,requestFormsEnabled:specialties?.requestFormsEnabled??false}} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={false} onApply={loadStarter} onClose={()=>window.location.assign(draftRequest?websiteSetupHref:'/waivers')}/></section>;
  if(!currentArtist)return <div className="waiver-card" role="alert"><h2>Artist profile needed</h2><p>{artistProfileCount>1?'More than one artist profile is linked to your sign-in. Ask the studio owner to resolve the profile before saving a form.':'No artist profile is linked to your sign-in in this studio. Ask the studio owner to create an artist profile and link it to your user before saving a consent form.'}</p></div>;
  return <form className="waiver-card" onSubmit={save}>
   <div className="card-title"><div><h2>{initialRequest?'Edit request form':'Create a Maia form'}</h2><p>{requestKind?'Customers submit requests for staff review. No appointment or payment is created.':'Start with a consent or request template, or write your own.'}</p></div><span className="provider-pill">Maia hosted</span></div>

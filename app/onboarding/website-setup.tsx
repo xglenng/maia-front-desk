@@ -4,7 +4,7 @@ import {PrimaryIndustrySelect} from '@/components/primary-industry-select';
 import {suggestedStaffTerm,type Industry,type IndustrySettingsValue} from '@/packages/onboarding/industry';
 import {useSession} from '@/components/session-gate';
 import WebsiteRequestForms from './website-request-forms';
-import {websiteSetupResume} from '@/packages/onboarding/website-setup-policy';
+import {afterWebsiteSetupHref,websiteSetupResume} from '@/packages/onboarding/website-setup-policy';
 import WebsiteDesignEditor from '@/components/website-design-editor';
 import StudioLogoSetting from '../settings/studio/studio-logo-setting';
 import '@/components/mobile-flow.css';
@@ -12,6 +12,7 @@ type Profile={publicName:string|null;publicPhone:string|null;publicEmail:string|
 export default function WebsiteSetup(){
  const user=useSession();const [profile,setProfile]=useState<Profile|null>(null),[step,setStep]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [requestFormsReady,setRequestFormsReady]=useState(false);
+ const [websiteSetup,setWebsiteSetup]=useState<{hasServices:boolean;hasAvailability:boolean}|null>(null);
  const [settings,setSettings]=useState<IndustrySettingsValue|null>(null);
  const [selectedIndustry,setSelectedIndustry]=useState<Industry|''>('');
  const organizationId=user?.organization_id;
@@ -20,12 +21,18 @@ export default function WebsiteSetup(){
   const controller=new AbortController();
   setSettings(null);
   setSelectedIndustry('');
-  fetch('/api/studio/industry',{cache:'no-store',signal:controller.signal}).then(async response=>{
+  setWebsiteSetup(null);
+  const read=(path:string)=>fetch(path,{cache:'no-store',signal:controller.signal}).then(async response=>{
    const body=await response.json();
-   if(!response.ok)throw Error(body.error||'Unable to load your industry.');
-   if(!controller.signal.aborted)setSettings(body.settings);
+   if(!response.ok)throw Error(body.error||'Unable to check website setup.');
+   return body;
+  });
+  Promise.all([read('/api/studio/industry'),read('/api/onboarding/readiness')]).then(([industry,readiness])=>{
+   if(controller.signal.aborted)return;
+   setSettings(industry.settings);
+   setWebsiteSetup(readiness.readiness.websiteSetup);
   }).catch(reason=>{
-   if(!controller.signal.aborted)setError(reason instanceof Error?reason.message:'Unable to load your industry.');
+   if(!controller.signal.aborted)setError(reason instanceof Error?reason.message:'Unable to check website setup.');
   });
   return ()=>controller.abort();
  },[organizationId]);
@@ -56,6 +63,14 @@ export default function WebsiteSetup(){
  function move(next:number){setStep(next);try{localStorage.setItem(key,String(next));}catch{}}
  async function next(){if(!user||!profile||busy)return;if(step===2){if(requestFormsReady)move(3);return;}setBusy(true);setError('');try{const r=await fetch('/api/studio/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId:user.organization_id,profile:{...profile,publicName:profile.publicName?.trim()||null,publicPhone:profile.publicPhone?.trim()||null,publicEmail:profile.publicEmail?.trim()||null}})});const b=await r.json();if(!r.ok)throw Error(typeof b.error==='string'?b.error:'Check your website details.');move(step+1);}catch(e){setError(e instanceof Error?e.message:'Unable to save.');}finally{setBusy(false);}}
  const url=user?.organization_slug?`/a/${encodeURIComponent(user.organization_slug)}`:'';
+ if(!websiteSetup||!websiteSetup.hasServices||!websiteSetup.hasAvailability)return <div className="flow-surface"><main className="maia-flow">
+  <header><span>Website setup</span><a href="/" aria-label="Close setup">×</a></header>
+  {websiteSetup?<><h1>Set up services and hours first</h1><p>Add a service and set bookable hours for the provider who offers it.</p>
+   <footer>
+    {!websiteSetup.hasServices&&<a className="flow-primary" href="/onboarding?step=studio&amp;item=services">Set up services</a>}
+    {!websiteSetup.hasAvailability&&<a className={websiteSetup.hasServices?'flow-primary':'flow-secondary'} href="/onboarding?step=calendar&amp;item=scheduling">Set bookable hours</a>}
+   </footer></>:error?<p role="alert" className="flow-error">{error}</p>:<p role="status">Checking your services and hours…</p>}
+ </main></div>;
  if(!settings||!settings.industries.length)return <div className="flow-surface"><main className="maia-flow">
   <header><span>Website setup</span><a href="/" aria-label="Close setup">×</a></header>
   {settings?<form onSubmit={saveIndustry}>
@@ -72,7 +87,7 @@ export default function WebsiteSetup(){
  {step===1&&<><h1>Make your website feel like you.</h1><p>Add your logo and the contact details clients can use.</p><StudioLogoSetting website/><WebsiteDesignEditor/><label>Public email<input type="email" autoComplete="email" value={profile.publicEmail||''} onChange={e=>setProfile({...profile,publicEmail:e.target.value})}/></label><label>Public phone<input type="tel" autoComplete="tel" value={profile.publicPhone||''} onChange={e=>setProfile({...profile,publicPhone:e.target.value})}/></label></>}
  {step===2&&<WebsiteRequestForms onReady={setRequestFormsReady}/>}
  {step===3&&<><h1>Your website address</h1><p>Your studio already has a unique Maia address. Keep it handy to share with clients.</p><div className="flow-address">{typeof window!=='undefined'?window.location.origin:''}{url}</div><div className="flow-preview"><small>{user?.organization_slug}</small><h2>{profile.publicName}</h2><p>Your contact details, location, FAQs, and published request forms appear here as you add them.</p></div></>}
- {step===4&&<><div className="flow-symbol" aria-hidden="true">✓</div><h1>Congratulations, you have a new website!</h1><p>You can update it anytime in Studio settings. Only request forms you have reviewed and published appear on the website. Payment setup is separate.</p><div className="flow-address">{typeof window!=='undefined'?window.location.origin:''}{url}</div><footer><button type="button" className="flow-primary" onClick={()=>move(2)}>Manage request forms</button><a className="flow-secondary" href="/settings/payments?welcome=1">Set up payments</a>{url&&<a className="flow-secondary" href={`${url}?from=studio&websiteSetup=1`}>View website</a>}<a className="flow-secondary" href="/onboarding?advanced=1">Continue studio setup</a><a className="flow-secondary" href="/">Skip for now</a></footer></>}
- {step<4&&<footer className="flow-fixed"><button className="flow-primary" disabled={busy||(step===2?!requestFormsReady:!profile.publicName?.trim())} onClick={()=>void next()}>{busy?'Saving…':step===3?'Finish website':'Next'}</button>{step===2?<button type="button" className="flow-secondary" disabled={busy} onClick={()=>move(3)}>Skip for now</button>:<a className="flow-secondary" href="/onboarding?advanced=1">Skip for now</a>}</footer>}</>}
+ {step===4&&<><div className="flow-symbol" aria-hidden="true">✓</div><h1>Congratulations, you have a new website!</h1><p>You can update it anytime in Studio settings. Only request forms you have reviewed and published appear on the website. Payment setup is separate.</p><div className="flow-address">{typeof window!=='undefined'?window.location.origin:''}{url}</div><footer><a className="flow-primary" href={afterWebsiteSetupHref}>Continue studio setup</a><button type="button" className="flow-secondary" onClick={()=>move(2)}>Manage request forms</button>{url&&<a className="flow-secondary" href={`${url}?from=studio&websiteSetup=1`}>View website</a>}<a className="flow-secondary" href="/">Back to dashboard</a></footer></>}
+ {step<4&&<footer className="flow-fixed"><button className="flow-primary" disabled={busy||(step===2?!requestFormsReady:!profile.publicName?.trim())} onClick={()=>void next()}>{busy?'Saving…':step===3?'Finish website':'Next'}</button>{step===2?<button type="button" className="flow-secondary" disabled={busy} onClick={()=>move(3)}>Skip for now</button>:<a className="flow-secondary" href={afterWebsiteSetupHref}>Skip for now</a>}</footer>}</>}
  </main></div>;
 }

@@ -218,3 +218,12 @@ test('selected payment-only Square account supports deposits without Square sche
  facts.artistPaymentAccounts=[{artistId:artistB,processor:'SQUARE',ready:true}];assert.equal(buildOnboardingReadiness(facts).payments.status,'NOT_CONFIGURED');
  facts.artistPaymentAccounts=[{artistId:artistA,processor:'STRIPE',ready:true}];assert.equal(buildOnboardingReadiness(facts).payments.status,'READY');
 });
+
+test('website setup requires a usable service and availability for a provider offering it', () => {
+  assert.deepEqual(buildOnboardingReadiness(tenantB).websiteSetup, {hasServices:true,hasAvailability:false});
+  const availabilityRules = [{artistId:artistB,active:true}];
+  assert.deepEqual(buildOnboardingReadiness({...tenantB,services:[],availabilityRules}).websiteSetup, {hasServices:false,hasAvailability:false});
+  assert.deepEqual(buildOnboardingReadiness({...tenantB,availabilityRules:[{artistId:artistA,active:true}]}).websiteSetup, {hasServices:true,hasAvailability:false});
+  assert.deepEqual(buildOnboardingReadiness({...tenantB,availabilityRules}).websiteSetup, {hasServices:true,hasAvailability:true});
+  assert.deepEqual(buildOnboardingReadiness(tenantA).websiteSetup, {hasServices:true,hasAvailability:true});
+});

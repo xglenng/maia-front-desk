@@ -1,5 +1,6 @@
 "use client";
 
+import {websiteSetupHref} from '@/packages/onboarding/website-setup-policy';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import NativeEditor, {type SavedRequestForm} from '../../native-editor';
@@ -27,9 +28,9 @@ export default function EditRequestFormPage() {
     return ()=>controller.abort();
   },[id]);
   const artist=setup?.artists.find(item=>item.id===form?.artistId)||null;
-  return <main className="waiver-admin"><header><a href={websiteSetup?'/onboarding':'/waivers'}>{websiteSetup?'← Return to website setup':'← Current forms'}</a><h1>Edit request form</h1></header>
+  return <main className="waiver-admin"><header><a href={websiteSetup?websiteSetupHref:'/waivers'}>{websiteSetup?'← Return to website setup':'← Current forms'}</a><h1>Edit request form</h1></header>
     {error&&<p role="alert">{error}</p>}
     {!form&&!error&&<p>Loading…</p>}
-    {form&&setup&&<section className="waiver-section native-create"><NativeEditor currentArtist={artist} artistProfileCount={artist?1:0} studioBrand={setup.studioBrand} studioLogoAssetId={setup.studioLogoAssetId} studioLogoAvailable={setup.studioLogoAvailable} busy={false} initialRequest={form} onSaved={async()=>{router.push(websiteSetup?'/onboarding':'/waivers?created=request');}}/></section>}
+    {form&&setup&&<section className="waiver-section native-create"><NativeEditor currentArtist={artist} artistProfileCount={artist?1:0} studioBrand={setup.studioBrand} studioLogoAssetId={setup.studioLogoAssetId} studioLogoAvailable={setup.studioLogoAvailable} busy={false} initialRequest={form} onSaved={async()=>{router.push(websiteSetup?websiteSetupHref:'/waivers?created=request');}}/></section>}
   </main>;
 }
