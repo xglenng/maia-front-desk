@@ -237,7 +237,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
    : setupStatus === 'ACTION_REQUIRED'
     ? 'Setup needs review. Check the business and opt-in details with Maia support.'
     : setupStatus === 'PENDING_REVIEW'
-     ? 'In Review with Twilio. Texting turns on after approval.'
+     ? 'In Review with Twilio. Review typically takes 3–5 business days after submission. Texting turns on after approval.'
      : setupStatus === 'NUMBER_ASSIGNED'
       ? 'Finish verification to submit your number to Twilio. Texting turns on after approval, usually 3–5 business days after submission.'
       : studioNumber ? 'Maia is preparing your verification request for Twilio.' : 'Maia is preparing your toll-free number.';
