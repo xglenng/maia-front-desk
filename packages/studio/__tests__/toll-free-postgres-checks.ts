@@ -244,5 +244,11 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   assert.equal((await getStudioSmsSetup(freshOrg))?.status,'PENDING_REVIEW');
   assert.equal((await local.query('SELECT active FROM phone_numbers WHERE organization_id=$1',[freshOrg])).rows[0].active,false);
   assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[1,1,1]);
+  await local.query("UPDATE studio_sms_setups SET status='ACTION_REQUIRED' WHERE organization_id=$1",[freshOrg]);
+  freshVerification.status='IN_REVIEW';
+  const reconciled=await POST(request('/api/twilio/toll-free','e',{organizationId:freshOrg,artistId:freshArtist,action:'SYNC'}),undefined);
+  assert.equal(reconciled.status,200);
+  assert.equal((await getStudioSmsSetup(freshOrg))?.status,'PENDING_REVIEW');
+  assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[1,1,1]);
  }finally{globalThis.fetch=previousFetch;keys.forEach((key,i)=>{if(prior[i]===undefined)delete process.env[key];else process.env[key]=prior[i];});}
 }

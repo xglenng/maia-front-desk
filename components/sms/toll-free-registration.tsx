@@ -52,12 +52,23 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  const [setupChecked,setSetupChecked]=useState(false);
  const [setupError,setSetupError]=useState('');
  const [setup,setSetup]=useState<{status:string;phone_number:string|null;artist_id:string}|null>(null);
- async function refreshSetup(){
+ async function refreshSetup(reconcile=false){
   setSetupError('');
   try {
    const response=await fetch('/api/twilio/toll-free',{cache:'no-store'});
    if(!response.ok)throw Error('Unable to check studio texting setup.');
-   setSetup(await response.json());
+   let latest=await response.json();
+   if(reconcile && latest?.phone_number && latest.status==='ACTION_REQUIRED'){
+    const synced=await fetch('/api/twilio/toll-free',{
+     method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({action:'SYNC',organizationId:user?.organization_id,artistId:latest.artist_id}),
+    });
+    if(synced.ok){
+     const updated=await fetch('/api/twilio/toll-free',{cache:'no-store'});
+     if(updated.ok)latest=await updated.json();
+    }
+   }
+   setSetup(latest);
    setSetupChecked(true);
   } catch {
    setSetupError('Unable to check studio texting setup.');
@@ -65,7 +76,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  }
  useEffect(()=>{
   if(!managed||!user?.organization_id)return;
-  void refreshSetup();
+  void refreshSetup(true);
  },[managed,user?.organization_id]);
  useEffect(() => {
   if (!managed || !setup || !['QUEUED', 'PROCESSING', 'PENDING_REVIEW'].includes(setup.status)) return;
@@ -218,7 +229,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
    : setupStatus === 'ACTION_REQUIRED'
     ? 'Setup needs review. Check the business and opt-in details with Maia support.'
     : setupStatus === 'PENDING_REVIEW'
-     ? 'Texting turns on after Twilio approval, usually 3–5 business days after submission.'
+     ? 'In Review with Twilio. Texting turns on after approval.'
      : setupStatus === 'NUMBER_ASSIGNED'
       ? 'Finish verification to submit your number to Twilio. Texting turns on after approval, usually 3–5 business days after submission.'
       : studioNumber ? 'Maia is preparing your verification request for Twilio.' : 'Maia is preparing your toll-free number.';
@@ -258,7 +269,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
     setError('');
     setCompleteVerification(true);
    }} className="texting-next">Finish texting verification</button>}
-   <button type="button" className="studio-texting-secondary" onClick={() => void refreshSetup()}>Refresh status</button>
+   <button type="button" className="studio-texting-secondary" onClick={() => void refreshSetup(true)}>Refresh status</button>
    </div>
    {(setupError || error) && <p role="alert">{setupError || error}</p>}
   </section>;
@@ -278,7 +289,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
    setError('');
   }}>{phones.map(row => <option key={row.artist.id} value={row.artist.id}>{row.artist.displayName}</option>)}</select>
  </label>}
- {phone.phoneNumber && <><p><strong>{phone.phoneNumber.phoneNumber}</strong> · {status.replaceAll('_',' ')}</p><button type="button" className="studio-texting-secondary" disabled={busy} onClick={() => void send('SYNC')}>{busy ? 'Checking…' : 'Sync toll-free status'}</button></>}
+ {phone.phoneNumber && <><p><strong>{phone.phoneNumber.phoneNumber}</strong> · {status==='TOLL_FREE_PENDING'?'In Review':status.replaceAll('_',' ')}</p><button type="button" className="studio-texting-secondary" disabled={busy} onClick={() => void send('SYNC')}>{busy ? 'Checking…' : 'Sync toll-free status'}</button></>}
  {error && <p role="alert">{error}</p>}
  {result && <p role="status">{result}</p>}
  {status==='APPROVED'&&<p><a href="/settings/sms?tab=consent">Next: configure client SMS consent →</a></p>}

@@ -67,6 +67,15 @@ export async function processTollFreeVerification(req:Request, expectedNumberId?
   }
   const state=tollFreeApproval(verification?.status);
   await db.update(phoneNumbers).set({...state,updatedAt:new Date()}).where(and(eq(phoneNumbers.id,number.id),eq(phoneNumbers.organizationId,organizationId),eq(phoneNumbers.artistId,artistId)));
+  if(verification){
+   const setupStatus=state.active?'APPROVED':state.complianceStatus==='TOLL_FREE_PENDING'?'PENDING_REVIEW':'ACTION_REQUIRED';
+   await lock.query(`
+    UPDATE studio_sms_setups SET status=$4, details_encrypted=NULL,
+      next_check_at=now()+interval '5 minutes',updated_at=now()
+    WHERE organization_id=$1 AND artist_id=$2 AND phone_number_id=$3
+      AND status IN ('NUMBER_ASSIGNED','ACTION_REQUIRED','PENDING_REVIEW','APPROVED')
+   `,[organizationId,artistId,number.id,setupStatus]);
+  }
   await db.insert(complianceEvents).values({organizationId,phase:'TOLL_FREE',action:'SYNC',status:state.complianceStatus,providerSid:verification?.sid,details:{artistId,phoneNumberId:number.id}});
   return NextResponse.json({phoneNumber:number.phoneNumber,status:state.complianceStatus,active:state.active,message:state.active?'Toll-free verification approved. SMS consent is still required.':state.complianceStatus==='TOLL_FREE_REJECTED'?'Twilio rejected this verification. Review it in Twilio Console before resubmitting.':verification?'Toll-free verification is under review. Texting remains off.':'Submit toll-free verification to enable texting.'},{headers:{'Cache-Control':'private, no-store'}});
  }catch(error){console.error({event:'toll_free_verification_failed',type:error instanceof Error?error.name:'Unknown'});return NextResponse.json({error:error instanceof Error?error.message:'Toll-free verification could not be completed.'},{status:409});}
