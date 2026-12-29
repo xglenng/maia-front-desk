@@ -94,3 +94,11 @@
 }
 .toll-free-registration .studio-texting-secondary:hover { background:#f2eaf7; }
 .studio-texting-number .studio-texting-secondary { margin:0; }
+.toll-free-registration .texting-next:disabled,
+.toll-free-registration fieldset:disabled .texting-next {
+ background:#eee9ec;
+ color:#5a4852;
+ border-color:#c8b9c2;
+ opacity:1;
+ cursor:default;
+}
