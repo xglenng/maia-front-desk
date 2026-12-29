@@ -13,9 +13,9 @@ const secondary: React.CSSProperties = { ...button, background: "#fff", color: "
 export default function CompliancePage() {
   const user = useSession();
   const [form, setForm] = useState({ organizationId: "", businessName: "", businessAddress: "", contactEmail: "", websiteUrl: "", hasWebsite: false, smsEnabled: true });
-  const [fromOnboarding, setFromOnboarding] = useState(false);
+  const [returnSource, setReturnSource] = useState<string | null>(null);
   useEffect(() => {
-    setFromOnboarding(new URLSearchParams(window.location.search).get('from') === 'onboarding-sms');
+    setReturnSource(new URLSearchParams(window.location.search).get('from'));
   }, []);
   const [hostedWebsiteUrl, setHostedWebsiteUrl] = useState("");
   const [initialLoading, setInitialLoading] = useState(true);
@@ -54,7 +54,7 @@ export default function CompliancePage() {
     <p style={{ margin: 0, color: "#8f2f22", fontSize: 12, fontWeight: 800, letterSpacing: 1.2, textTransform: "uppercase" }}>Maia compliance</p>
     <h1 style={{ fontSize: 38, margin: "8px 0" }}>SMS Compliance Setup</h1>
     <p style={{ color: "#6f6a64", lineHeight: 1.6 }}>Create the business identity, legal pages, and verifiable SMS opt-in surface used for A2P registration.</p>
-    <p>{fromOnboarding ? <a href="/onboarding?step=messaging&amp;item=sms">← Return to shared texting setup</a> : <a href="/settings">← Settings</a>} · <a href="/compliance/registration">SMS campaign registration →</a></p>
+    <p>{returnSource === 'welcome-sms' ? <a href="/studio-welcome/texting">← Return to studio texting</a> : returnSource === 'onboarding-sms' ? <a href="/onboarding?step=messaging&amp;item=sms">← Return to shared texting setup</a> : <a href="/settings">← Settings</a>} · <a href="/compliance/registration">SMS campaign registration →</a></p>
 
     <form onSubmit={saveBusiness} style={card}>
       <h2 style={{ marginTop: 0 }}>1. Business information</h2>

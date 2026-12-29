@@ -11,3 +11,16 @@
   .toll-free-fields { grid-template-columns: minmax(0, 1fr); }
   .toll-free-registration button { min-height: 44px; max-width: 100%; }
 }
+
+.toll-free-registration fieldset[hidden] { display:none; }
+.toll-free-registration .texting-business-details { border:0; padding:0; margin:0; max-width:740px; }
+.texting-business-details legend { font-weight:700; padding:0; }
+.texting-business-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:16px; margin:16px 0; }
+.toll-free-registration .texting-business-grid label { grid-column:span 6; margin:0; }
+.toll-free-registration .texting-business-grid :is([data-field="given-name"],[data-field="family-name"],[data-field="entity"]) { grid-column:span 3; }
+.toll-free-registration .texting-business-grid :is([data-field="address-level2"],[data-field="address-level1"],[data-field="postal-code"]) { grid-column:span 2; }
+.toll-free-registration .texting-business-grid :is(input,select) { min-height:44px; background:#fff; color:#181716; color-scheme:light; }
+.toll-free-registration .texting-next { min-height:44px; border:1px solid #181716; border-radius:10px; background:#181716; color:#fff; font-weight:700; }
+@media(max-width:540px) {
+ .toll-free-registration .texting-business-grid label[data-field] { grid-column:span 6; }
+}

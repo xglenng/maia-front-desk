@@ -102,7 +102,7 @@ export default function StudioWelcome() {
           <h1>Connect your front desk</h1>
           <p>Set up the channels and payments your business uses. You can come back to these anytime.</p>
           <ul className={styles.tasks}>
-            <li><a href="/onboarding?step=messaging&item=sms"><strong>Get a toll-free number</strong><span>Confirm your business details and set up texting.</span></a></li>
+            <li><a href="/studio-welcome/texting"><strong>Get a toll-free number</strong><span>Confirm your business details and set up texting.</span></a></li>
             <li><a href="/channels"><strong>Connect Instagram or Facebook</strong><span>Bring client messages into Maia.</span></a></li>
             <li><a href="/settings/payments"><strong>Connect your payment processor</strong><span>Choose Stripe or Square for online payments.</span></a></li>
           </ul>

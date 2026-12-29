@@ -4,7 +4,7 @@ import {setupReturnHref,setupScreens,setupStages} from '@/packages/onboarding/wi
 import {setupAccountPath} from './setup-account';
 import {billingSelection} from '@/packages/billing/plans';
 export function setupReturnPath(value: string | null): string {
-  if(value===guidedSetupWelcomePath||value===websiteSetupHref)return value;
+  if(value===guidedSetupWelcomePath||value===websiteSetupHref||value==='/studio-welcome'||value==='/studio-welcome/texting'||value==='/compliance?from=welcome-sms')return value;
   if(value?.startsWith('/setup-account?')){try{return setupAccountPath(new URLSearchParams(value.split('?')[1]).get('owner')||'',new URLSearchParams(value.split('?')[1]).has('plan')?value.split('?')[1]:undefined);}catch{return '/';}}
   if(value?.startsWith('/settings/billing/card?')){const selection=billingSelection(value.split('?')[1]);return '/settings/billing/card?'+new URLSearchParams({plan:selection.plan,...(selection.aiAddon&&selection.plan!=='premium'?{ai:'1'}:{})});}
   if(!value?.startsWith('/')||value.startsWith('//')||value.includes('\\'))return '/';
