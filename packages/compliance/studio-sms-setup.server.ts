@@ -11,12 +11,13 @@ import { processTollFreeVerification } from './toll-free-verification.server';
 import { z } from 'zod';
 import { reservedStudioDetails, tollFreeReservation } from './toll-free-reservation';
 import { provisionTollFreeNumber } from '@/packages/integrations/toll-free-provision.server';
+import { loadStudioSmsPrefill, readSavedStudioEin } from './studio-sms-prefill.server';
 import { isUsTollFreeNumber } from '@/packages/integrations/phone-number-type';
 
 
 type Details = z.infer<typeof tollFreeInput>;
 export const managedCustomerType = z.enum(['STUDIO', 'INDEPENDENT_BUSINESS']);
-const confirmedSetup = z.object({ details: tollFreeInput, customerType: managedCustomerType });
+const confirmedSetup = z.object({ details: tollFreeInput, customerType: managedCustomerType, hostedAutoSubmit: z.literal(true).optional() });
 
 async function existingAccountOrFirstAccount(organizationId: string) {
   try {
@@ -38,6 +39,7 @@ async function existingAccountOrFirstAccount(organizationId: string) {
 
 export async function queueStudioNumberReservation(input: {
  organizationId: string; artistId: string; ownerId: string; details: z.infer<typeof tollFreeReservation>;
+ autoSubmitVolume?: z.infer<typeof tollFreeInput.shape.MessageVolume>;
 }) {
  await requireStudioAccess(input.organizationId);
  const existing = await getStudioSmsSetup(input.organizationId);
@@ -50,7 +52,7 @@ export async function queueStudioNumberReservation(input: {
    throw new LegalCustomerConflict('Use the legal business name on your existing studio texting account.');
   }
  }
- const payload = encryptSecret(JSON.stringify({ mode: 'RESERVE_NUMBER', details: input.details }));
+ const payload = encryptSecret(JSON.stringify({ mode: 'RESERVE_NUMBER', details: input.details, autoSubmitVolume:input.autoSubmitVolume }));
  const result = await pool.query<{status:string}>(`
    INSERT INTO studio_sms_setups (organization_id, artist_id, confirmed_by, details_encrypted)
    VALUES ($1,$2,$3,$4) ON CONFLICT (organization_id) DO NOTHING RETURNING status
@@ -96,6 +98,33 @@ export async function getStudioSmsSetup(organizationId: string) {
     WHERE setup.organization_id=$1
   `, [organizationId]);
   return result.rows[0] ?? null;
+}
+
+async function buildAutomaticVerification(organizationId: string, artistId: string, reservation: z.infer<typeof reservedStudioDetails>) {
+  if (!reservation.autoSubmitVolume) return null;
+  const saved = await loadStudioSmsPrefill(organizationId, artistId);
+  if (!saved?.autoVerificationAvailable || !saved.optInFormUrl) return null;
+  const ein = await readSavedStudioEin(organizationId);
+  const details = reservation.details;
+  const packet = tollFreeInput.safeParse({
+    ...details,
+    NotificationEmail: details.BusinessContactEmail,
+    BusinessWebsite: saved.fields.BusinessWebsite,
+    BusinessContactPhone: saved.fields.BusinessContactPhone,
+    BusinessCountry: 'US',
+    BusinessRegistrationNumber: ein,
+    BusinessRegistrationAuthority: 'EIN',
+    BusinessRegistrationCountry: 'US',
+    UseCaseCategories: ['CUSTOMER_CARE','ACCOUNT_NOTIFICATIONS'],
+    UseCaseSummary: 'The studio sends appointment updates and responds to client inquiries. Clients opt in via a separate, optional unchecked SMS checkbox on the studio’s public booking form.',
+    ProductionMessageSample: `${details.BusinessName}: Thanks for getting in touch. We received your appointment request and will reply with next steps. Reply STOP to opt out or HELP for help.`,
+    OptInImageUrls: [saved.optInFormUrl],
+    OptInType: 'WEB_FORM',
+    MessageVolume: reservation.autoSubmitVolume,
+    PrivacyPolicyUrl: saved.fields.PrivacyPolicyUrl,
+    TermsAndConditionsUrl: saved.fields.TermsAndConditionsUrl,
+  });
+  return packet.success ? {details:packet.data, customerType:'STUDIO', hostedAutoSubmit:true} : null;
 }
 
 export async function processStudioSmsSetups(onlyOrganizationId: string | null = null) {
@@ -144,22 +173,41 @@ export async function processStudioSmsSetups(onlyOrganizationId: string | null =
         if (!provisioned.ok) throw Error('Toll-free assignment needs review.');
         const {phoneNumber} = await provisioned.json();
         if (!isUsTollFreeNumber(phoneNumber)) throw Error('Toll-free assignment needs review.');
+        const automatic = await buildAutomaticVerification(organizationId, job.artist_id, reservation.data).catch(() => null);
         const assigned = await pool.query(`
-          UPDATE studio_sms_setups setup SET status='NUMBER_ASSIGNED', phone_number_id=number.id, updated_at=now()
+          UPDATE studio_sms_setups setup SET status=$4, phone_number_id=number.id,
+            details_encrypted=COALESCE($5,setup.details_encrypted), next_check_at=now(), updated_at=now()
           FROM phone_numbers number
           WHERE setup.organization_id=$1 AND setup.artist_id=$2 AND setup.status='PROCESSING'
             AND number.organization_id=setup.organization_id AND number.artist_id=setup.artist_id
             AND number.is_primary AND number.provider='twilio' AND number.phone_number=$3
-        `, [organizationId, job.artist_id, phoneNumber]);
+        `, [organizationId, job.artist_id, phoneNumber, automatic ? 'QUEUED' : 'NUMBER_ASSIGNED', automatic ? encryptSecret(JSON.stringify(automatic)) : null]);
         if (!assigned.rowCount) throw Error('SMS sender mapping requires review.');
         return;
       }
-      const form = await loadConsentForm(organizationId, job.artist_id);
-      if (!form?.ready || !form.hostedPoliciesReady || form.form?.mode !== 'HOSTED') throw Error('Public consent setup needs review.');
       let details: Details | undefined;
       if (!job.idempotent_sync) {
         const managed = confirmedSetup.safeParse(payload);
         details = managed.success ? managed.data.details : tollFreeInput.parse(payload);
+        if (managed.success && managed.data.hostedAutoSubmit) {
+          const saved = await loadStudioSmsPrefill(organizationId, job.artist_id);
+          if (!saved?.autoVerificationAvailable || saved.optInFormUrl !== details.OptInImageUrls[0]
+            || saved.fields.PrivacyPolicyUrl !== details.PrivacyPolicyUrl
+            || saved.fields.TermsAndConditionsUrl !== details.TermsAndConditionsUrl
+            || saved.fields.BusinessWebsite !== details.BusinessWebsite
+            || saved.fields.BusinessContactPhone !== details.BusinessContactPhone
+            || await readSavedStudioEin(organizationId) !== details.BusinessRegistrationNumber) {
+            const { BusinessName, BusinessContactFirstName, BusinessContactLastName, BusinessContactEmail,
+              BusinessStreetAddress, BusinessCity, BusinessStateProvinceRegion, BusinessPostalCode, BusinessType } = details;
+            const reservationDetails = { BusinessName, BusinessContactFirstName, BusinessContactLastName, BusinessContactEmail,
+              BusinessStreetAddress, BusinessCity, BusinessStateProvinceRegion, BusinessPostalCode, BusinessType };
+            await pool.query(`UPDATE studio_sms_setups SET status='NUMBER_ASSIGNED',details_encrypted=$2,updated_at=now()
+              WHERE organization_id=$1 AND status='PROCESSING'`, [organizationId,
+              encryptSecret(JSON.stringify({mode:'RESERVE_NUMBER',details:reservationDetails}))]);
+            return;
+          }
+        }
+
         const owner = await pool.query("SELECT 1 FROM users WHERE id=$1 AND organization_id=$2 AND role='OWNER'", [job.confirmed_by, organizationId]);
         if (!owner.rowCount) throw new LegalCustomerConflict('The confirming owner no longer has access.');
         if (managed.success && !await existingAccountOrFirstAccount(organizationId)) {
@@ -168,6 +216,8 @@ export async function processStudioSmsSetups(onlyOrganizationId: string | null =
           await createFirstLegalAccount(actor, { legalCustomerId: customer.id, artistId: job.artist_id });
         }
       }
+      const form = await loadConsentForm(organizationId, job.artist_id);
+      if (!form?.ready || !form.hostedPoliciesReady || form.form?.mode !== 'HOSTED') throw Error('Public consent setup needs review.');
       const response = await processTollFreeVerification(new Request('http://localhost/api/twilio/toll-free', {
         method: 'POST',
         body: JSON.stringify({ organizationId, artistId: job.artist_id, action: job.idempotent_sync ? 'SYNC' : 'SET_UP', details, confirmed: true }),

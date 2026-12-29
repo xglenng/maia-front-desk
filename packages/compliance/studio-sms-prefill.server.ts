@@ -1,8 +1,9 @@
 import 'server-only';
 import { pool } from '@db';
-import { appBaseUrl } from '@/packages/consent';
+import { appBaseUrl, consentDisclosure } from '@/packages/consent';
 import { loadConsentForm } from '@/packages/consent/server';
 import { decryptComplianceSecret } from './secrets';
+import { tollFreeInput } from './toll-free-input';
 
 type RegistrationDraft = {
   legal_name: string;
@@ -57,6 +58,12 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
       PrivacyPolicyUrl: hosted ? `${legalBase}/privacy` : '',
       TermsAndConditionsUrl: hosted ? `${legalBase}/terms` : '',
     },
+    autoVerificationAvailable: Boolean(
+      hosted && tollFreeInput.shape.OptInImageUrls.safeParse([form.publicUrl]).success && form.form?.disclosureText === consentDisclosure(form.organizationName)
+      && draft.has_saved_ein
+      && tollFreeInput.shape.BusinessContactPhone.safeParse(draft.contact_phone).success
+      && tollFreeInput.shape.BusinessWebsite.safeParse(draft.website_url).success
+    ),
     customerType: draft.customer_type,
     hasSavedEin: draft.has_saved_ein,
     optInFormUrl: hosted ? form.publicUrl : null,

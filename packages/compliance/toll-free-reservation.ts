@@ -10,4 +10,5 @@ export const tollFreeReservation = tollFreeInput.pick({
 export const reservedStudioDetails = z.object({
  mode: z.literal('RESERVE_NUMBER'),
  details: tollFreeReservation,
+ autoSubmitVolume: tollFreeInput.shape.MessageVolume.optional(),
 });

@@ -3,7 +3,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import type {Pool} from 'pg';
 import type {NextRequest} from 'next/server';
 export async function runTollFreeChecks({local,request,org,other,owner,artist}:{local:Pool;request:(path:string,who?:string,body?:object)=>NextRequest;org:string;other:string;owner:string;artist:string}){
- const keys=['TWILIO_WEBHOOK_BASE_URL','TWILIO_ENCRYPTION_KEY','TWILIO_PROVISION_MODE','TWILIO_COMPLIANCE_MODE','TWILIO_ACCOUNT_CREATION_ENABLED','TWILIO_ACCOUNT_SID'];const prior=keys.map(key=>process.env[key]);
+ const keys=['NEXT_PUBLIC_APP_URL','TWILIO_WEBHOOK_BASE_URL','TWILIO_ENCRYPTION_KEY','TWILIO_PROVISION_MODE','TWILIO_COMPLIANCE_MODE','TWILIO_ACCOUNT_CREATION_ENABLED','TWILIO_ACCOUNT_SID'];const prior=keys.map(key=>process.env[key]);
  process.env.TWILIO_WEBHOOK_BASE_URL='https://example.com';
  process.env.TWILIO_ENCRYPTION_KEY=Buffer.alloc(32,9).toString('base64');process.env.TWILIO_PROVISION_MODE='live';process.env.TWILIO_COMPLIANCE_MODE='live';
  const {encryptSecret}=await import('../../integrations/twilio');
@@ -167,15 +167,29 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
    if(url.endsWith(`/Services/${freshService}/PhoneNumbers?PageSize=100`))return Response.json({phone_numbers:[{sid:freshNumber}]});
    if(url.includes('/Tollfree/Verifications?'))return Response.json({verifications:[],meta:{next_page_url:null}});
    if(url.endsWith('/Tollfree/Verifications')&&init?.method==='POST'){
+    const fields=new URLSearchParams(String(init.body));
+    assert.equal(fields.get('BusinessRegistrationNumber'),savedEin);
+    assert.equal(fields.get('MessageVolume'),'1000');
+    assert.match(fields.get('OptInImageUrls') || '', /\/book\//);
     freshVerifications++;return Response.json({sid:'HH'+'7'.repeat(32),account_sid:freshAccount,tollfree_phone_number_sid:freshNumber,status:'PENDING_REVIEW'});
    }
    throw Error('Unexpected fresh studio request '+url);
   };
   const freshPayload={...managed,organizationId:freshOrg,artistId:freshArtist,customerType:'INDEPENDENT_BUSINESS',details:{...details,BusinessName:'Fresh Legal Studio'}};
   assert.equal((await POST(request('/api/twilio/toll-free','e',{...freshPayload,confirmed:false}),undefined)).status,400);
+  process.env.NEXT_PUBLIC_APP_URL='https://maia.example.com';
+  const preflightUrl='/api/twilio/toll-free?artistId='+freshArtist;
+  assert.equal((await (await GET(request(preflightUrl,'e'),undefined)).json()).autoVerificationAvailable,false);
+  const {consentDisclosure}=await import('../../consent');
+  await local.query('UPDATE artist_consent_forms SET disclosure_text=$3 WHERE organization_id=$1 AND artist_id=$2',
+    [freshOrg,freshArtist,consentDisclosure('Fresh studio')]);
+  await local.query(`INSERT INTO compliance_profiles(organization_id,business_name,business_address,contact_email,website_url,contact_phone,business_registration_number_encrypted)
+    VALUES($1,'Fresh Legal Studio','123 Test Street','fresh-sms@example.test','https://studio.example.com','+13035550123',$2)`,
+    [freshOrg,encryptComplianceSecret(savedEin)]);
+  assert.equal((await (await GET(request(preflightUrl,'e'),undefined)).json()).autoVerificationAvailable,true);
   const {tollFreeReservation}=await import('../../compliance/toll-free-reservation');
   const {shape}=tollFreeReservation;
-  const reservePayload={action:'RESERVE_NUMBER',organizationId:freshOrg,artistId:freshArtist,confirmed:true,
+  const reservePayload={action:'RESERVE_NUMBER',organizationId:freshOrg,artistId:freshArtist,confirmed:true,autoSubmitVolume:'1000',
    details:Object.fromEntries(Object.keys(shape).map(key=>[key,freshPayload.details[key as keyof typeof freshPayload.details]]))};
   assert.equal((await POST(request('/api/twilio/toll-free','e',{...reservePayload,confirmed:false}),undefined)).status,400);
   const freshReplies = await Promise.all([
@@ -185,12 +199,8 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   assert.ok(freshReplies.every(response => [200, 202].includes(response.status)));
   assert.ok((await Promise.all(freshReplies.map(response => response.json())))
    .some(result => result.setup?.phone_number === '+18885550125'));
-  assert.equal((await getStudioSmsSetup(freshOrg))?.status,'NUMBER_ASSIGNED');
-  assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[1,1,0]);
-  assert.equal((await local.query('SELECT active FROM phone_numbers WHERE organization_id=$1', [freshOrg])).rows[0].active,false);
-  const submitted=await POST(request('/api/twilio/toll-free','e',{...freshPayload,customerType:'STUDIO'}),undefined);
-  assert.equal(submitted.status,200);
   assert.equal((await getStudioSmsSetup(freshOrg))?.status,'PENDING_REVIEW');
+  assert.equal((await local.query('SELECT active FROM phone_numbers WHERE organization_id=$1',[freshOrg])).rows[0].active,false);
   assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[1,1,1]);
  }finally{globalThis.fetch=previousFetch;keys.forEach((key,i)=>{if(prior[i]===undefined)delete process.env[key];else process.env[key]=prior[i];});}
 }

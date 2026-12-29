@@ -15,6 +15,7 @@ const enqueue = z.object({
 const reserve = z.object({
  organizationId:z.string().uuid(), artistId:z.string().uuid(), action:z.literal('RESERVE_NUMBER'),
  details:tollFreeReservation, confirmed:z.literal(true),
+ autoSubmitVolume:tollFreeInput.shape.MessageVolume.optional(),
 }).strict();
 
 export const GET = protectedRoute(async request => {
@@ -38,7 +39,13 @@ export const POST = protectedRoute(async (request: NextRequest) => {
     const owner = (await identity(request))!;
     try {
       const status = await queueStudioNumberReservation({...command.data,ownerId:owner.id});
-      if (status === 'QUEUED') await processStudioSmsSetups(owner.organization_id).catch(() => {});
+      if (status === 'QUEUED') {
+        await processStudioSmsSetups(owner.organization_id).catch(() => {});
+        const assigned = await getStudioSmsSetup(owner.organization_id);
+        if (assigned?.status === 'QUEUED' && assigned.phone_number) {
+          await processStudioSmsSetups(owner.organization_id).catch(() => {});
+        }
+      }
       const setup = await getStudioSmsSetup(owner.organization_id);
       return NextResponse.json({setup}, {status:setup?.phone_number ? 200 : 202});
     } catch (error) {

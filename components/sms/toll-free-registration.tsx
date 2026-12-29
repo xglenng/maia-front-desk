@@ -7,6 +7,7 @@ type StudioSmsPrefill = {
   fields: Partial<Record<string, string>>;
   customerType: 'STUDIO' | 'INDEPENDENT_BUSINESS' | null;
   hasSavedEin: boolean;
+  autoVerificationAvailable?: boolean;
   optInFormUrl: string | null;
   optInDisclosure: string | null;
 };
@@ -107,7 +108,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   try {
    const response = await fetch('/api/twilio/toll-free', {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({action:'RESERVE_NUMBER', artistId:selected, details, confirmed:form.get('reserveConfirmed') === 'on'}),
+    body:JSON.stringify({action:'RESERVE_NUMBER', artistId:selected, details, confirmed:form.get('reserveConfirmed') === 'on', autoSubmitVolume:form.get('autoSubmitVolume') || undefined}),
    });
    const data = await response.json();
    if (!response.ok || !data.setup) throw Error(data.error || 'Unable to request a toll-free number.');
@@ -128,7 +129,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
      ? 'Texting turns on after Twilio approval, usually 3–5 business days after submission.'
      : setupStatus === 'NUMBER_ASSIGNED'
       ? 'Finish verification to submit your number to Twilio. Texting turns on after approval, usually 3–5 business days after submission.'
-      : 'Maia is preparing your toll-free number.';
+      : studioNumber ? 'Maia is preparing your verification request for Twilio.' : 'Maia is preparing your toll-free number.';
   const numberReady = Boolean(studioNumber) && ['NUMBER_ASSIGNED', 'PENDING_REVIEW', 'APPROVED'].includes(setupStatus);
   const displayNumber = studioNumber?.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
   return <section className="toll-free-registration studio-texting-summary">
@@ -219,6 +220,18 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   <option value="PRIVATE_PROFIT">Private business</option><option value="PUBLIC_PROFIT">Public company</option><option value="NON_PROFIT">Nonprofit</option><option value="GOVERNMENT">Government</option>
  </select></label>
  </div>
+ {fromWelcome && !reviewing && draft?.autoVerificationAvailable && <label>
+  Submit texting verification automatically
+  <select name="autoSubmitVolume" defaultValue="">
+   <option value="">Assign the number only</option>
+   <option value="10">About 10 texts per month</option>
+   <option value="100">About 100 texts per month</option>
+   <option value="1000">About 1,000 texts per month</option>
+   <option value="10000">About 10,000 texts per month</option>
+   <option value="100000">About 100,000 texts per month</option>
+  </select>
+  <small>Choose an estimate to authorize Maia to submit your saved business details and hosted SMS opt-in form to Twilio for customer care and appointment updates.</small>
+ </label>}
  {fromWelcome && !reviewing && <label>
   <input name="reserveConfirmed" type="checkbox" required />
   I authorize Maia to assign one toll-free number to my studio. Number rental charges apply.
