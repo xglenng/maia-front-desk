@@ -131,7 +131,7 @@ export function listCampaigns(credentials: TwilioCredentials, serviceSid: string
 
 export type TollFreeVerification={sid:string;account_sid:string;tollfree_phone_number_sid:string;status:string;rejection_reasons?:unknown};
 export function listTollFreeVerifications(credentials:TwilioCredentials,numberSid:string){
- return request<{verifications:TollFreeVerification[];meta?:{next_page_url?:string|null}}>({base:messaging,path:`/v1/Tollfree/Verifications?TollfreePhoneNumberSid=${encodeURIComponent(numberSid)}&PageSize=100`,...credentials});
+ return request<{verifications:TollFreeVerification[];meta?:{next_page_url?:string|null}}>({base:messaging,path:`/v1/Tollfree/Verifications?TollfreePhoneNumberSid=${encodeURIComponent(numberSid)}&PageSize=50`,...credentials});
 }
 export function createTollFreeVerification(credentials:TwilioCredentials,form:Record<string,string|string[]>){
  return request<TollFreeVerification>({base:messaging,path:'/v1/Tollfree/Verifications',...credentials,method:'POST',form});
