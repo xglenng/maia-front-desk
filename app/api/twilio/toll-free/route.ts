@@ -2,20 +2,21 @@ import {NextRequest,NextResponse} from 'next/server';
 import {identity,protectedRoute} from '@/packages/auth/server';
 import {getStudioSmsSetup,loadReservedStudioDetails,managedCustomerType,processStudioSmsSetups,queueStudioNumberReservation,queueStudioSmsSetup} from '@/packages/compliance/studio-sms-setup.server';
 import {processTollFreeVerification} from '@/packages/compliance/toll-free-verification.server';
-import {tollFreeInput} from '@/packages/compliance/toll-free-input';
+import {tollFreeFields, tollFreeInput} from '@/packages/compliance/toll-free-input';
 import {z} from 'zod';
-import {tollFreeReservation} from '@/packages/compliance/toll-free-reservation';
+import {supplementalVerificationDetails,tollFreeReservation} from '@/packages/compliance/toll-free-reservation';
 import {loadStudioSmsPrefill,readSavedStudioEin} from '@/packages/compliance/studio-sms-prefill.server';
 
 const enqueue = z.object({
   organizationId:z.string().uuid(), artistId:z.string().uuid(), action:z.literal('QUEUE_SHARED'),
-  details:tollFreeInput.extend({BusinessRegistrationNumber:tollFreeInput.shape.BusinessRegistrationNumber.optional()}), confirmed:z.literal(true), customerType:managedCustomerType.optional(),
+  details:tollFreeFields, confirmed:z.literal(true), customerType:managedCustomerType.optional(),
 }).strict();
 
 const reserve = z.object({
  organizationId:z.string().uuid(), artistId:z.string().uuid(), action:z.literal('RESERVE_NUMBER'),
  details:tollFreeReservation, confirmed:z.literal(true),
- autoSubmitVolume:tollFreeInput.shape.MessageVolume.optional(),
+ autoSubmitVolume:tollFreeFields.shape.MessageVolume.optional(),
+ supplementalDetails:supplementalVerificationDetails.optional(),
 }).strict();
 
 export const GET = protectedRoute(async request => {
@@ -62,9 +63,14 @@ export const POST = protectedRoute(async (request: NextRequest) => {
   if(!command.success)return NextResponse.json({error:command.error.issues[0]?.message||'Confirm the texting setup details.'},{status:400});
   const user = (await identity(request))!;
   try{
-    const BusinessRegistrationNumber = command.data.details.BusinessRegistrationNumber ?? await readSavedStudioEin(user.organization_id);
-    const details = tollFreeInput.safeParse({...command.data.details, BusinessRegistrationNumber});
-    if(!details.success)return NextResponse.json({error:'Enter the studio’s valid EIN.'},{status:400});
+    const soleProprietor = command.data.details.BusinessType === 'SOLE_PROPRIETOR';
+    const BusinessRegistrationNumber = command.data.details.BusinessRegistrationNumber ?? (soleProprietor ? undefined : await readSavedStudioEin(user.organization_id));
+    const details = tollFreeInput.safeParse({
+      ...command.data.details, BusinessRegistrationNumber,
+      BusinessRegistrationAuthority: BusinessRegistrationNumber ? 'EIN' : undefined,
+      BusinessRegistrationCountry: BusinessRegistrationNumber ? 'US' : undefined,
+    });
+    if(!details.success)return NextResponse.json({error:details.error.issues[0]?.message || 'Check the verification details.'},{status:400});
     const status = await queueStudioSmsSetup({...command.data,details:details.data,ownerId:user.id});
     // The same atomic claim is used by the scheduled worker if it gets here first.
     if (status === 'QUEUED') {

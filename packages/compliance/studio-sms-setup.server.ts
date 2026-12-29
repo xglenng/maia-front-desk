@@ -6,10 +6,10 @@ import { decryptSecret, encryptSecret } from '@/packages/integrations/twilio';
 import { createLegalCustomer, LegalCustomerConflict, resolveLegalCustomerAccount } from './legal-customer.server';
 import { assertFirstAccountEnabled, createFirstLegalAccount } from './first-account.server';
 import { twilioProvisionPreflight } from '@/packages/integrations/twilio-provision-preflight';
-import { tollFreeInput } from './toll-free-input';
+import { hostedAppointmentMessaging, tollFreeFields, tollFreeInput } from './toll-free-input';
 import { processTollFreeVerification } from './toll-free-verification.server';
 import { z } from 'zod';
-import { reservedStudioDetails, tollFreeReservation } from './toll-free-reservation';
+import { reservedStudioDetails, supplementalVerificationDetails, tollFreeReservation } from './toll-free-reservation';
 import { provisionTollFreeNumber } from '@/packages/integrations/toll-free-provision.server';
 import { loadStudioSmsPrefill, readSavedStudioEin } from './studio-sms-prefill.server';
 import { isUsTollFreeNumber } from '@/packages/integrations/phone-number-type';
@@ -39,7 +39,8 @@ async function existingAccountOrFirstAccount(organizationId: string) {
 
 export async function queueStudioNumberReservation(input: {
  organizationId: string; artistId: string; ownerId: string; details: z.infer<typeof tollFreeReservation>;
- autoSubmitVolume?: z.infer<typeof tollFreeInput.shape.MessageVolume>;
+ supplementalDetails?: z.infer<typeof supplementalVerificationDetails>;
+ autoSubmitVolume?: z.infer<typeof tollFreeFields.shape.MessageVolume>;
 }) {
  await requireStudioAccess(input.organizationId);
  const existing = await getStudioSmsSetup(input.organizationId);
@@ -52,7 +53,7 @@ export async function queueStudioNumberReservation(input: {
    throw new LegalCustomerConflict('Use the legal business name on your existing studio texting account.');
   }
  }
- const payload = encryptSecret(JSON.stringify({ mode: 'RESERVE_NUMBER', details: input.details, autoSubmitVolume:input.autoSubmitVolume }));
+ const payload = encryptSecret(JSON.stringify({ mode: 'RESERVE_NUMBER', details: input.details, autoSubmitVolume:input.autoSubmitVolume, supplementalDetails:input.supplementalDetails }));
  const result = await pool.query<{status:string}>(`
    INSERT INTO studio_sms_setups (organization_id, artist_id, confirmed_by, details_encrypted)
    VALUES ($1,$2,$3,$4) ON CONFLICT (organization_id) DO NOTHING RETURNING status
@@ -103,21 +104,19 @@ export async function getStudioSmsSetup(organizationId: string) {
 async function buildAutomaticVerification(organizationId: string, artistId: string, reservation: z.infer<typeof reservedStudioDetails>) {
   if (!reservation.autoSubmitVolume) return null;
   const saved = await loadStudioSmsPrefill(organizationId, artistId);
-  if (!saved?.autoVerificationAvailable || !saved.optInFormUrl) return null;
-  const ein = await readSavedStudioEin(organizationId);
+  if (!saved?.hostedVerificationAvailable || !saved.optInFormUrl) return null;
   const details = reservation.details;
+  const ein = details.BusinessType === 'SOLE_PROPRIETOR' ? undefined : (await readSavedStudioEin(organizationId) ?? reservation.supplementalDetails?.BusinessRegistrationNumber);
   const packet = tollFreeInput.safeParse({
     ...details,
     NotificationEmail: details.BusinessContactEmail,
-    BusinessWebsite: saved.fields.BusinessWebsite,
-    BusinessContactPhone: saved.fields.BusinessContactPhone,
+    BusinessWebsite: reservation.supplementalDetails?.BusinessWebsite || saved.fields.BusinessWebsite,
+    BusinessContactPhone: reservation.supplementalDetails?.BusinessContactPhone || saved.fields.BusinessContactPhone,
     BusinessCountry: 'US',
     BusinessRegistrationNumber: ein,
-    BusinessRegistrationAuthority: 'EIN',
-    BusinessRegistrationCountry: 'US',
-    UseCaseCategories: ['CUSTOMER_CARE','ACCOUNT_NOTIFICATIONS'],
-    UseCaseSummary: 'The studio sends appointment updates and responds to client inquiries. Clients opt in via a separate, optional unchecked SMS checkbox on the studio’s public booking form.',
-    ProductionMessageSample: `${details.BusinessName}: Thanks for getting in touch. We received your appointment request and will reply with next steps. Reply STOP to opt out or HELP for help.`,
+    BusinessRegistrationAuthority: ein ? 'EIN' : undefined,
+    BusinessRegistrationCountry: ein ? 'US' : undefined,
+    ...hostedAppointmentMessaging(details.BusinessName),
     OptInImageUrls: [saved.optInFormUrl],
     OptInType: 'WEB_FORM',
     MessageVolume: reservation.autoSubmitVolume,
@@ -191,12 +190,9 @@ export async function processStudioSmsSetups(onlyOrganizationId: string | null =
         details = managed.success ? managed.data.details : tollFreeInput.parse(payload);
         if (managed.success && managed.data.hostedAutoSubmit) {
           const saved = await loadStudioSmsPrefill(organizationId, job.artist_id);
-          if (!saved?.autoVerificationAvailable || saved.optInFormUrl !== details.OptInImageUrls[0]
+          if (!saved?.hostedVerificationAvailable || saved.optInFormUrl !== details.OptInImageUrls[0]
             || saved.fields.PrivacyPolicyUrl !== details.PrivacyPolicyUrl
-            || saved.fields.TermsAndConditionsUrl !== details.TermsAndConditionsUrl
-            || saved.fields.BusinessWebsite !== details.BusinessWebsite
-            || saved.fields.BusinessContactPhone !== details.BusinessContactPhone
-            || await readSavedStudioEin(organizationId) !== details.BusinessRegistrationNumber) {
+            || saved.fields.TermsAndConditionsUrl !== details.TermsAndConditionsUrl) {
             const { BusinessName, BusinessContactFirstName, BusinessContactLastName, BusinessContactEmail,
               BusinessStreetAddress, BusinessCity, BusinessStateProvinceRegion, BusinessPostalCode, BusinessType } = details;
             const reservationDetails = { BusinessName, BusinessContactFirstName, BusinessContactLastName, BusinessContactEmail,

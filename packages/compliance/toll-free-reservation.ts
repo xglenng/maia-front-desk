@@ -1,14 +1,19 @@
 import { z } from 'zod';
-import { tollFreeInput } from './toll-free-input';
+import { tollFreeFields } from './toll-free-input';
 
-export const tollFreeReservation = tollFreeInput.pick({
+export const tollFreeReservation = tollFreeFields.pick({
  BusinessName: true, BusinessContactFirstName: true, BusinessContactLastName: true,
  BusinessContactEmail: true, BusinessStreetAddress: true, BusinessCity: true,
  BusinessStateProvinceRegion: true, BusinessPostalCode: true, BusinessType: true,
 }).strict();
 
+export const supplementalVerificationDetails = tollFreeFields.pick({
+ BusinessWebsite: true, BusinessContactPhone: true, BusinessRegistrationNumber: true,
+}).partial().strict();
+
 export const reservedStudioDetails = z.object({
  mode: z.literal('RESERVE_NUMBER'),
  details: tollFreeReservation,
- autoSubmitVolume: tollFreeInput.shape.MessageVolume.optional(),
+ supplementalDetails: supplementalVerificationDetails.optional(),
+ autoSubmitVolume: tollFreeFields.shape.MessageVolume.optional(),
 });

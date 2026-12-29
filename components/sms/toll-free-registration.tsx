@@ -1,13 +1,16 @@
 'use client';
 import {useEffect,useState,type FormEvent} from 'react';
 import {useSession} from '@/components/session-gate';
+import { hostedAppointmentMessaging } from '@/packages/compliance/toll-free-input';
 import CampaignRegistration from './campaign-registration';
 import {isUsTollFreeNumber} from '@/packages/integrations/phone-number-type';
 type StudioSmsPrefill = {
   fields: Partial<Record<string, string>>;
   customerType: 'STUDIO' | 'INDEPENDENT_BUSINESS' | null;
   hasSavedEin: boolean;
-  autoVerificationAvailable?: boolean;
+  needsVerificationWebsite?: boolean;
+  needsVerificationPhone?: boolean;
+  hostedVerificationAvailable?: boolean;
   optInFormUrl: string | null;
   optInDisclosure: string | null;
 };
@@ -67,6 +70,13 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  const [ownerFirstName, ...ownerLastNames] = user?.name.trim().split(/\s+/) ?? [];
  const ownerLastName = ownerLastNames.join(' ');
  const draft = prefill?.scope === scope ? prefill.draft : null;
+ const [volumeChoice, setVolumeChoice] = useState<{scope:string;value:string}>();
+ const autoVolume = volumeChoice?.scope === scope ? volumeChoice.value : "";
+ const [entityChoice, setEntityChoice] = useState<{scope:string;value:string}>();
+ const entityType = entityChoice?.scope === scope ? entityChoice.value : (managed ? draft?.fields.BusinessType || '' : 'PRIVATE_PROFIT');
+ const soleProprietor = entityType === 'SOLE_PROPRIETOR';
+ const useHostedVerification = managed && Boolean(draft?.hostedVerificationAvailable && draft.optInFormUrl);
+
  useEffect(() => {
   if (!managed || !user?.organization_id || !selected || !setupChecked || (setup && !reviewingAssigned)) return;
   const controller = new AbortController();
@@ -90,7 +100,29 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   event?.preventDefault();if(busy)return;setBusy(true);onBusyChange?.(true);setError('');setResult('');
   const form=event?new FormData(event.currentTarget):null;
   const ein = String(form?.get('BusinessRegistrationNumber') || '').trim();
-  const details=form?{...Object.fromEntries(fields.map(([key])=>[key,String(form.get(key)||'').trim()])),NotificationEmail: action === 'QUEUE_SHARED' ? draft?.fields.NotificationEmail || String(form.get('BusinessContactEmail') || '').trim() : String(form.get('NotificationEmail') || '').trim(),BusinessStreetAddress: [form.get('BusinessStreetAddress'), form.get('BusinessAddressLine2')].map(value => String(value || '').trim()).filter(Boolean).join(', '),BusinessRegistrationNumber: action==='QUEUE_SHARED'&&draft?.hasSavedEin&&!ein ? undefined : ein,BusinessCountry:'US',BusinessRegistrationCountry:'US',BusinessRegistrationAuthority:'EIN',BusinessType:form.get('BusinessType'),UseCaseCategories:form.getAll('UseCaseCategories'),UseCaseSummary:form.get('UseCaseSummary'),ProductionMessageSample:form.get('ProductionMessageSample'),OptInImageUrls:String(form.get('OptInImageUrls')||'').split(/\n/).map(x=>x.trim()).filter(Boolean),OptInType:'WEB_FORM',MessageVolume:form.get('MessageVolume')}:undefined;
+  const details = form ? {
+   ...Object.fromEntries(fields.map(([key]) => [key, String(form.get(key) || '').trim()])),
+   NotificationEmail: action === 'QUEUE_SHARED'
+    ? draft?.fields.NotificationEmail || String(form.get('BusinessContactEmail') || '').trim()
+    : String(form.get('NotificationEmail') || '').trim(),
+   BusinessStreetAddress: [form.get('BusinessStreetAddress'), form.get('BusinessAddressLine2')]
+    .map(value => String(value || '').trim()).filter(Boolean).join(', '),
+   BusinessRegistrationNumber: ein || undefined,
+   BusinessCountry: 'US',
+   BusinessRegistrationCountry: soleProprietor && !ein ? undefined : 'US',
+   BusinessRegistrationAuthority: soleProprietor && !ein ? undefined : 'EIN',
+   BusinessType: form.get('BusinessType'),
+   ...(useHostedVerification ? hostedAppointmentMessaging(String(form.get('BusinessName') || '').trim()) : {
+    UseCaseCategories: form.getAll('UseCaseCategories'),
+    UseCaseSummary: form.get('UseCaseSummary'),
+    ProductionMessageSample: form.get('ProductionMessageSample'),
+   }),
+   OptInImageUrls: useHostedVerification && draft?.optInFormUrl
+    ? [draft.optInFormUrl]
+    : String(form.get('OptInImageUrls') || '').split(/\n/).map(value => value.trim()).filter(Boolean),
+   OptInType: 'WEB_FORM',
+   MessageVolume: form.get('MessageVolume'),
+  } : undefined;
   try{const r=await fetch('/api/twilio/toll-free',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId:user?.organization_id,artistId:selected,action,...(action==='QUEUE_SHARED'?{customerType:form?.get('customerType')}:{}),...(details?{details,confirmed:form?.get('confirmed')==='on'}:{})})});const b=await r.json();if(!r.ok)throw Error(b.error||'Unable to update verification.');if(action==='QUEUE_SHARED'){setCompleteVerification(false);setSetup(b.setup);onQueued?.();return;}setStatus(b.status);setResult(b.message);if(b.phoneNumber)setPhones(rows=>rows.map(row=>row.artist.id===selected?{...row,phoneNumber:{phoneNumber:b.phoneNumber,complianceStatus:row.phoneNumber?.complianceStatus||b.status}}:row));}catch(e){setError(e instanceof Error?e.message:'Unable to update verification.');}finally{setBusy(false);onBusyChange?.(false);}
  }
  async function reserveNumber(event: FormEvent<HTMLFormElement>) {
@@ -108,7 +140,12 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   try {
    const response = await fetch('/api/twilio/toll-free', {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({action:'RESERVE_NUMBER', artistId:selected, details, confirmed:form.get('reserveConfirmed') === 'on', autoSubmitVolume:form.get('autoSubmitVolume') || undefined}),
+    body:JSON.stringify({action:'RESERVE_NUMBER', artistId:selected, details, confirmed:form.get('reserveConfirmed') === 'on', autoSubmitVolume:form.get('autoSubmitVolume') || undefined,
+     supplementalDetails: autoVolume ? {
+      BusinessWebsite: form.get('MissingWebsite') || undefined,
+      BusinessContactPhone: form.get('MissingPhone') || undefined,
+      BusinessRegistrationNumber: form.get('MissingEin') || undefined,
+     } : undefined}),
    });
    const data = await response.json();
    if (!response.ok || !data.setup) throw Error(data.error || 'Unable to request a toll-free number.');
@@ -215,14 +252,14 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
     maxLength={key === 'BusinessAddressLine2' ? 100 : 500} />
   </label>;
  })}
- <label data-field="entity">Entity type<select name="BusinessType" defaultValue={managed ? draft?.fields.BusinessType || '' : 'PRIVATE_PROFIT'} required>
+ <label data-field="entity">Entity type<select name="BusinessType" value={entityType} onChange={event => setEntityChoice({scope, value:event.target.value})} required>
   {managed && <option value="" disabled>Choose an entity type</option>}
-  <option value="PRIVATE_PROFIT">Private business</option><option value="PUBLIC_PROFIT">Public company</option><option value="NON_PROFIT">Nonprofit</option><option value="GOVERNMENT">Government</option>
+  <option value="SOLE_PROPRIETOR">Sole proprietor without an EIN</option><option value="PRIVATE_PROFIT">Private business</option><option value="PUBLIC_PROFIT">Public company</option><option value="NON_PROFIT">Nonprofit</option><option value="GOVERNMENT">Government</option>
  </select></label>
  </div>
- {fromWelcome && !reviewing && draft?.autoVerificationAvailable && <label>
+ {fromWelcome && !reviewing && draft?.hostedVerificationAvailable && <label>
   Submit texting verification automatically
-  <select name="autoSubmitVolume" defaultValue="">
+  <select name="autoSubmitVolume" value={autoVolume} onChange={event => setVolumeChoice({scope,value:event.target.value})}>
    <option value="">Assign the number only</option>
    <option value="10">About 10 texts per month</option>
    <option value="100">About 100 texts per month</option>
@@ -232,6 +269,12 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   </select>
   <small>Choose an estimate to authorize Maia to submit your saved business details and hosted SMS opt-in form to Twilio for customer care and appointment updates.</small>
  </label>}
+ {fromWelcome && !reviewing && draft?.hostedVerificationAvailable && autoVolume && <>
+  {draft.needsVerificationWebsite && <label>Business website<input type="url" name="MissingWebsite" defaultValue={draft.fields.BusinessWebsite} required /></label>}
+  {draft.needsVerificationPhone && <label>Business contact phone (+1…)<input type="tel" name="MissingPhone" pattern="\+[1-9][0-9]{7,14}" defaultValue={draft.fields.BusinessContactPhone} required /></label>}
+  {entityType && !soleProprietor && !draft.hasSavedEin && <label>Business EIN<input name="MissingEin" inputMode="numeric" pattern="[0-9]{2}-?[0-9]{7}" required /></label>}
+ </>}
+ {fromWelcome && !reviewing && !draft?.optInFormUrl && <p><a href="/compliance?from=welcome-sms">Publish your SMS policies and hosted opt-in form</a> to submit verification when you request the number.</p>}
  {fromWelcome && !reviewing && <label>
   <input name="reserveConfirmed" type="checkbox" required />
   I authorize Maia to assign one toll-free number to my studio. Number rental charges apply.
@@ -239,7 +282,35 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  {managed && !reviewing && <button className="texting-next" type="submit">{busy ? 'Requesting number…' : 'Continue'}</button>}
  </fieldset>
  <fieldset hidden={!reviewing} disabled={busy || !reviewing}>
- <legend>Messaging verification</legend><p>{managed?'Review the saved details and fill in any missing information.':'Use the legal name from Business setup and the studio’s actual details.'} Supply publicly accessible screenshots of the complete, unchecked web-form consent flow.</p>{managed&&draft?.optInFormUrl&&<div><a href={draft.optInFormUrl} target="_blank" rel="noreferrer">Review the public SMS opt-in form ↗</a><p>{draft.optInDisclosure}</p></div>}{managed&&draft?.hasSavedEin&&<p>Maia will use the saved EIN unless you enter a replacement.</p>}<div className="toll-free-fields">{reviewFields.filter(([key]) => !managed || key !== 'NotificationEmail').map(([key,label])=><label key={key}>{label}<input name={key} defaultValue={managed?draft?.fields[key]:undefined} required={key!=='BusinessRegistrationNumber'||!managed||!draft?.hasSavedEin} type={key.endsWith('Email')?'email':key.includes('Url')||key==='BusinessWebsite'?'url':'text'} maxLength={key.includes('Url')||key==='BusinessWebsite'?2048:500}/></label>)}</div>{managed&&<label>Legal business ownership<select name="customerType" defaultValue={draft?.customerType??''} required><option value="">Choose business ownership</option><option value="STUDIO">Studio legal business</option><option value="INDEPENDENT_BUSINESS">Independent business</option></select></label>}<p>Message types</p><label><input type="checkbox" name="UseCaseCategories" value="CUSTOMER_CARE" defaultChecked/> Customer conversations</label><label><input type="checkbox" name="UseCaseCategories" value="ACCOUNT_NOTIFICATIONS" defaultChecked/> Appointment and invoice notifications</label><label>How you use messaging<textarea name="UseCaseSummary" required minLength={40} maxLength={4096}/></label><label>Actual sample message, including business name and opt-out instructions<textarea name="ProductionMessageSample" required minLength={20} maxLength={1024}/></label><label>Public opt-in screenshot URLs (one per line)<textarea name="OptInImageUrls" required/></label><label>Estimated monthly message volume<select name="MessageVolume"><option value="100">100</option><option value="1000">1,000</option><option value="10000">10,000</option><option value="100000">100,000</option></select></label><label><input type="checkbox" name="confirmed" required/> I confirm these business details and consent screenshots are accurate and authorize {managed?'Maia to create a Twilio subaccount if needed, request one shared toll-free number for this studio, and submit verification.':'submission to Twilio.'}</label>{managed && <p>Twilio will use {draft?.fields.NotificationEmail ? 'your saved verification email' : 'the business email you entered'} for updates. Number rental and messaging charges apply.</p>}
+ <legend>Messaging verification</legend>
+ <p>{useHostedVerification ? 'Maia will use your hosted SMS opt-in and published policies for appointment updates and customer care.' : 'Review the business details and provide a public link that shows how clients opt in to texts.'}</p>
+ {managed && draft?.optInFormUrl && <p><a href={draft.optInFormUrl} target="_blank" rel="noreferrer">Review the public SMS opt-in form ↗</a></p>}
+ <div className="toll-free-fields">
+  {reviewFields.map(([key,label]) => {
+   if (managed && key === 'NotificationEmail') return null;
+   if (key === 'BusinessRegistrationNumber' && (soleProprietor || (managed && draft?.hasSavedEin))) return null;
+   const saved = managed ? draft?.fields[key] : undefined;
+   if (saved) return <input key={key} type="hidden" name={key} value={saved} />;
+   return <label key={key}>{label}<input name={key} required
+    type={key.endsWith('Email') ? 'email' : key.includes('Url') || key === 'BusinessWebsite' ? 'url' : 'text'}
+    maxLength={key.includes('Url') || key === 'BusinessWebsite' ? 2048 : 500} /></label>;
+  })}
+ </div>
+ {managed && (draft?.customerType ? <input type="hidden" name="customerType" value={draft.customerType}/> :
+  <label>Legal business ownership<select name="customerType" required defaultValue="">
+   <option value="">Choose business ownership</option><option value="STUDIO">Studio legal business</option><option value="INDEPENDENT_BUSINESS">Independent business</option>
+  </select></label>)}
+ {!useHostedVerification && <>
+  <p>Message types</p>
+  <label><input type="checkbox" name="UseCaseCategories" value="CUSTOMER_CARE" defaultChecked/> Customer conversations</label>
+  <label><input type="checkbox" name="UseCaseCategories" value="ACCOUNT_NOTIFICATIONS" defaultChecked/> Appointment and invoice notifications</label>
+  <label>How you use messaging<textarea name="UseCaseSummary" required minLength={40} maxLength={4096}/></label>
+  <label>Actual sample message, including business name and opt-out instructions<textarea name="ProductionMessageSample" required minLength={20} maxLength={1024}/></label>
+  <label>Public opt-in URLs (one per line)<textarea name="OptInImageUrls" required/></label>
+ </>}
+ <label>Estimated monthly message volume<select name="MessageVolume"><option value="100">100</option><option value="1000">1,000</option><option value="10000">10,000</option><option value="100000">100,000</option></select></label>
+ <label><input type="checkbox" name="confirmed" required/> I confirm the business details and SMS opt-in are accurate and authorize Maia to submit verification to Twilio.</label>
+ {managed && !reviewingAssigned && <p>Maia may create a Twilio subaccount and assign a toll-free number for this studio. Number rental and messaging charges apply.</p>}
  <div className="studio-texting-actions">
  {managed && <button type="button" className="studio-texting-secondary" onClick={() => {setCompleteVerification(false);setReviewScope(null);setError('');}}>Back</button>}
  <button type="submit" className="texting-next" disabled={managed&&!draft?.optInFormUrl}>{busy?'Submitting…':managed?'Set up shared studio texting':'Submit toll-free verification'}</button></div></fieldset></form>}

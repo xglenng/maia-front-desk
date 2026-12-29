@@ -55,7 +55,13 @@ export async function processTollFreeVerification(req:Request){
    const [prior]=await db.select({id:complianceEvents.id}).from(complianceEvents).where(and(eq(complianceEvents.organizationId,organizationId),eq(complianceEvents.phase,'TOLL_FREE'),eq(complianceEvents.action,'SUBMIT_INTENT'),sql`${complianceEvents.details}->>'phoneNumberId' = ${number.id}`)).limit(1);
    if(prior)throw Error('A previous submission needs reconciliation. Sync status or contact support before submitting again.');
    await db.insert(complianceEvents).values({organizationId,phase:'TOLL_FREE',action:'SUBMIT_INTENT',status:'PENDING',details:{artistId,phoneNumberId:number.id}});
-   verification=await createTollFreeVerification(credentials,{...input.data.details,TollfreePhoneNumberSid:number.twilioPhoneNumberSid,ExternalReferenceId:number.id});
+   const {BusinessRegistrationNumber, BusinessRegistrationAuthority, BusinessRegistrationCountry, ...details} = input.data.details;
+   verification=await createTollFreeVerification(credentials,{
+    ...details,
+    ...(BusinessRegistrationNumber && BusinessRegistrationAuthority && BusinessRegistrationCountry
+      ? {BusinessRegistrationNumber, BusinessRegistrationAuthority, BusinessRegistrationCountry} : {}),
+    TollfreePhoneNumberSid:number.twilioPhoneNumberSid,ExternalReferenceId:number.id,
+   });
    if(verification.account_sid!==account.accountSid||verification.tollfree_phone_number_sid!==number.twilioPhoneNumberSid)throw Error('Verification response ownership mismatch.');
   }
   const state=tollFreeApproval(verification?.status);
