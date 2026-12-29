@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState,type FormEvent} from 'react';
 import {useSession} from '@/components/session-gate';
-import { hostedAppointmentMessaging } from '@/packages/compliance/toll-free-input';
+import { hostedAppointmentMessaging } from '@/packages/compliance/toll-free-hosted-messaging';
 import CampaignRegistration from './campaign-registration';
 import {isUsTollFreeNumber} from '@/packages/integrations/phone-number-type';
 type StudioSmsPrefill = {
