@@ -19,7 +19,6 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const [managedTexting, setManagedTexting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -57,10 +56,6 @@ export default function SignupPage() {
         return;
       }
 
-      if (managedTexting) {
-        try { localStorage.setItem(`maia:texting-setup:${payload.organizationId}`, 'managed'); }
-        catch { /* SMS setup is also available in Settings. */ }
-      }
       // Email verification starts the selected card-free trial.
       router.push(`/verify-email?${new URLSearchParams({plan,...(aiAddon&&plan!=='premium'?{ai:'1'}:{})}).toString()}`);
       router.refresh();
@@ -200,10 +195,6 @@ export default function SignupPage() {
             </div>
           )}
 
-          <label style={{display:"block",marginBottom:16}}>
-            <input type="checkbox" checked={managedTexting} onChange={event=>setManagedTexting(event.target.checked)} /> Set up texting for me
-            <small style={{display:"block"}}>Set up your services and hours after verifying your email. You can review your business details and SMS opt-in whenever you’re ready. After confirmation, Maia can request a shared toll-free number and submit verification.</small>
-          </label>
           <button
             type="submit"
             disabled={busy}
