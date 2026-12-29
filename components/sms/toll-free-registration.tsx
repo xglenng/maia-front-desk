@@ -3,6 +3,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {useSession} from '@/components/session-gate';
 import { hostedAppointmentMessaging } from '@/packages/compliance/toll-free-hosted-messaging';
 import { generatePrivacyPolicy, generateTerms } from '@/packages/compliance/legal-pages';
+import { normalizePhone } from '@/packages/consent';
 import { LegalDocument } from '@/components/legal-document';
 import CampaignRegistration from './campaign-registration';
 import {isUsTollFreeNumber} from '@/packages/integrations/phone-number-type';
@@ -153,6 +154,8 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   setBusy(true);
   setError('');
   try {
+   const contactPhone = String(form.get('MissingPhone') || '').trim();
+   const businessContactPhone = autoVolume && contactPhone ? normalizePhone(contactPhone) : undefined;
    if (autoVolume && !draft?.hostedVerificationAvailable) {
     const organizationId=user?.organization_id;
     if(!organizationId)throw Error('Sign in as the studio owner.');
@@ -195,7 +198,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
     body:JSON.stringify({action:'RESERVE_NUMBER', artistId:selected, details, confirmed:form.get('reserveConfirmed') === 'on', autoSubmitVolume:form.get('autoSubmitVolume') || undefined,
      supplementalDetails: autoVolume ? {
       BusinessWebsite: form.get('MissingWebsite') || undefined,
-      BusinessContactPhone: form.get('MissingPhone') || undefined,
+      BusinessContactPhone: businessContactPhone,
       BusinessRegistrationNumber: form.get('MissingEin') || undefined,
      } : undefined}),
    });
@@ -243,7 +246,13 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
    {setupStatus === 'NUMBER_ASSIGNED' && draft && (!draft.optInFormUrl || draft.needsVerificationWebsite || draft.needsVerificationPhone) && <ul className="studio-texting-missing">
     {!draft.optInFormUrl && <li>Publish your Privacy Policy and Terms and enable your hosted SMS opt-in.</li>}
     {draft.needsVerificationWebsite && <li>Add a public business website.</li>}
-    {draft.needsVerificationPhone && <li>Add a business contact phone number.</li>}
+    {draft.needsVerificationPhone && <label>Business contact phone
+   <input type="tel" autoComplete="tel" name="MissingPhone" defaultValue={draft.fields.BusinessContactPhone} required
+    onBlur={event => {
+     const input = event.currentTarget;
+     try { input.value = normalizePhone(input.value); } catch { /* Validate on submission. */ }
+    }} />
+  </label>}
    </ul>}
    <div className="studio-texting-actions">
    {setupStatus === 'NUMBER_ASSIGNED' && draft && !draft.optInFormUrl && <a className="texting-next studio-texting-policy-link"
