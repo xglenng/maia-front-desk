@@ -44,7 +44,7 @@ export default function SettingsPage() {
       <a href="/settings/sms" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="message" />SMS setup</strong><p>Set up shared studio texting, check verification, or manage an existing number.</p></a>
       <a href="/settings/automations" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="clock" />Automations &amp; review requests</strong><p>Set reply timing, reminders, and each artist’s Google review link.</p></a>
       <a href="/settings/studio" style={card}><strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="settings" />Studio Configuration</strong><p>Manage public studio details, locations, hours, policies, FAQs, aftercare, and Maia&apos;s receptionist preferences.</p></a>
-      {user.organization_slug && <a href="/api/studio/website?from=settings" style={card}>
+      {user.organization_slug && <a href={owner?"/settings/website":"/api/studio/website?from=settings"} style={card}>
         <strong style={{ display: 'flex', alignItems: 'center', gap: 12 }}><SettingIcon name="eye" />Studio website</strong>
         <p>Open your public booking website. Included with every plan and the free trial.</p>
       </a>}

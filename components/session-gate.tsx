@@ -37,6 +37,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
   path === '/request' ||
   path.startsWith('/legal/') ||
   path.startsWith('/a/') ||
+  path.startsWith('/booking/') ||
   path.startsWith('/book/');
   const ownerPage = ownerSettingsPage(path);
   const [dashboardView,setDashboardView]=useState('Overview');

@@ -1,9 +1,9 @@
 import {websiteSetupHref} from '@/packages/onboarding/website-setup-policy';
 import {headers} from 'next/headers';
 import {NextRequest} from 'next/server';
-import type {CSSProperties} from 'react';
+import {cache,type CSSProperties} from 'react';
 import {identity} from '@/packages/auth/server';
-import {websiteDesignStyle} from '@/packages/studio/website-design';
+import {websiteCoverSource,websiteDesignStyle,websiteSocialLabels} from '@/packages/studio/website-design';
 import styles from './studio.module.css';
 import { notFound } from 'next/navigation';
 import { publicStudioSite } from '@/packages/studio/public-site.server';
@@ -12,6 +12,14 @@ import RequestCard from './request-card';
 import {setupReturnHref,setupScreens} from '@/packages/onboarding/wizard';
 
 export const dynamic = 'force-dynamic';
+const loadSite = cache(publicStudioSite);
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const site = await loadSite(slug, undefined);
+  const title = site?.design?.title || site?.name;
+  return title ? { title, openGraph: { title } } : {};
+}
 
 function webLink(value?: string | null) {
   try { const url = new URL(value || ''); return ['https:', 'http:'].includes(url.protocol) ? url.href : undefined; } catch { return undefined; }
@@ -41,7 +49,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
   const preview=query.designPreview==='1';
   const viewer=preview?await identity(new NextRequest('https://maia.invalid',{headers:await headers()})):undefined;
   if(preview&&!viewer)notFound();
-  const site = await publicStudioSite(slug,preview?viewer!:undefined);
+  const site = await loadSite(slug,preview?viewer!:undefined);
   if (!site) notFound();
   const { fromSmsSetup, from,setupStep,setupItem,websiteSetup } = await searchParams;
   const setupPreview=setupScreens.some(screen=>screen.stage===setupStep&&screen.id===setupItem);
@@ -49,6 +57,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
     location.addressLine1 || location.addressLine2 || location.city || location.region || location.postalCode || location.country);
   const hasContact = Boolean(site.phone || site.email || locationsWithAddress.length);
   const locationsWithHours = site.locations.filter(location => location.hoursConfigured || location.hours.length);
+  const cover = websiteCoverSource(site.design?.cover);
   const privacy = webLink(site.legal?.privacy), terms = webLink(site.legal?.terms);
   return <main className={styles.site} inert={preview||undefined} data-design-preview={preview?'true':undefined} data-designed={site.design?'true':undefined} data-layout={site.design?.layout} data-alignment={site.design?.alignment} style={site.design?websiteDesignStyle(site.design) as CSSProperties:undefined}>
     {preview&&<p className={styles.previewNotice}>Design preview · Not published. Request forms remain subject to their own publishing settings.</p>}
@@ -62,7 +71,8 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
         <a className={styles.brand} href="#home">{site.logoUrl&&<img src={site.logoUrl} alt="" style={{maxWidth:120,maxHeight:52,objectFit:'contain',verticalAlign:'middle',marginRight:12}}/>}{site.name}</a>
         <div><a href="#about">About</a><a href="#services">Services</a><a href="#contact">Contact</a>{site.requests.length > 0 && <a className={styles.navBooking} href="#requests">Request an appointment</a>}{site.faqs.length > 0 && <a href="#faq">FAQ</a>}</div>
       </nav>
-      <header id="home" className={styles.hero}>
+      <header id="home" className={styles.hero} data-cover={cover?'true':undefined}>
+        {cover && <img src={cover} alt="" className={styles.coverImage} fetchPriority="high"/>}
         <h1>{site.name}</h1>
         <p>{site.requests.length ? 'Tell us what you have in mind. Choose a request form below and our team will review your details.' : 'Get in touch with our team to ask about services and appointments.'}</p>
         <div className={styles.heroLinks}>
@@ -72,6 +82,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
       </header>
       <section id="about" className={styles.section}>
         <h2>About {site.name}</h2>
+        {site.design?.about && <p className={styles.aboutCopy}>{site.design.about}</p>}
         {site.industryContent.specialties && <p className={styles.intro}>{site.industryContent.specialties}</p>}
         <h3>Business hours</h3>
         {locationsWithHours.length ? <div className={styles.locations}>{locationsWithHours.map(location => <article className={styles.hours} key={location.id}>
@@ -102,6 +113,10 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
           {site.phone && <a href={phoneLink(site.phone)}><span>Call us</span><strong>{site.phone}</strong></a>}
           {site.email && <a href={`mailto:${site.email}`}><span>Email us</span><strong>{site.email}</strong></a>}
         </div>}
+        {site.design?.links && <div className={styles.contactLinks}>{Object.entries(site.design.links).map(([platform, value]) => {
+          const url = webLink(value);
+          return url && <a key={platform} href={url}>{websiteSocialLabels[platform as keyof typeof websiteSocialLabels]}</a>;
+        })}</div>}
         {site.email && <ContactForm email={site.email} studioName={site.name}/>}
         <div className={styles.locations}>{locationsWithAddress.map(location => <article key={location.id} className={styles.location}>
           <h3>{location.name}</h3><address>{[location.addressLine1, location.addressLine2, [location.city, location.region, location.postalCode].filter(Boolean).join(' '), location.country].filter(Boolean).map((line, i) => <div key={i}>{line}</div>)}</address>
