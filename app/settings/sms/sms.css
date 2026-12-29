@@ -82,3 +82,15 @@
 @media (prefers-reduced-motion:reduce) {
  .studio-texting-success { animation:none; }
 }
+
+.toll-free-registration .studio-texting-secondary {
+ min-height:44px;
+ padding:10px 16px;
+ border:1px solid #997084;
+ border-radius:10px;
+ background:#fff;
+ color:#24151f;
+ font-weight:700;
+}
+.toll-free-registration .studio-texting-secondary:hover { background:#f2eaf7; }
+.studio-texting-number .studio-texting-secondary { margin:0; }

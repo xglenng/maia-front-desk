@@ -138,7 +138,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
    </header>
    {studioNumber && <div className="studio-texting-number">
     <strong>{displayNumber}</strong>
-    <button type="button" onClick={async () => {
+    <button type="button" className="studio-texting-secondary" onClick={async () => {
      setError('');
      try {
       await navigator.clipboard.writeText(studioNumber);
@@ -157,7 +157,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
     setError('');
     setCompleteVerification(true);
    }} className="texting-next">Finish texting verification</button>}
-   <button type="button" onClick={() => void refreshSetup()}>Refresh status</button>
+   <button type="button" className="studio-texting-secondary" onClick={() => void refreshSetup()}>Refresh status</button>
    </div>
    {(setupError || error) && <p role="alert">{setupError || error}</p>}
   </section>;
