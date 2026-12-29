@@ -37,7 +37,9 @@ test('signup texting reviews tenant policies before publishing and reserving a n
 
 test('signup requires automatic verification and omits the duplicate setup checklist', () => {
   const editor = readFileSync('components/sms/toll-free-registration.tsx', 'utf8');
+  assert.match(editor, /name="BusinessContactPhone" defaultValue=\{draft.fields.BusinessContactPhone\} required/);
   assert.match(editor, /name="autoSubmitVolume" required/);
+  assert.match(editor, /volumeChoice.value : fromWelcome \? '100'/);
   assert.doesNotMatch(editor, /Assign the number only/);
   assert.match(editor, /!fromWelcome && setupStatus === 'NUMBER_ASSIGNED'[\s\S]*?studio-texting-missing/);
   assert.match(editor, /!fromWelcome && setupStatus === 'NUMBER_ASSIGNED' && draft && !draft.optInFormUrl/);

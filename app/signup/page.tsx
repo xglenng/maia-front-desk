@@ -17,6 +17,7 @@ export default function SignupPage() {
   const [ownerName, setOwnerName] = useState("");
   const [artistName, setArtistName] = useState("");
   const [email, setEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
   const [password, setPassword] = useState("");
 
   const [busy, setBusy] = useState(false);
@@ -42,6 +43,7 @@ export default function SignupPage() {
           ownerName,
           artistName,
           email,
+          contactPhone,
           password,
           timezone,
           plan,
@@ -164,6 +166,18 @@ export default function SignupPage() {
               placeholder="you@example.com"
               style={input}
             />
+          </Field>
+
+          <Field label="Business contact phone (optional)">
+            <input
+              type="tel"
+              autoComplete="tel"
+              maxLength={40}
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              style={input}
+            />
+            <small>Maia will prefill this number for texting verification. You can review it before submitting to Twilio.</small>
           </Field>
 
           <Field label="Password">

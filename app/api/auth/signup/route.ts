@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/packages/db/src";
 import { cookieName, sameOrigin } from "@/packages/auth/server";
 import { digest, hashPassword, token } from "@/packages/auth/crypto";
+import { normalizePhone } from "@/packages/consent/normalize-phone";
 import { isSignupRateLimited } from "@/packages/auth/signup-rate-limit";
 
 import { industry, suggestedStaffTerm } from '@/packages/onboarding/industry';
@@ -103,6 +104,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let contactPhone: string | undefined;
+    if (body.contactPhone !== undefined) {
+      try {
+        if (typeof body.contactPhone !== "string" || body.contactPhone.length > 40) throw new Error();
+        const rawPhone = body.contactPhone.trim();
+        if (rawPhone) {
+          if (!/^\+?[\d(). -]+$/.test(rawPhone)) throw new Error();
+          contactPhone = normalizePhone(rawPhone);
+        }
+      } catch {
+        return NextResponse.json({ error: "Enter a valid business contact phone number." }, { status: 400 });
+      }
+    }
+
     const baseSlug = slugify(studioName);
 
     if (!baseSlug) {
@@ -157,6 +172,14 @@ export async function POST(req: NextRequest) {
       await client.query('UPDATE organizations SET industries=$2::jsonb, staff_term=$3 WHERE id=$1', [
         organization.id, JSON.stringify(industries), suggestedStaffTerm(industries)
       ]);
+    }
+
+    if (contactPhone) {
+      await client.query(
+        `INSERT INTO compliance_profiles (organization_id, business_name, business_address, contact_email, website_url, contact_phone)
+         VALUES ($1, $2, '', $3, '', $4)`,
+        [organization.id, studioName, email, contactPhone]
+      );
     }
 
     // Public operating hours are separate from provider availability.

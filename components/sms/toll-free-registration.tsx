@@ -114,7 +114,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   effectiveDate:new Date().toISOString().slice(0,10),
  };
  const [policiesConfirmed,setPoliciesConfirmed]=useState(false);
- const autoVolume = volumeChoice?.scope === scope ? volumeChoice.value : '';
+ const autoVolume = volumeChoice?.scope === scope ? volumeChoice.value : fromWelcome ? '100' : '';
  const [entityChoice, setEntityChoice] = useState<{scope:string;value:string}>();
  const entityType = entityChoice?.scope === scope ? entityChoice.value : (managed ? draft?.fields.BusinessType || '' : 'PRIVATE_PROFIT');
  const soleProprietor = entityType === 'SOLE_PROPRIETOR';
@@ -185,8 +185,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   setBusy(true);
   setError('');
   try {
-   const contactPhone = String(form.get('MissingPhone') || '').trim();
-   const businessContactPhone = autoVolume && contactPhone ? normalizePhone(contactPhone) : undefined;
+   const businessContactPhone = normalizePhone(String(form.get('BusinessContactPhone') || ''));
    if (autoVolume && !draft?.hostedVerificationAvailable) {
     const organizationId=user?.organization_id;
     if(!organizationId)throw Error('Sign in as the studio owner.');
@@ -345,27 +344,26 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   <option value="SOLE_PROPRIETOR">Sole proprietor without an EIN</option><option value="PRIVATE_PROFIT">Private business</option><option value="PUBLIC_PROFIT">Public company</option><option value="NON_PROFIT">Nonprofit</option><option value="GOVERNMENT">Government</option>
  </select></label>
  </div>
- {fromWelcome && !reviewing && draft && <label>
-  Submit texting verification automatically
-  <select name="autoSubmitVolume" required value={autoVolume} onChange={event => setVolumeChoice({scope,value:event.target.value})}>
-   <option value="" disabled>Choose an estimated monthly volume</option>
-   <option value="10">About 10 texts per month</option>
-   <option value="100">About 100 texts per month</option>
-   <option value="1000">About 1,000 texts per month</option>
-   <option value="10000">About 10,000 texts per month</option>
-   <option value="100000">About 100,000 texts per month</option>
-  </select>
-  <small>Choose an estimate to authorize Maia to submit your saved business details and hosted SMS opt-in form to Twilio for customer care and appointment updates.</small>
- </label>}
- {fromWelcome && !reviewing && draft && autoVolume && <>
-  {draft.needsVerificationWebsite && <label>Business website<input type="url" name="MissingWebsite" defaultValue={draft.fields.BusinessWebsite} required /></label>}
-  {draft.needsVerificationPhone && <label>Business contact phone
-   <input type="tel" autoComplete="tel" name="MissingPhone" defaultValue={draft.fields.BusinessContactPhone} required
+ {fromWelcome && !reviewing && draft && <>
+  <label>Business contact phone
+   <input type="tel" autoComplete="tel" name="BusinessContactPhone" defaultValue={draft.fields.BusinessContactPhone} required
     onBlur={event => {
      const input = event.currentTarget;
      try { input.value = normalizePhone(input.value); } catch { /* Validate on submission. */ }
     }} />
-  </label>}
+   <small>Use a number where the studio’s representative can be reached.</small>
+  </label>
+  <label>Estimated monthly text volume
+   <select name="autoSubmitVolume" required value={autoVolume} onChange={event => setVolumeChoice({scope,value:event.target.value})}>
+    <option value="10">About 10 texts per month</option>
+    <option value="100">About 100 texts per month</option>
+    <option value="1000">About 1,000 texts per month</option>
+    <option value="10000">About 10,000 texts per month</option>
+    <option value="100000">About 100,000 texts per month</option>
+   </select>
+   <small>Adjust the estimate if needed. Maia includes it in your Twilio verification.</small>
+  </label>
+  {draft.needsVerificationWebsite && <label>Business website<input type="url" name="MissingWebsite" defaultValue={draft.fields.BusinessWebsite} required /></label>}
   {entityType && !soleProprietor && !draft.hasSavedEin && <label>Business EIN<input name="MissingEin" inputMode="numeric" pattern="[0-9]{2}-?[0-9]{7}" required /></label>}
  </>}
  {fromWelcome && !reviewing && autoVolume && !draft?.hostedVerificationAvailable && <>

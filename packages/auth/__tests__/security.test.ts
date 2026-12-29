@@ -93,9 +93,11 @@ test('signup limit returns a generic 429 before opening an account transaction',
 });
 test('signup below the limit remains public and creates the tenant transactionally',async(t)=>{
   const sequence:string[]=[];
+  let savedContact: unknown;
   t.mock.method(pool,'query',async()=>{sequence.push('RATE_LIMIT');return {rows:[{attempts:1}],rowCount:1};});
   const client={
-    query:async(sql:string)=>{
+    query:async(sql:string, params?:unknown[])=>{
+      if(sql.includes('INSERT INTO compliance_profiles'))savedContact=params;
       sequence.push(sql);
       if(sql.startsWith('SELECT id FROM users')) return {rows:[],rowCount:0};
       if(sql.startsWith('SELECT id FROM organizations')) return {rows:[],rowCount:0};
@@ -111,9 +113,10 @@ test('signup below the limit remains public and creates the tenant transactional
   const response=await signup(new NextRequest(`${origin}/api/auth/signup`,{
     method:'POST',
     headers:{origin,'content-type':'application/json'},
-    body:JSON.stringify({studioName:'Example Studio',ownerName:'Studio Owner',artistName:'Studio Owner',email:'owner@example.com',password:'long-enough-password'})
+    body:JSON.stringify({studioName:'Example Studio',ownerName:'Studio Owner',artistName:'Studio Owner',email:'owner@example.com',password:'long-enough-password',contactPhone:'(303) 555-0123'})
   }));
   assert.equal(response.status,201);
+  assert.deepEqual(savedContact,[org,'Example Studio','owner@example.com','+13035550123']);
   assert.ok(sequence.indexOf('RATE_LIMIT')<sequence.indexOf('CONNECT'));
   assert.equal(sequence[sequence.indexOf('CONNECT')+1],'BEGIN');
   assert.ok(sequence.some(sql=>typeof sql==='string'&&sql.includes('INSERT INTO organizations')));

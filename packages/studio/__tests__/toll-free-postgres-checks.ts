@@ -181,7 +181,7 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
     for (const key of ['BusinessRegistrationNumber','BusinessRegistrationAuthority','BusinessRegistrationCountry']) assert.equal(fields.has(key),false,key);
     assert.equal(fields.get('BusinessWebsite'),`https://maia.example.com/a/${freshOrg}`);
     assert.equal(fields.get('BusinessContactPhone'),'+13035550123');
-    assert.equal(fields.get('MessageVolume'),'1000');
+    assert.equal(fields.get('MessageVolume'),'100');
     const {studioPolicyUrls}=await import('../../compliance/studio-policy-urls');
     const paths=studioPolicyUrls(freshOrg,'https://maia.example.com');
     assert.equal(fields.get('PrivacyPolicyUrl'),paths.privacy);
@@ -195,7 +195,10 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   assert.equal((await POST(request('/api/twilio/toll-free','e',{...freshPayload,confirmed:false}),undefined)).status,400);
   process.env.NEXT_PUBLIC_APP_URL='https://maia.example.com';
   await local.query(`INSERT INTO studio_locations(organization_id,name,is_primary,address_line_1,city,region,postal_code,phone,timezone)
-    VALUES($1,'Main studio',true,'123 Test Street','Denver','CO','80201','(303) 555-0123','America/Denver')`,[freshOrg]);
+    VALUES($1,'Main studio',true,'123 Test Street','Denver','CO','80201','(303) 555-0199','America/Denver')`,[freshOrg]);
+  // The signup route stores the normalized number privately in this profile.
+  await local.query(`INSERT INTO compliance_profiles (organization_id,business_name,business_address,contact_email,website_url,contact_phone)
+    VALUES($1,'Fresh studio','',$2,'',$3)`,[freshOrg,details.BusinessContactEmail,details.BusinessContactPhone]);
   const preflightUrl='/api/twilio/toll-free?artistId='+freshArtist;
   const freshPrefill = await (await GET(request(preflightUrl,'e'),undefined)).json();
   assert.equal(freshPrefill.hostedVerificationAvailable,false);
@@ -217,7 +220,7 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   assert.equal((await (await GET(request(preflightUrl,'e'),undefined)).json()).hostedVerificationAvailable,true);
   const {tollFreeReservation}=await import('../../compliance/toll-free-reservation');
   const {shape}=tollFreeReservation;
-  const reservePayload={action:'RESERVE_NUMBER',organizationId:freshOrg,artistId:freshArtist,confirmed:true,autoSubmitVolume:'1000',supplementalDetails:{BusinessContactPhone:details.BusinessContactPhone},
+  const reservePayload={action:'RESERVE_NUMBER',organizationId:freshOrg,artistId:freshArtist,confirmed:true,autoSubmitVolume:'100',
    details:{...Object.fromEntries(Object.keys(shape).map(key=>[key,freshPayload.details[key as keyof typeof freshPayload.details]])), BusinessType:'SOLE_PROPRIETOR'}};
   const {tollFreeInput}=await import('../../compliance/toll-free-input');
   assert.equal(tollFreeInput.safeParse({...freshPayload.details,BusinessRegistrationNumber:undefined}).success,false);
