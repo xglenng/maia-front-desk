@@ -10,6 +10,7 @@ import { publicBookingTarget } from '@/packages/studio/public-site-policy';
 import { publicStudioSite } from '@/packages/studio/public-site.server';
 import ContactForm from './contact-form';
 import RequestCard from './request-card';
+import LegacySectionLinks from './legacy-section-links';
 import {setupReturnHref,setupScreens} from '@/packages/onboarding/wizard';
 
 const loadSite = cache(publicStudioSite);
@@ -72,9 +73,9 @@ export default async function StudioSite({ params, searchParams, section }: {
   const contactHref = `${homeHref}/contact`;
   const bookingTarget = site.requests.length ? publicBookingTarget(site.requests) : undefined;
   const bookingHref = bookingTarget ? `${homeHref}/book${bookingTarget}` : undefined;
-  const SectionTitle = section ? 'h1' : 'h2';
   const privacy = webLink(site.legal?.privacy), terms = webLink(site.legal?.terms);
   return <main className={styles.site} inert={preview||undefined} data-design-preview={preview?'true':undefined} data-designed={site.design?'true':undefined} data-layout={site.design?.layout} data-alignment={site.design?.alignment} style={site.design?websiteDesignStyle(site.design) as CSSProperties:undefined}>
+    {!section && !preview && <LegacySectionLinks homeHref={homeHref}/>}
     {preview&&<p className={styles.previewNotice}>Design preview · Not published. Request forms remain subject to their own publishing settings.</p>}
     <div className={styles.container}>
       {(from === 'settings' || from === 'studio' || fromSmsSetup) && <nav className={styles.backLinks} aria-label="Studio settings">
@@ -89,7 +90,7 @@ export default async function StudioSite({ params, searchParams, section }: {
       {!section && <><header id="home" className={styles.hero} data-cover={cover?'true':undefined}>
         {cover && <img src={cover} alt="" className={styles.coverImage} fetchPriority="high"/>}
         <h1>{site.name}</h1>
-        <p>{site.requests.length ? 'Tell us what you have in mind. Choose a request form below and our team will review your details.' : 'Get in touch with our team to ask about services and appointments.'}</p>
+        <p>{site.requests.length ? 'Request an appointment and our team will review your details.' : 'Get in touch with our team to ask about services and appointments.'}</p>
         <div className={styles.heroLinks}>
           <a className={styles.action} href={bookingHref || servicesHref}>{bookingHref ? 'Book now' : 'View services'}</a>
           {site.faqs.length > 0 && <a className={styles.heroContact} href="#faq">Have a question?</a>}
@@ -108,23 +109,23 @@ export default async function StudioSite({ params, searchParams, section }: {
           })}</dl>
         </article>)}</div> : <p className={styles.intro}>Contact the studio for business hours.</p>}
       </section></>}
-      {(!section || section==='services') && <section id="services" className={styles.section}>
-        <SectionTitle>Services</SectionTitle>
+      {section==='services' && <section id="services" className={styles.section}>
+        <h1>Services</h1>
         {site.menu.length ? <ul className={styles.menu}>{site.menu.map(service => <li key={service.id}>
           <div><h3>{service.name}</h3><p>{service.provider} · {service.durationMinutes} min</p>
           {service.description && <p>{service.description}</p>}</div>
           <strong>{servicePrice(service)}</strong>
         </li>)}</ul> : <p className={styles.intro}>Services will appear here when the studio adds them.</p>}
       </section>}
-      {(section==='book' || (!section && site.requests.length > 0)) && <section id="requests" className={styles.section}>
-        <SectionTitle>Request an appointment</SectionTitle>
+      {section==='book' && <section id="requests" className={styles.section}>
+        <h1>Request an appointment</h1>
         {site.requests.length > 0
           ? <p className={styles.intro}>Choose a form to send your details to the studio for review. The studio will confirm your appointment separately.</p>
           : <p className={styles.intro}>Contact the studio to request an appointment. <a href={contactHref}>View contact details</a></p>}
         <div className={styles.requests}>{site.requests.map(form => <RequestCard key={form.id} id={`request-${form.id}`} openByDefault={section==='book' && bookingTarget===`#request-${form.id}`} name={form.name} artist={form.artist} token={form.token}/>)}</div>
       </section>}
-      {(!section || section==='contact') && <section id="contact" className={styles.section}>
-        <SectionTitle>Visit &amp; contact</SectionTitle>
+      {section==='contact' && <section id="contact" className={styles.section}>
+        <h1>Visit &amp; contact</h1>
         {!hasContact && <p className={styles.intro}>Contact details will be available here soon.</p>}
         {(site.phone || site.email) && <p className={styles.contactName}>{site.name}</p>}
         {(site.phone || site.email) && <div className={styles.contactLinks}>
