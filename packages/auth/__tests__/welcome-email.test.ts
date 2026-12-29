@@ -10,8 +10,10 @@ test('welcome email escapes personalization and has a plain text setup link', ()
   assert.doesNotMatch(result.html, /<Val>/);
   assert.match(result.text, /https:\/\/maia.example\/setup-account\?owner=11111111-1111-4111-8111-111111111111/);
   assert.match(result.html, /https:\/\/maia.example\/help/);
-  assert.equal((result.html.match(/Finish setting up Maia/g) || []).length, 1);
+  assert.equal((result.html.match(/Open Maia dashboard/g) || []).length, 1);
   assert.match(result.text, /review a test conversation/);
+  assert.match(result.text, /separate “Verify your Maia studio email” message/);
+  assert.match(result.html, /separate “Verify your Maia studio email” message/);
 });
 
 test('missing names and pilot accounts do not invent trial details', () => {
