@@ -2,12 +2,13 @@
 import {usePlanFeatures} from '@/components/plan-features';
 import KnowledgeSuggestions from '@/components/studio-knowledge-suggestions';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/components/session-gate';
 import WebsiteDesignEditor from '@/components/website-design-editor';
 import StudioLogoSetting from './studio-logo-setting';
 import IndustrySettings from '@/components/industry-settings';
 import { industrySettings, type IndustrySettingsValue } from '@/packages/onboarding/industry';
+import { isValidIanaTimezone, validBusinessHours } from '@/packages/studio/config-policy';
 import styles from './studio-settings.module.css';
 import { setupScreens } from '@/packages/onboarding/wizard';
 
@@ -36,6 +37,15 @@ type Rule = { id?: string; artistId: string; category: string; rule: string; vis
 type Faq = { id?: string; locationId: string | null; category: string | null; question: string; answer: string; active: boolean; sortOrder: number };
 type Aftercare = { id?: string; locationId: string | null; serviceType: string | null; category: string | null; title: string; instructions: string; active: boolean; sortOrder: number };
 type ArtistSettings = { artistId: string; displayName: string; bio: string | null; bookingEnabled: boolean; requiresSupervisorApproval: boolean; receptionistEnabled: boolean; receptionistTone: Tone; receptionistGreeting: string | null; receptionistInstructions: string | null; responseLength: ResponseLength };
+function withReceptionistStarters(artist: ArtistSettings, aiReplies: boolean) {
+  return {
+    ...artist,
+    bio: artist.bio ?? `Meet ${artist.displayName.trim()}.`,
+    receptionistGreeting: artist.receptionistGreeting ?? (aiReplies ? 'Hi! Thanks for reaching out. How can I help you today?' : null),
+    receptionistInstructions: artist.receptionistInstructions ?? (aiReplies ? 'Use our saved services, prices, and policies. If you’re unsure, ask a short follow-up question or pass the conversation to our team.' : null),
+  };
+}
+
 type Config = { profile: { publicName: string | null; publicPhone: string | null; publicEmail: string | null; website: string | null; timezone: string }; rules: Rule[]; faqs: Faq[]; aftercare: Aftercare[]; artists: ArtistSettings[] };
 
 type LocationDraft = Omit<Location, 'id' | 'hours'> & { id?: string; hours: Hours[] };
@@ -57,7 +67,7 @@ async function readJson(response: Response) {
   return value;
 }
 
-export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{embeddedTask?:'studio_profile'|'knowledge'|'receptionist';onSaved?:()=>void;onSavingChange?:(busy:boolean)=>void}={}) {
+export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{embeddedTask?:'studio_profile'|'knowledge'|'receptionist';onSaved?:(intent?: string)=>void;onSavingChange?:(busy:boolean)=>void}={}) {
  const features=usePlanFeatures();
   const Container=embeddedTask?'section':'main';
   const user = useSession();
@@ -72,6 +82,11 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
   const [config, setConfig] = useState<Config | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [locationDraft, setLocationDraft] = useState<LocationDraft>({ ...emptyLocation });
+  const savedLocation = useRef(locationDraft);
+  const guidedProfile = embeddedTask === 'studio_profile';
+  const guidedReceptionist = embeddedTask === 'receptionist';
+  const footerSave = guidedProfile || guidedReceptionist;
+  const locationChanged = JSON.stringify(locationDraft) !== JSON.stringify(savedLocation.current);
   const [selectedLocation, setSelectedLocation] = useState('');
   const [selectedArtist, setSelectedArtist] = useState('');
   const [addingArtist, setAddingArtist] = useState(false);
@@ -105,7 +120,7 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
       const nextLocationId = loadedLocations.some(location => location.id === selectedLocation) ? selectedLocation : loadedLocations[0]?.id || '';
       setSelectedLocation(nextLocationId);
       const loaded = loadedLocations.find(location => location.id === nextLocationId);
-      setLocationDraft(loaded ? { ...loaded, hours: loaded.hours.map(hour => ({ ...hour })) } : { ...emptyLocation, timezone: configuration.profile.timezone });
+      setLocationDraft(savedLocation.current = loaded ? { ...loaded, hours: loaded.hours.map(hour => ({ ...hour })) } : { ...emptyLocation, timezone: configuration.profile.timezone });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to load Studio Configuration.');
     } finally {
@@ -115,7 +130,7 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
 
   useEffect(() => { void load(); }, [organizationId]);
   useEffect(() => {
-    if (!organizationId) return;
+    if (!organizationId || footerSave) return;
     const controller = new AbortController();
     setIndustry(null); setSavedIndustry(null); setIndustryError('');
     fetch('/api/studio/industry', { cache: 'no-store', signal: controller.signal }).then(readJson).then(data => {
@@ -124,15 +139,19 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
       if (!controller.signal.aborted) setIndustryError(reason instanceof Error ? reason.message : 'Unable to load specialties and forms.');
     });
     return () => controller.abort();
-  }, [organizationId, industryRefresh]);
+  }, [organizationId, industryRefresh, footerSave]);
 
-  const activeArtist = useMemo(() => config?.artists.find(artist => artist.artistId === selectedArtist), [config, selectedArtist]);
+  const savedArtist = useMemo(() => config?.artists.find(artist => artist.artistId === selectedArtist), [config, selectedArtist]);
+
+  const activeArtist = guidedReceptionist && savedArtist
+    ? withReceptionistStarters(savedArtist, features?.aiReplies === true)
+    : savedArtist;
 
   async function saveConfiguration(event: FormEvent) {
     event.preventDefault();
     if (!config || saving) return;
     setError(''); setNotice('');
-    if (user?.role === 'OWNER' && (!industry || !savedIndustry)) {
+    if (!footerSave && user?.role === 'OWNER' && (!industry || !savedIndustry)) {
       setError('Load specialties and forms before saving. Retry loading the section.');
       return;
     }
@@ -143,6 +162,17 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
       setError(issue.path[0] === 'industries' ? 'Select at least one valid business specialty.' : `Check staff terminology: ${issue.message}`);
       return;
     }
+    if (guidedProfile && locationChanged) {
+      if (!locationDraft.name.trim()) {
+        setError('Enter a location name before saving its details or hours.');
+        return;
+      }
+      if (!isValidIanaTimezone(locationDraft.timezone.trim()) || !validBusinessHours(locationDraft.hours)) {
+        setError('Check the location timezone and make sure each closing time is after its opening time.');
+        return;
+      }
+    }
+    const intent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') ?? undefined;
     setSaving(true);
     try {
       const result = await readJson(await fetch('/api/studio/config', {
@@ -153,7 +183,10 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
           rules: config.rules,
           faqs: config.faqs.map(faq => ({ ...faq, category: nullable(faq.category) })),
           aftercare: config.aftercare.map(item => ({ ...item, category: nullable(item.category), serviceType: nullable(item.serviceType) })),
-          artists: config.artists.map(artist => ({ ...artist, bio: nullable(artist.bio), receptionistGreeting: nullable(artist.receptionistGreeting), receptionistInstructions: nullable(artist.receptionistInstructions) })),
+          artists: config.artists.map(artist => {
+            const value = guidedReceptionist && activeArtist?.artistId === artist.artistId ? activeArtist : artist;
+            return { ...value, bio: nullable(value.bio), receptionistGreeting: nullable(value.receptionistGreeting), receptionistInstructions: nullable(value.receptionistInstructions) };
+          }),
           ...(validatedIndustry?.success ? { industry: validatedIndustry.data } : {}),
         }),
       }));
@@ -167,17 +200,19 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
         window.dispatchEvent(new Event('maia-industry-settings'));
       }
       setIndustrySaveVersion(version => version + 1);
-      setNotice('Studio configuration saved.');
-      onSaved?.();
+      if (guidedProfile && locationChanged) await persistLocation();
+      setNotice(guidedReceptionist ? 'Receptionist settings saved.' : guidedProfile ? 'Studio details saved.' : 'Studio configuration saved.');
+      onSaved?.(intent);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to save studio configuration.');
     } finally { setSaving(false); }
   }
 
   function editLocation(id: string) {
+    if (guidedProfile && locationChanged && !window.confirm('Switch locations and discard unsaved location changes?')) return;
     const location = locations.find(item => item.id === id);
     setSelectedLocation(id);
-    setLocationDraft(location ? { ...location, hours: location.hours.map(hour => ({ ...hour })) } : { ...emptyLocation, timezone: config?.profile.timezone || 'UTC', isPrimary: locations.length === 0 });
+    setLocationDraft(savedLocation.current = location ? { ...location, hours: location.hours.map(hour => ({ ...hour })) } : { ...emptyLocation, timezone: config?.profile.timezone || 'UTC', isPrimary: locations.length === 0 });
   }
 
   function setDay(dayOfWeek: number, open: boolean) {
@@ -196,37 +231,47 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
     if (!organizationId || saving) return;
     setSaving(true); setError(''); setNotice('');
     try {
-      const { id, hours } = locationDraft;
-      const payload = {
-        organizationId,
-        ...(id ? { locationId: id } : {}),
-        name: locationDraft.name,
-        addressLine1: locationDraft.addressLine1,
-        addressLine2: locationDraft.addressLine2,
-        city: locationDraft.city,
-        region: locationDraft.region,
-        postalCode: locationDraft.postalCode,
-        country: locationDraft.country,
-        phone: locationDraft.phone,
-        email: locationDraft.email,
-        timezone: locationDraft.timezone,
-        isPrimary: locationDraft.isPrimary,
-        active: locationDraft.active,
-        hours,
-      };
-      const response = await fetch('/api/studio/locations', {
-        method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const result = await readJson(response);
+      await persistLocation();
       setNotice('Location and business hours saved.');
-      const locationData = await readJson(await fetch(`/api/studio/locations?organizationId=${encodeURIComponent(organizationId)}`, { cache: 'no-store' }));
-      setLocations(locationData.locations as Location[]);
-      setSelectedLocation(result.location.id);
-      setLocationDraft({ ...result.location, hours: result.location.hours.map((hour: Hours) => ({ ...hour })) });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to save location.');
     } finally { setSaving(false); }
+  }
+
+  async function persistLocation() {
+    const { id, hours } = locationDraft;
+    const payload = {
+      organizationId,
+      ...(id ? { locationId: id } : {}),
+      name: locationDraft.name,
+      addressLine1: locationDraft.addressLine1,
+      addressLine2: locationDraft.addressLine2,
+      city: locationDraft.city,
+      region: locationDraft.region,
+      postalCode: locationDraft.postalCode,
+      country: locationDraft.country,
+      phone: locationDraft.phone,
+      email: locationDraft.email,
+      timezone: locationDraft.timezone,
+      isPrimary: locationDraft.isPrimary,
+      active: locationDraft.active,
+      ...(guidedProfile && JSON.stringify(hours) === JSON.stringify(savedLocation.current.hours) ? {} : { hours }),
+    };
+    const response = await fetch('/api/studio/locations', {
+      method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const result = await readJson(response);
+    const location: Location = result.location;
+    setSelectedLocation(location.id);
+    setLocationDraft(savedLocation.current = location);
+    setLocations(current => [
+      ...current.filter(item => item.id !== location.id).map(item => location.isPrimary ? { ...item, isPrimary: false } : item),
+      location,
+    ]);
+    // Reconcile server-side primary-location changes without making a committed save fail.
+    void fetch(`/api/studio/locations?organizationId=${encodeURIComponent(organizationId)}`, { cache: 'no-store' })
+      .then(readJson).then(data => setLocations(data.locations as Location[])).catch(() => {});
   }
 
   async function createArtist(event: FormEvent) {
@@ -255,14 +300,25 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
   const patchConfig = (update: Partial<Config>) => { setNotice(''); setConfig(current => current ? { ...current, ...update } : current); };
   const updateArtist = (update: Partial<ArtistSettings>) => patchConfig({ artists: config.artists.map(artist => artist.artistId === selectedArtist ? { ...artist, ...update } : artist) });
 
+  const feedback = <>
+    {error && <p role="alert" style={{ background: '#fff0f0', color: '#8b1e1e', padding: 12, borderRadius: 6 }}>{error}</p>}
+    {notice && <p role="status" style={{ background: '#eef5ee', color: '#2f7651', padding: 12, borderRadius: 6 }}>{notice}</p>}
+  </>;
+
+  const ReceptionistPanel = guidedReceptionist ? 'section' : 'details';
+  const permissions: Array<{ key: 'bookingEnabled' | 'receptionistEnabled' | 'requiresSupervisorApproval'; title: string; description: string; disabled?: boolean }> = [
+    { key: 'bookingEnabled', title: 'Allow new bookings', description: 'Clients can book this provider during their available hours for services they offer.' },
+    ...(features?.aiReplies ? [{ key: 'receptionistEnabled' as const, title: 'Enable Maia replies', description: 'Maia can help with messages on connected channels. Your reply and review settings determine whether it sends or drafts replies.' }] : []),
+    { key: 'requiresSupervisorApproval', title: 'Require owner review', description: 'Use for apprentices. Maia drafts replies for review and an owner must approve booking requests that need review.', disabled: user.role !== 'OWNER' },
+  ];
+
   return <Container className={styles.page}>
     {!embeddedTask&&<a href="/settings">← Settings</a>}
     {!embeddedTask&&<header className={styles.header}>
       <div><span className={styles.eyebrow}>Your business, your way</span><h1>{setupTask === 'studio_profile' ? 'Your studio details' : setupTask === 'knowledge' ? 'Studio knowledge' : setupTask === 'receptionist' ? 'Your receptionist' : 'Studio settings'}</h1><p>Manage your public details, business specialties, and the knowledge Maia uses.</p></div>
       <button type="submit" form="studio-config-form" disabled={saving || (user.role === 'OWNER' && !industry)} style={button}>{saving ? 'Saving…' : 'Save configuration'}</button>
     </header>}
-    {error && <p role="alert" style={{ background: '#fff0f0', color: '#8b1e1e', padding: 12, borderRadius: 6 }}>{error}</p>}
-    {notice && <p role="status" style={{ background: '#eef5ee', color: '#2f7651', padding: 12, borderRadius: 6 }}>{notice}</p>}
+    {!footerSave && feedback}
 
     {!setupTask && (industry ? <IndustrySettings mode="embedded" settings={industry} onChange={value => { setIndustry(value); setNotice(''); }} disabled={user.role !== 'OWNER' || saving} saveVersion={industrySaveVersion} /> : <p role={industryError ? 'alert' : 'status'}>{industryError || 'Loading specialties and forms…'} {industryError && <button type="button" onClick={() => setIndustryRefresh(value => value + 1)}>Retry</button>}</p>)}
     {industry && user.role !== 'OWNER' && <p>Only the business owner can change specialties and form settings.</p>}
@@ -271,9 +327,9 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
     <form id="studio-config-form" noValidate onSubmit={saveConfiguration}>
       <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {(!setupTask || setupTask === 'studio_profile') && <>
-      <section id="business-profile" style={panel}>
-        <div className={styles.sectionTitle}><div><span className={styles.eyebrow}>Public website</span><h2>Business profile</h2><p>These details appear on your studio website. Leave phone or email blank to hide it.</p></div>{user.organization_slug && <a className={styles.previewLink} href={`/api/studio/website?from=studio${embeddedTask?`&setupStep=${embeddedTask==='receptionist'?'review':'studio'}&setupItem=${embeddedTask}`:''}`}>Preview website</a>}</div>
-        <div style={grid}>
+      <section id="business-profile" className={styles.profileCard} style={panel}>
+        <div className={styles.sectionTitle}><div><h2>Business profile</h2><p>These details appear on your studio website. Leave phone or email blank to hide it.</p></div>{user.organization_slug && <a className={styles.previewLink} href={`/api/studio/website?from=studio${embeddedTask?`&setupStep=${embeddedTask==='receptionist'?'review':'studio'}&setupItem=${embeddedTask}`:''}`}>Preview website</a>}</div>
+        <div className={styles.profileGrid}>
           <label style={label}>Public business name<input maxLength={120} value={config.profile.publicName || ''} onChange={event => patchConfig({ profile: { ...config.profile, publicName: event.target.value } })} style={field} /></label>
           <label style={label}>Public phone<input type="tel" autoComplete="tel" maxLength={32} value={config.profile.publicPhone || ''} onChange={event => patchConfig({ profile: { ...config.profile, publicPhone: event.target.value } })} style={field} /></label>
           <label style={label}>Public email<input autoComplete="email" type="email" maxLength={254} value={config.profile.publicEmail || ''} onChange={event => patchConfig({ profile: { ...config.profile, publicEmail: event.target.value } })} style={field} /></label>
@@ -282,11 +338,11 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
         </div>
       </section>
 
-      <details id="locations" style={panel}><summary>Locations &amp; hours<span className={styles.summaryNote}>Addresses and operating hours</span></summary>
-        <div style={sectionHeader}><div><h2 style={{ margin: 0 }}>Locations &amp; business hours</h2><p style={{ color: '#706b66' }}>Locations provide the address on your website. Website phone and email come only from the Business profile above. Operating hours are separate from bookable availability.</p></div><button type="button" onClick={() => editLocation('')} style={secondary}>Add location</button></div>
+      <details id="locations" className={styles.profileCard} style={panel} open={guidedProfile || undefined}><summary>Locations &amp; business hours</summary>
+        <div style={sectionHeader}><div><p style={{ color: '#706b66' }}>Add your public address and opening hours. Set bookable availability separately.</p></div><button type="button" onClick={() => editLocation('')} style={secondary}>Add location</button></div>
         {locations.map(location => <button key={location.id} type="button" onClick={() => editLocation(location.id)} style={{ ...secondary, margin: '0 8px 12px 0', borderColor: selectedLocation === location.id ? '#8f2f22' : '#ccc' }}>{location.name}{location.isPrimary ? ' · Primary' : ''}{!location.active ? ' · Inactive' : ''}</button>)}
         <div style={{ borderTop: '1px solid #eee', paddingTop: 14 }}>
-          <div style={grid}>
+          <div className={styles.profileGrid}>
             <label style={label}>Location name<input required maxLength={120} value={locationDraft.name} onChange={event => setLocationDraft({ ...locationDraft, name: event.target.value })} style={field} /></label>
             <label style={label}>Timezone<input required maxLength={80} value={locationDraft.timezone} onChange={event => setLocationDraft({ ...locationDraft, timezone: event.target.value })} style={field} /></label>
             <label style={label}>Address line 1<input maxLength={160} value={locationDraft.addressLine1 || ''} onChange={event => setLocationDraft({ ...locationDraft, addressLine1: event.target.value })} style={field} /></label>
@@ -313,7 +369,7 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
               </div>;
             })}
           </div>
-          <button type="button" onClick={() => void saveLocation()} style={{ ...button, marginTop: 14 }}>Save location &amp; hours</button>
+          {!guidedProfile && <button type="button" onClick={() => void saveLocation()} style={{ ...button, marginTop: 14 }}>Save location &amp; hours</button>}
         </div>
       </details>
 
@@ -361,32 +417,42 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
       </details>
 
       </>}
-      {(!setupTask || setupTask === 'receptionist') && <details id="receptionist" style={{...panel,scrollMarginTop:100}} ref={node=>{if(node && (window.location.hash==='#receptionist' || setupTask === 'receptionist')){node.open=true;if(!embeddedTask)node.scrollIntoView();}}}><summary style={{fontWeight:700,cursor:'pointer'}}>Artist permissions &amp; Maia preferences</summary>
+      {(!setupTask || setupTask === 'receptionist') && <ReceptionistPanel id="receptionist" className={guidedReceptionist ? styles.profileCard : undefined} style={{...panel,scrollMarginTop:100}} ref={node=>{if(node instanceof HTMLDetailsElement && window.location.hash==='#receptionist'){node.open=true;if(!embeddedTask)node.scrollIntoView();}}}>{!guidedReceptionist && <><summary style={{fontWeight:700,cursor:'pointer'}}>Artist permissions &amp; Maia preferences</summary>
         <div style={sectionHeader}><div><h2 style={{ margin: 0 }}>Artist &amp; AI receptionist</h2><p style={{ color: '#706b66' }}>Artist ownership and receptionist settings remain artist-scoped.</p></div><button type="button" onClick={() => setAddingArtist(value => !value)} style={secondary}>{addingArtist ? 'Cancel' : 'Add artist'}</button></div>
-        {addingArtist && <div style={{ ...panel, padding: 14 }}><div style={grid}><label style={label}>Artist display name<input form="artist-create-form" required minLength={2} maxLength={120} value={newArtistName} onChange={event => setNewArtistName(event.target.value)} style={field} /></label><label style={label}>Public bio<textarea form="artist-create-form" maxLength={1200} rows={2} value={newArtistBio} onChange={event => setNewArtistBio(event.target.value)} style={field} /></label></div><button form="artist-create-form" type="submit" disabled={saving} style={{ ...button, marginTop: 10 }}>{saving ? 'Creating…' : 'Create artist'}</button></div>}
-        <label style={label}>Artist profile
+        {addingArtist && <div style={{ ...panel, padding: 14 }}><div style={grid}><label style={label}>Artist display name<input form="artist-create-form" required minLength={2} maxLength={120} value={newArtistName} onChange={event => setNewArtistName(event.target.value)} style={field} /></label><label style={label}>Public bio<textarea form="artist-create-form" maxLength={1200} rows={2} value={newArtistBio} onChange={event => setNewArtistBio(event.target.value)} style={field} /></label></div><button form="artist-create-form" type="submit" disabled={saving} style={{ ...button, marginTop: 10 }}>{saving ? 'Creating…' : 'Create artist'}</button></div>}</>}
+        <label style={label}>{guidedReceptionist ? 'Provider' : 'Artist profile'}
           <select value={selectedArtist} onChange={event => setSelectedArtist(event.target.value)} style={field}>{config.artists.map(artist => <option key={artist.artistId} value={artist.artistId}>{artist.displayName}</option>)}</select>
         </label>
         {activeArtist && <>
 
-          <div style={toggleRow}>
+          {guidedReceptionist ? <fieldset className={styles.permissions}>
+            <legend>What Maia can do</legend>
+            {permissions.map(({ key, title, description, disabled }) => <label key={key}>
+              <input type="checkbox" role="switch" disabled={disabled} checked={activeArtist[key]}
+                aria-labelledby={`permission-${key}`} aria-describedby={`permission-${key}-help`}
+                onChange={event => updateArtist({ [key]: event.target.checked })}/>
+              <span><strong id={`permission-${key}`}>{title}</strong><small id={`permission-${key}-help`}>{description}</small></span>
+            </label>)}
+          </fieldset> : <div style={toggleRow}>
             <label><input type="checkbox" disabled={user.role!=='OWNER'} checked={activeArtist.requiresSupervisorApproval} onChange={event => updateArtist({ requiresSupervisorApproval: event.target.checked })} /> Requires owner approval (apprentice)</label>
             <label><input type="checkbox" checked={activeArtist.bookingEnabled} onChange={event => updateArtist({ bookingEnabled: event.target.checked })} /> Booking enabled</label>
             {features?.aiReplies&&<label><input type="checkbox" checked={activeArtist.receptionistEnabled} onChange={event => updateArtist({ receptionistEnabled: event.target.checked })} /> Receptionist enabled</label>}
-          </div>
-          <div style={{ ...grid, marginTop: 14 }}>
-            <label style={label}>Artist display name<input maxLength={120} value={activeArtist.displayName} onChange={event => updateArtist({ displayName: event.target.value })} style={field} /></label>
-            <label style={{ ...label, gridColumn: '1 / -1' }}>Public bio<textarea maxLength={1200} rows={3} value={activeArtist.bio || ''} onChange={event => updateArtist({ bio: event.target.value })} style={field} /></label>
+          </div>}
+          {guidedReceptionist && <p>Review the starter text below. Saving uses the text shown for this provider.</p>}
+          <div className={guidedReceptionist ? styles.profileGrid : undefined} style={guidedReceptionist ? undefined : { ...grid, marginTop: 14 }}>
+            {!guidedReceptionist && <label style={label}>Artist display name<input maxLength={120} value={activeArtist.displayName} onChange={event => updateArtist({ displayName: event.target.value })} style={field} /></label>}
+            <label style={{ ...label, gridColumn: '1 / -1' }}>Public bio{guidedReceptionist && <small>Clients can see this on your website.</small>}<textarea maxLength={1200} rows={guidedReceptionist ? 2 : 3} value={activeArtist.bio || ''} onChange={event => updateArtist({ bio: event.target.value })} style={field} /></label>
             {features?.aiReplies&&<label style={label}>Response length<select value={activeArtist.responseLength} onChange={event => updateArtist({ responseLength: event.target.value as ResponseLength })} style={field}><option value="SHORT">Short</option><option value="STANDARD">Standard</option><option value="DETAILED">Detailed</option></select></label>}
             {features?.aiReplies&&<label style={label}>Tone<select value={activeArtist.receptionistTone} onChange={event => updateArtist({ receptionistTone: event.target.value as Tone })} style={field}><option value="WARM">Warm</option><option value="PROFESSIONAL">Professional</option><option value="FRIENDLY">Friendly</option></select></label>}
-            {features?.aiReplies&&<label style={{ ...label, gridColumn: '1 / -1' }}>Greeting guidance<textarea maxLength={240} rows={2} value={activeArtist.receptionistGreeting || ''} onChange={event => updateArtist({ receptionistGreeting: event.target.value })} style={field} /></label>}
-            {features?.aiReplies&&<label style={{ ...label, gridColumn: '1 / -1' }}>Additional instructions<textarea maxLength={1200} rows={4} value={activeArtist.receptionistInstructions || ''} onChange={event => updateArtist({ receptionistInstructions: event.target.value })} style={field} /><small>Used as bounded configuration data. It cannot override safety, tenant, compliance, or confirmation requirements.</small></label>}
+            {features?.aiReplies&&<label style={{ ...label, gridColumn: '1 / -1' }}>{guidedReceptionist ? 'How Maia says hello' : 'Greeting guidance'}<textarea maxLength={240} rows={2} value={activeArtist.receptionistGreeting || ''} onChange={event => updateArtist({ receptionistGreeting: event.target.value })} style={field} /></label>}
+            {features?.aiReplies&&<label style={{ ...label, gridColumn: '1 / -1' }}>{guidedReceptionist ? 'What Maia should keep in mind' : 'Additional instructions'}<textarea maxLength={1200} rows={4} value={activeArtist.receptionistInstructions || ''} onChange={event => updateArtist({ receptionistInstructions: event.target.value })} style={field} />{!guidedReceptionist && <small>Used as bounded configuration data. It cannot override safety, tenant, compliance, or confirmation requirements.</small>}</label>}
           </div>
         </>}
-      </details>}
-      <button type="submit" disabled={saving || (user.role === 'OWNER' && !industry)} style={{ ...button, marginTop: 18 }}>{saving ? 'Saving…' : 'Save configuration'}</button>
+      </ReceptionistPanel>}
+      {!footerSave && <button type="submit" disabled={saving || (user.role === 'OWNER' && !industry)} style={{ ...button, marginTop: 18 }}>{saving ? 'Saving…' : 'Save configuration'}</button>}
       </fieldset>
     </form>
+    {footerSave && feedback}
   </Container>;
 }
 

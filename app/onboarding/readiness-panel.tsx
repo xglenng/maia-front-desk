@@ -18,7 +18,6 @@ const inlineSetups={
  scheduling:dynamic(()=>import('../settings/scheduling/setup-content')),
  payments:dynamic(()=>import('../settings/payments/setup-content')),
  social:dynamic(()=>import('../channels/setup-content')),
- test:dynamic(()=>import('../ai-test/setup-content')),
 };
 
 type Readiness = ReturnType<typeof buildOnboardingReadiness>;
@@ -40,7 +39,7 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
   const [selection, setSelection] = useState<{ stage: string | null; item: string | null }>({ stage: 'studio', item: null });
   const [refresh, setRefresh] = useState(0);
   const [industry, setIndustry] = useState<IndustrySettingsValue | null>(null);
-  const [formCapabilities, setFormCapabilities] = useState({ consent: true, request: true });
+  const [formCapabilities, setFormCapabilities] = useState({ consent: true });
   const dirty = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
 
@@ -73,7 +72,7 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
           setReadiness(body.readiness as Readiness);
           savedIndustry.current=industryBody.settings;
           if (!dirty.current) setIndustry(industryBody.settings);
-          setFormCapabilities({ consent: industryBody.settings.consentFormsEnabled&&features?.consentForms===true, request: industryBody.settings.requestFormsEnabled });
+          setFormCapabilities({ consent: industryBody.settings.consentFormsEnabled&&features?.consentForms===true });
         }
       }).catch(reason => { if (current) setError(reason instanceof Error ? reason.message : 'Unable to load studio setup.'); })
       .finally(() => { if (current) setLoading(false); });
@@ -100,9 +99,9 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
 
   async function navigate(next: typeof screens[number], save = true, saved=false) {
     if (!next||saving||embeddedSaving&&!saved) return;
-    if(save&&studioTask&&embeddedDirty.current&&!saved){
+    if(save&&(studioTask||screen.id==='scheduling')&&embeddedDirty.current&&!saved){
       pendingNext.current=next;
-      (document.getElementById('studio-config-form') as HTMLFormElement|null)?.requestSubmit();
+      (document.getElementById(studioTask?'studio-config-form':'guided-bookable-hours') as HTMLFormElement|null)?.requestSubmit();
       return;
     }
     if(!save&&embeddedDirty.current&&!saved&&!window.confirm('Leave this step without saving your latest changes?'))return;
@@ -118,7 +117,7 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
         dirty.current = false;
         setIndustry(data.settings);
         savedIndustry.current=data.settings;
-        setFormCapabilities({ consent: data.settings.consentFormsEnabled&&features?.consentForms===true, request: data.settings.requestFormsEnabled });
+        setFormCapabilities({ consent: data.settings.consentFormsEnabled&&features?.consentForms===true });
         window.dispatchEvent(new Event('maia-industry-settings'));
       } catch (reason) { setActionError(reason instanceof Error ? reason.message : 'Unable to save. Please try again.'); setSaving(false); return; }
       setSaving(false);
@@ -132,6 +131,9 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
     title.current?.scrollIntoView({ block: 'start' });
   }
 
+  const footerSave = screen.id === 'studio_profile' || screen.id === 'receptionist';
+  const actionsDisabled = saving || embeddedSaving || loading || !readiness || Boolean(error);
+
   return <section className={styles.wizard} aria-label="Guided studio setup">
     <div className={styles.progressLabel}><strong>Step {index + 1} of {screens.length}</strong><span>{completed} of {setupStages.length} sections ready</span></div>
     <nav className={styles.steps} aria-label="Setup sections">{setupStages.map(item => <button type="button" key={item.id} disabled={saving||embeddedSaving} aria-current={item.id === screen.stage ? 'step' : undefined} onClick={() => void navigate(screens.find(entry => entry.stage === item.id)!)}>{item.title}</button>)}</nav>
@@ -141,12 +143,24 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
     {error && <div role="alert"><p>{error}</p><button type="button" onClick={() => setRefresh(value => value + 1)}>Try again</button></div>}
     {readiness && !error && <>
       {screen.id === 'specialties' && industry && <IndustrySettings mode="embedded" compact settings={industry} onChange={next => { dirty.current = true; setIndustry(next); }} disabled={user?.role !== 'OWNER' || saving} saveVersion={0}/>}
-      {studioTask?<div className={styles.embedded} onChangeCapture={()=>{embeddedDirty.current=true;}}><StudioSettings key={screen.id} embeddedTask={studioTask} onSavingChange={setEmbeddedSaving} onSaved={()=>{embeddedDirty.current=false;const next=pendingNext.current;pendingNext.current=null;setRefresh(value=>value+1);if(next)void navigate(next,false,true);}}/></div>:InlineSetup?<div className={styles.embedded}><InlineSetup key={screen.id} embedded/></div>:screen.id === 'waivers' ? <div className={styles.choices}>
+      {studioTask?<div className={styles.embedded} onChangeCapture={()=>{embeddedDirty.current=true;}}><StudioSettings key={screen.id} embeddedTask={studioTask} onSavingChange={setEmbeddedSaving} onSaved={intent=>{embeddedDirty.current=false;const next=intent==='continue'?screens[index+1]:intent==='save'?null:pendingNext.current;pendingNext.current=null;setRefresh(value=>value+1);if(next)void navigate(next,false,true);}}/></div>:screen.id==='scheduling'?<div className={styles.embedded}><inlineSetups.scheduling embedded
+        onDirty={value=>{embeddedDirty.current=value;}} onSaving={setEmbeddedSaving}
+        canSwitch={()=>{
+          if(embeddedDirty.current&&!window.confirm('Switch providers and discard unsaved hours?'))return false;
+          embeddedDirty.current=false;pendingNext.current=null;
+          return true;
+        }}
+        onSaved={manual=>{
+          embeddedDirty.current=false;
+          const next=manual?null:pendingNext.current;
+          pendingNext.current=null;
+          if(next)void navigate(next,false,true);
+        }}/></div>:InlineSetup?<div className={styles.embedded}><InlineSetup key={screen.id} embedded/></div>:screen.id === 'waivers' ? <div className={styles.choices}>
         <a className={styles.choice} href={taskHref('/waivers/new?setup=consent')}><span className={styles.choiceIcon} aria-hidden="true">+</span><span><strong>Create a new consent form</strong><small>Start with an industry-specific template or build your own. Review and edit it before saving.</small></span><span aria-hidden="true">›</span></a>
         <a className={styles.choice} href={taskHref('/waivers?setup=connect')}><span className={styles.choiceIcon} aria-hidden="true">↗</span><span><strong>Connect an existing form</strong><small>Use a hosted form link or connect Jotform. Your original form stays with its provider.</small></span><span aria-hidden="true">›</span></a>
         {check?.status === 'COMPLETE' && <p className={styles.complete}>Consent setup is already complete. <a href={taskHref('/waivers')}>Review saved forms</a></p>}
-      </div> : screen.id === 'requests' ? <div className={styles.choices}><a className={styles.choice} href={taskHref('/waivers/new?setup=request')}><span className={styles.choiceIcon} aria-hidden="true">+</span><span><strong>Create a request form</strong><small>Choose a template for your business specialties. Requests go to staff for review.</small></span><span aria-hidden="true">›</span></a><a href={taskHref('/waivers')}>Review existing request forms</a></div> : screen.id === 'website' ? <div className={styles.choices}>
-        {websiteReady ? <a className={styles.primary} href={websiteSetupHref}>Start website setup</a> : <>
+      </div> : screen.id === 'website' ? <div className={styles.choices}>
+        {!websiteReady && <>
           <p>Save at least one service and bookable hours for a provider who offers it before starting website setup.</p>
           {!readiness.websiteSetup.hasServices&&<a href="/onboarding?step=studio&amp;item=services">Add services and prices</a>}
           {!readiness.websiteSetup.hasAvailability&&<a href="/onboarding?step=calendar&amp;item=scheduling">Set bookable hours</a>}
@@ -155,11 +169,25 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
         <div className={styles.taskTitle}><strong>{check.title}</strong><span>{statusLabels[check.status]}</span></div>
         <p>{check.description}</p>
         {check.blockers.length > 0 && <ul>{[...new Set(check.blockers)].map(blocker => <li key={blocker}>{blocker}</li>)}</ul>}
-        {check.id === 'go_live' ? <><p>{readiness.readyForCoreGoLive ? 'Your core setup is ready.' : 'Finish the required settings shown above.'}</p><div className={styles.actions}>{readiness.steps.filter(item => ['studio_profile', 'artist', 'services', 'receptionist'].includes(item.id) && item.status !== 'COMPLETE').map(item => <a key={item.id} href={taskHref(item.href)}>Fix {item.title.toLowerCase()}</a>)}</div></> : check.id === 'sms' ? children : <a href={taskHref(check.href)}>{check.id === 'test' ? 'Preview replies' : check.status === 'COMPLETE' ? 'Review settings' : 'Open setup'}</a>}
+        {check.id === 'go_live' ? <><p>{readiness.readyForCoreGoLive ? 'Your core setup is ready.' : 'Finish the required settings shown above.'}</p><div className={styles.actions}>{readiness.steps.filter(item => ['studio_profile', 'artist', 'services', 'receptionist'].includes(item.id) && item.status !== 'COMPLETE').map(item => <a key={item.id} href={taskHref(item.href)}>Fix {item.title.toLowerCase()}</a>)}</div></> : check.id === 'sms' ? children : <a href={taskHref(check.href)}>{check.status === 'COMPLETE' ? 'Review settings' : 'Open setup'}</a>}
       </article>}
     </>}
     {actionError && <p role="alert" className={styles.error}>{actionError}</p>}
-    <footer className={styles.footer}>{index===0?<a href="/">Back to dashboard</a>:<button type="button" disabled={saving || embeddedSaving} onClick={() => void navigate(screens[index - 1], false)}>Back</button>}<div>{index < screens.length - 1 ? <><button type="button" disabled={saving || embeddedSaving || loading || !readiness || Boolean(error)} onClick={() => void navigate(screens[index + 1], false)}>Skip for now</button>{screen.id!=='website'&&<button type="button" className={styles.primary} disabled={saving || embeddedSaving || loading || !readiness || Boolean(error)} onClick={() => void navigate(screens[index + 1])}>{saving || embeddedSaving ? 'Saving…' : 'Continue'}</button>}</> : <a className={styles.primary} href="/">Return to dashboard</a>}</div></footer>
+    <footer className={`${styles.footer} ${footerSave ? styles.profileFooter : ''}`}>
+      {index === 0 ? <a href="/">Back to dashboard</a> :
+        <button type="button" disabled={saving || embeddedSaving} onClick={() => void navigate(screens[index - 1], false)}>Back</button>}
+      <div>
+        {index < screens.length - 1 ? <>
+          <button type="button" disabled={actionsDisabled} onClick={() => void navigate(screens[index + 1], false)}>Skip for now</button>
+          {footerSave && <button type="submit" form="studio-config-form" value="save" disabled={actionsDisabled}>Save</button>}
+          {footerSave ?
+            <button type="submit" form="studio-config-form" value="continue" className={styles.primary} disabled={actionsDisabled}>{embeddedSaving ? 'Saving…' : 'Continue'}</button> :
+            screen.id === 'website' ?
+              (websiteReady && !actionsDisabled && <a className={styles.primary} href={websiteSetupHref}>Start website setup</a>) :
+              <button type="button" className={styles.primary} disabled={actionsDisabled} onClick={() => void navigate(screens[index + 1])}>{saving || embeddedSaving ? 'Saving…' : 'Continue'}</button>}
+        </> : <a className={styles.primary} href="/">Return to dashboard</a>}
+      </div>
+    </footer>
     <p className={styles.footnote}>Progress reflects saved settings. Skipping a step does not mark it complete or activate messaging.</p>
   </section>;
 }

@@ -39,3 +39,10 @@ test('Agent checks receptionist disablement before message or audit writes and u
   assert.match(readTools, /eq\(studioAftercare\.organizationId, context\.organizationId\)/);
   assert.match(readTools, /eq\(businessRules\.organizationId, context\.organizationId\)/);
 });
+
+test('Saving location details without hours leaves the existing business hours intact', () => {
+  assert.match(locationsApi, /hours: hoursSchema\.optional\(\)/);
+  assert.match(locationsApi, /businessHoursConfigured: hours !== undefined/);
+  assert.match(locationsApi, /if \(hours !== undefined\) await tx\.delete\(studioBusinessHours\)/);
+  assert.match(locationsApi, /hours \?\? await tx\.select/);
+});

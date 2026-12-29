@@ -22,3 +22,25 @@
 .previewLink { display:inline-flex; padding:11px 16px; min-height:44px; align-items:center; color:#65507d; text-decoration:none; border:1px solid #e0d8ea; border-radius:11px; font-size:13px; font-weight:650; }
 .hoursRow { display:grid; grid-template-columns:minmax(120px,1fr) minmax(100px,140px) auto minmax(100px,140px); gap:10px; align-items:center; }
 @media(max-width:600px) { .page { padding:24px 16px 72px; } .header { gap:18px; } .header > button { width:100%; } .summaryNote { display:block; margin:8px 0 0 18px; } .hoursRow { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:8px; } .hoursRow > label { grid-column:1 / -1; } }
+
+.profileCard { padding: clamp(16px, 3vw, 26px) !important; }
+.profileCard > summary { font-size: 18px; font-weight: 650; cursor: pointer; min-height: 44px; align-content: center; }
+.profileCard .sectionTitle { gap: 12px; margin-bottom: 18px; }
+.profileGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 14px; }
+.profileCard .hoursRow { border-top: 1px solid color-mix(in srgb, currentColor 13%, transparent); padding: 5px 0; }
+.profileCard .hoursRow > label { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.profileCard .hoursRow input[type=time] { min-height: 44px; }
+@media (max-width: 600px) {
+  .profileGrid { grid-template-columns: minmax(0, 1fr); }
+  .profileCard .hoursRow:has(input[type=time]) { padding-bottom: 12px; }
+  .profileCard .hoursRow input[type=time] { padding-inline: 8px !important; }
+  .profileCard .hoursRow:not(:has(input[type=time])) { grid-template-columns: minmax(0, 1fr) auto; }
+  .profileCard .hoursRow:not(:has(input[type=time])) > label { grid-column: auto; }
+}
+
+.permissions { min-width: 0; padding: 0; margin: 24px 0 18px; border: 0; }
+.permissions legend { padding: 0 0 8px; font-weight: 700; font-size: 1rem; }
+.permissions label { display: flex; align-items: flex-start; gap: 10px; padding: 12px 0; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); cursor: pointer; }
+.permissions label input[type=checkbox] { flex: none; width: 20px; height: 20px; margin: 1px 0 0; }
+.permissions strong, .permissions small { display: block; }
+.permissions small { margin-top: 4px; line-height: 1.5; font-weight: 400; }

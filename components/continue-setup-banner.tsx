@@ -1,10 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { stageComplete, setupStages, setupScreens, wizardStage } from '@/packages/onboarding/wizard';
 import type { OnboardingStep } from '@/packages/onboarding/readiness';
 import {useSession} from './session-gate';
-import {readSetupPosition,resumeSetupHref} from '@/packages/onboarding/position';
+import {readSetupPosition,recommendedSetupPosition,resumeSetupHref} from '@/packages/onboarding/position';
 
 type ReadinessData = {
   steps: OnboardingStep[];
@@ -48,23 +47,9 @@ export function ContinueSetupBanner({ onNavigateToSetup }: ContinueSetupBannerPr
 
   if (loading || error || !readiness || dismissed) return null;
 
-  // Find the next incomplete step
-  const nextIncompleteStep = setupStages.find(stage => {
-    const allStepsComplete = stage.checks.every(checkId =>
-      readiness.steps.some(step => step.id === checkId && (step.status === 'COMPLETE' || step.status === 'OPTIONAL'))
-    );
-    return !allStepsComplete;
-  });
-
-  // If all steps are complete, hide the banner
-  if (!nextIncompleteStep) return null;
-
-  const nextStep = readiness.steps.find(step => step.id === nextIncompleteStep.checks[0]);
-
-  const handleContinue = () => {
-    const position=user?readSetupPosition(user):null;
-    window.location.href = position?resumeSetupHref(position,nextIncompleteStep.id):'/onboarding';
-  };
+  const next = recommendedSetupPosition(savedPosition, readiness.steps);
+  if (!next) return null;
+  const href = resumeSetupHref({ stage: next.stage, item: next.id }, next.stage);
 
   return (
     <div
@@ -83,28 +68,24 @@ export function ContinueSetupBanner({ onNavigateToSetup }: ContinueSetupBannerPr
       <span style={{ fontSize: 18 }}>✦</span>
       <div style={{ flex: 1 }}>
         <strong style={{ display: 'block', marginBottom: 2 }}>Continue setup</strong>
-        {nextStep && (
-          <span style={{ color: '#ccc' }}>
-            Resume setup · {setupScreens.find(screen=>screen.stage===savedPosition?.stage&&screen.id===savedPosition?.item)?.title||nextStep.title}
-          </span>
-        )}
+        <span style={{ color: '#ccc' }}>Recommended next · {next.title}</span>
       </div>
-      <button
-        onClick={handleContinue}
+      <a
+        href={href}
+        onClick={onNavigateToSetup}
         style={{
           background: '#fff',
           color: '#181716',
-          border: 'none',
           borderRadius: 6,
           padding: '8px 14px',
           fontSize: 12,
           fontWeight: 600,
-          cursor: 'pointer',
+          textDecoration: 'none',
           whiteSpace: 'nowrap',
         }}
       >
         Continue setup
-      </button>
+      </a>
       <button
         onClick={() => setDismissed(true)}
         style={{

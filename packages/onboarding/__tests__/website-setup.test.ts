@@ -14,7 +14,7 @@ test('guided setup places website setup after services and bookable hours and re
  const {availableSetupScreens}=await import('../wizard');
  const {afterWebsiteSetupHref,websiteSetupHref}=await import('../website-setup-policy');
  const {setupReturnPath}=await import('../../auth/setup-return');
- const screens=availableSetupScreens({consent:true,request:true}).map(screen=>screen.id);
+ const screens=availableSetupScreens({consent:true}).map(screen=>screen.id);
  assert.ok(screens.indexOf('services')<screens.indexOf('website'));
  assert.deepEqual(screens.slice(screens.indexOf('scheduling'),screens.indexOf('payments')+1),['scheduling','website','payments']);
  assert.equal(setupReturnPath(websiteSetupHref),websiteSetupHref);

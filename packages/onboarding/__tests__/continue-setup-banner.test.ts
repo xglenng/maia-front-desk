@@ -80,3 +80,21 @@ test('Continue Setup Banner: banner should remain hidden when all stages are com
   const allStagesComplete = setupStages.every(stage => stageComplete(stage, steps));
   assert.equal(allStagesComplete, true);
 });
+
+test('Continue setup recommends actionable tasks after final review', async () => {
+  const { recommendedSetupPosition, resumeSetupHref } = await import('../position');
+  const final = { stage: 'review', item: 'go_live' };
+  const step = (id: string, status: OnboardingStep['status']): OnboardingStep =>
+    ({ id, status, title: id, description: '', requirement: 'OPTIONAL', blockers: [], href: '/' });
+  const steps = [step('go_live', 'COMPLETE'), step('payments', 'IN_PROGRESS'), step('social', 'OPTIONAL')];
+
+  const recommended = recommendedSetupPosition(final, steps);
+  assert.equal(recommended?.id, 'payments');
+  assert.equal(resumeSetupHref({ stage: recommended!.stage, item: recommended!.id }, 'studio'), '/onboarding?step=payments&item=payments');
+  steps[1] = step('payments', 'COMPLETE');
+  assert.equal(recommendedSetupPosition(final, steps)?.id, 'social');
+  steps[2] = step('social', 'COMPLETE');
+  assert.equal(recommendedSetupPosition(final, steps), undefined);
+  assert.equal(recommendedSetupPosition(final, [...steps, step('location_hours', 'NOT_STARTED')])?.id, 'studio_profile');
+  assert.equal(recommendedSetupPosition({ stage: 'payments', item: 'payments' }, [...steps, step('scheduling', 'IN_PROGRESS')])?.id, 'scheduling');
+});

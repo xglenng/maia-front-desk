@@ -27,7 +27,7 @@ const locationSchema = z.object({
   timezone: z.string().trim().min(1).max(80).refine(isValidIanaTimezone, 'Must be a valid IANA timezone.'),
   isPrimary: z.boolean(),
   active: z.boolean(),
-  hours: hoursSchema,
+  hours: hoursSchema.optional(),
 }).strict();
 
 const createSchema = z.object({ organizationId: z.string().uuid(), ...locationSchema.shape }).strict();
@@ -55,11 +55,11 @@ async function handlePOST(request: NextRequest) {
       const [existingPrimary] = await tx.select({ id: studioLocations.id }).from(studioLocations).where(and(eq(studioLocations.organizationId, organizationId), eq(studioLocations.isPrimary, true), eq(studioLocations.active, true))).limit(1);
       const isPrimary = values.active && (values.isPrimary || !existingPrimary);
       if (isPrimary) await tx.update(studioLocations).set({ isPrimary: false, updatedAt: new Date() }).where(eq(studioLocations.organizationId, organizationId));
-      const [created] = await tx.insert(studioLocations).values({ ...values, email: values.email || null, isPrimary, businessHoursConfigured: true, organizationId }).returning();
-      if (hours.length) await tx.insert(studioBusinessHours).values(hours.map(hour => ({ organizationId, locationId: created.id, ...hour })));
+      const [created] = await tx.insert(studioLocations).values({ ...values, email: values.email || null, isPrimary, businessHoursConfigured: hours !== undefined, organizationId }).returning();
+      if (hours?.length) await tx.insert(studioBusinessHours).values(hours.map(hour => ({ organizationId, locationId: created.id, ...hour })));
       return created;
     });
-    return NextResponse.json({ location: { ...location, hours } }, { status: 201 });
+    return NextResponse.json({ location: { ...location, hours: hours ?? [] } }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Unable to create studio location.' }, { status: 500 });
   }
@@ -82,19 +82,27 @@ async function handlePATCH(request: NextRequest) {
         sql`${studioLocations.id} <> ${locationId}`,
       )).limit(1);
       const makePrimary = values.active && (values.isPrimary || (!otherActive && (current.isPrimary || !values.isPrimary)));
-      const finalValues = { ...values, email: values.email || null, isPrimary: makePrimary, businessHoursConfigured: true, updatedAt: new Date() };
+      const finalValues = { ...values, email: values.email || null, isPrimary: makePrimary, ...(hours === undefined ? {} : { businessHoursConfigured: true }), updatedAt: new Date() };
       if (makePrimary) await tx.update(studioLocations).set({ isPrimary: false, updatedAt: new Date() }).where(eq(studioLocations.organizationId, organizationId));
       const [updated] = await tx.update(studioLocations).set(finalValues).where(and(
         eq(studioLocations.id, locationId),
         eq(studioLocations.organizationId, organizationId),
       )).returning();
-      await tx.delete(studioBusinessHours).where(and(eq(studioBusinessHours.organizationId, organizationId), eq(studioBusinessHours.locationId, locationId)));
-      if (hours.length) await tx.insert(studioBusinessHours).values(hours.map(hour => ({ organizationId, locationId, ...hour })));
+      if (hours !== undefined) await tx.delete(studioBusinessHours).where(and(eq(studioBusinessHours.organizationId, organizationId), eq(studioBusinessHours.locationId, locationId)));
+      if (hours?.length) await tx.insert(studioBusinessHours).values(hours.map(hour => ({ organizationId, locationId, ...hour })));
 
       if (current.isPrimary && !updated.isPrimary && otherActive) await tx.update(studioLocations).set({ isPrimary: true, updatedAt: new Date() }).where(eq(studioLocations.id, otherActive.id));
-      return updated;
+      const savedHours = hours ?? await tx.select({
+        dayOfWeek: studioBusinessHours.dayOfWeek,
+        startMinute: studioBusinessHours.startMinute,
+        endMinute: studioBusinessHours.endMinute,
+      }).from(studioBusinessHours).where(and(
+        eq(studioBusinessHours.organizationId, organizationId),
+        eq(studioBusinessHours.locationId, locationId),
+      )).orderBy(asc(studioBusinessHours.dayOfWeek), asc(studioBusinessHours.startMinute));
+      return { ...updated, hours: savedHours };
     });
-    return NextResponse.json({ location: { ...location, hours } });
+    return NextResponse.json({ location });
   } catch {
     return NextResponse.json({ error: 'Unable to update studio location.' }, { status: 500 });
   }

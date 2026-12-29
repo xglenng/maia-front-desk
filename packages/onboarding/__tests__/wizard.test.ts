@@ -45,14 +45,14 @@ test('settings links preserve their wizard step and safely constrain return dest
 
 test('focused setup screens preserve group navigation and exclude disabled form capabilities', async () => {
   const { availableSetupScreens, setupScreen } = await import('../wizard');
-  const screens = availableSetupScreens({ consent: true, request: true });
+  const screens = availableSetupScreens({ consent: true });
   assert.equal(screens[0].id, 'specialties');
   assert.equal(new Set(screens.map(screen => screen.id)).size, screens.length);
-  assert.equal(setupScreen('payments', 'waivers', { consent: true, request: true }).id, 'waivers');
-  assert.equal(setupScreen('studio', 'services', { consent: true, request: true }).id, 'services');
-  assert.equal(setupScreen('studio', 'waivers', { consent: true, request: true }).id, 'specialties');
-  assert.equal(setupScreen('payments', 'waivers', { consent: false, request: false }).id, 'payments');
-  assert.equal(availableSetupScreens({ consent: false, request: false }).some(screen => ['waivers', 'requests'].includes(screen.id)), false);
+  assert.equal(setupScreen('payments', 'waivers', { consent: true }).id, 'waivers');
+  assert.equal(setupScreen('studio', 'services', { consent: true }).id, 'services');
+  assert.equal(setupScreen('studio', 'waivers', { consent: true }).id, 'specialties');
+  assert.equal(setupScreen('payments', 'waivers', { consent: false }).id, 'payments');
+  assert.equal(availableSetupScreens({ consent: false }).some(screen => screen.id === 'waivers'), false);
 });
 
 test('task links and returns keep only validated setup destinations', async () => {
@@ -75,4 +75,28 @@ test('resume positions preserve exact steps and reject arbitrary destinations or
  assert.equal(resumeSetupHref(null,'calendar'),'/onboarding?step=calendar');
  assert.notEqual(setupPositionKey({id:'owner',organization_id:'one'}),setupPositionKey({id:'owner',organization_id:'two'}));
  assert.notEqual(setupPositionKey({id:'owner',organization_id:'one'}),setupPositionKey({id:'staff',organization_id:'one'}));
+});
+
+test('request forms are handled during website setup and older guided links resume at messaging', async () => {
+  const { availableSetupScreens, setupScreen, setupReturnHref } = await import('../wizard');
+  const { parseSetupPosition } = await import('../position');
+  for (const consent of [true, false]) {
+    const ids: string[] = availableSetupScreens({ consent }).map(screen => screen.id);
+    assert.equal(ids.includes('requests'), false);
+    assert.equal(ids[ids.indexOf('website') + 1], 'payments');
+    assert.equal(ids[ids.indexOf(consent ? 'waivers' : 'payments') + 1], 'social');
+    assert.equal(setupScreen('payments', 'requests', { consent }).id, 'social');
+  }
+  assert.deepEqual(parseSetupPosition({ stage: 'payments', item: 'requests' }), { stage: 'messaging', item: 'social' });
+  assert.equal(setupReturnHref('payments', 'studio', 'requests'), '/onboarding?step=messaging&item=social');
+});
+
+test('guided setup goes from receptionist settings straight to final review', async () => {
+  const { availableSetupScreens, setupScreen, setupReturnHref, setupStages } = await import('../wizard');
+  const { parseSetupPosition } = await import('../position');
+  assert.deepEqual(availableSetupScreens({ consent: true }).filter(screen => screen.stage === 'review').map(screen => screen.id), ['receptionist', 'go_live']);
+  assert.deepEqual(setupStages.find(stage => stage.id === 'review')?.checks, ['receptionist', 'go_live']);
+  assert.equal(setupScreen('review', 'test', { consent: true }).id, 'go_live');
+  assert.equal(setupReturnHref('review', 'studio', 'test'), '/onboarding?step=review&item=go_live');
+  assert.deepEqual(parseSetupPosition({ stage: 'review', item: 'test' }), { stage: 'review', item: 'go_live' });
 });

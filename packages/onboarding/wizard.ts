@@ -5,7 +5,7 @@ export const setupStages = [
   { id: 'calendar', title: 'Team & calendar', description: 'Set up artists and apprentices, then choose their working hours. Maia’s calendar works without Square.', checks: ['artist', 'scheduling'] },
   { id: 'payments', title: 'Payments & waivers', description: 'Connect payment collection and prepare waiver forms if needed. Deposit amounts and rules are already saved with your services.', checks: ['payments', 'waivers'] },
   { id: 'messaging', title: 'Messaging', description: 'Connect Instagram or Facebook, or set up SMS. Choose the channels your studio uses.', checks: ['social', 'sms'] },
-  { id: 'review', title: 'Review & test', description: 'Review your receptionist settings and feature availability. You can optionally preview Maia’s replies.', checks: ['receptionist', 'test', 'go_live'] },
+  { id: 'review', title: 'Final review', description: 'Review your receptionist settings and see what’s ready for clients.', checks: ['receptionist', 'go_live'] },
 ] as const;
 
 export const setupScreens = [
@@ -18,20 +18,26 @@ export const setupScreens = [
   { id: 'website', stage: 'calendar', title: 'Set up your website', description: 'Add your branding and client request forms after your services and bookable hours are ready.' },
   { id: 'payments', stage: 'payments', title: 'Payment setup', description: 'Review payment collection and your saved deposit rules.' },
   { id: 'waivers', stage: 'payments', title: 'Set up consent forms', description: 'Create a new form, or connect a form you already use.' },
-  { id: 'requests', stage: 'payments', title: 'Receive client requests', description: 'Set up an inquiry form for your public website.' },
   { id: 'social', stage: 'messaging', title: 'Connect social channels', description: 'Choose the Instagram or Facebook accounts Maia should handle.' },
   { id: 'sms', stage: 'messaging', title: 'Set up SMS', description: 'SMS is optional. Review registration and phone setup when you are ready.' },
   { id: 'receptionist', stage: 'review', title: 'Your receptionist', description: 'Review how Maia responds and what it can do.' },
-  { id: 'test', stage: 'review', title: 'Preview your replies', description: 'Try a few sample questions before going live.' },
   { id: 'go_live', stage: 'review', title: 'Ready for your clients?', description: 'Review what is ready and finish any required settings.' },
 ] as const;
 
-export function availableSetupScreens(capabilities: { consent: boolean; request: boolean }) {
-  return setupScreens.filter(screen => (screen.id !== 'waivers' || capabilities.consent) && (screen.id !== 'requests' || capabilities.request));
+export function availableSetupScreens(capabilities: { consent: boolean }) {
+  return setupScreens.filter(screen => (screen.id !== 'waivers' || capabilities.consent));
 }
 
-export function setupScreen(stageValue: string | null, item: string | null, capabilities: { consent: boolean; request: boolean }) {
-  const stage = setupStages[wizardStage(stageValue)].id;
+export function retiredSetupStep(stage: unknown, item: unknown) {
+  if (stage === 'payments' && item === 'requests') return { stage: 'messaging', item: 'social' } as const;
+  if (stage === 'review' && item === 'test') return { stage: 'review', item: 'go_live' } as const;
+  return null;
+}
+
+export function setupScreen(stageValue: string | null, item: string | null, capabilities: { consent: boolean }) {
+  const replacement = retiredSetupStep(stageValue, item);
+  const stage = replacement?.stage ?? setupStages[wizardStage(stageValue)].id;
+  item = replacement?.item ?? item;
   const screens = availableSetupScreens(capabilities);
   return screens.find(screen => screen.stage === stage && screen.id === item) || screens.find(screen => screen.stage === stage)!;
 }
@@ -78,6 +84,8 @@ export function setupSettingsHref(href: string, stageId: string) {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 export function setupReturnHref(value: string | null, fallback = 'studio', item?: string | null) {
+  const replacement = retiredSetupStep(value, item);
+  if (replacement) return `/onboarding?step=${replacement.stage}&item=${replacement.item}`;
   const stage = setupStages.find(stage => stage.id === value)?.id ?? setupStages.find(stage => stage.id === fallback)?.id ?? 'studio';
   return `/onboarding?step=${stage}${setupScreens.some(screen => screen.stage === stage && screen.id === item) ? `&item=${item}` : ''}`;
 }
