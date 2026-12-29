@@ -5,6 +5,7 @@ import { complianceProfiles, legalDocuments, organizations, legalCustomers } fro
 import { eq, desc } from "drizzle-orm";
 import { generatePrivacyPolicy, generateTerms } from "../../../../packages/compliance/legal-pages";
 import { complianceSetupDefaults } from "@/packages/compliance/setup-defaults";
+import { getStudioSmsSetup, loadReservedStudioDetails } from '@/packages/compliance/studio-sms-setup.server';
 import { appBaseUrl } from "@/packages/consent";
 
 async function handleGET(req: Request) {
@@ -20,7 +21,12 @@ async function handleGET(req: Request) {
     .where(eq(legalDocuments.organizationId, organizationId))
     .orderBy(desc(legalDocuments.version));
 
-  return NextResponse.json({ organization: org, profile: profile ?? null, documents, defaults: complianceSetupDefaults(org, profile, customers, appBaseUrl()) }, { headers: { "Cache-Control": "private, no-store" } });
+  let confirmed;
+  if (!profile?.businessAddress?.trim() || !profile?.contactEmail?.trim()) {
+    const setup = await getStudioSmsSetup(organizationId);
+    if (setup?.status === 'NUMBER_ASSIGNED') confirmed = await loadReservedStudioDetails(organizationId, setup.artist_id);
+  }
+  return NextResponse.json({ organization: org, profile: profile ?? null, documents, defaults: complianceSetupDefaults(org, profile, customers, appBaseUrl(), confirmed ?? undefined) }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 async function handlePOST(req: Request) {

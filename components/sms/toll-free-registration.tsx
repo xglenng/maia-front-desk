@@ -283,7 +283,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   {draft.needsVerificationPhone && <label>Business contact phone (+1…)<input type="tel" name="MissingPhone" pattern="\+[1-9][0-9]{7,14}" defaultValue={draft.fields.BusinessContactPhone} required /></label>}
   {entityType && !soleProprietor && !draft.hasSavedEin && <label>Business EIN<input name="MissingEin" inputMode="numeric" pattern="[0-9]{2}-?[0-9]{7}" required /></label>}
  </>}
- {fromWelcome && !reviewing && !draft?.optInFormUrl && <p><a href="/compliance?from=welcome-sms">Publish your SMS policies and hosted opt-in form</a> to submit verification when you request the number.</p>}
+ {fromWelcome && !reviewing && !draft?.optInFormUrl && <p><a href="/compliance?from=welcome-sms">Review and publish your SMS policies</a> before requesting a number if you want Maia to submit verification automatically.</p>}
  {fromWelcome && !reviewing && <label>
   <input name="reserveConfirmed" type="checkbox" required />
   I authorize Maia to assign one toll-free number to my studio. Number rental charges apply.

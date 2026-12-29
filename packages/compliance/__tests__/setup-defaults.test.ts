@@ -27,7 +27,7 @@ test('initial compliance GET returns defaults without a profile and rejects anot
  const previous=process.env.NEXT_PUBLIC_APP_URL;process.env.NEXT_PUBLIC_APP_URL='https://maia.example.com';
  t.after(()=>{if(previous===undefined)delete process.env.NEXT_PUBLIC_APP_URL;else process.env.NEXT_PUBLIC_APP_URL=previous;});
  let reads=0;
- t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({rows:[{id:tenant,organization_id:tenant,role:'OWNER'}],rowCount:1}));
+ t.mock.method(pool,'query',async(sql:string)=>sql.includes('studio_sms_setups')||sql.includes('studio_email_verifications')?{rows:[],rowCount:0}:({rows:[{id:tenant,organization_id:tenant,role:'OWNER'}],rowCount:1}));
  t.mock.method(db,'select',(()=>({from:(table:unknown)=>({where:()=>{
   reads++;const rows=table===organizations?[{id:tenant,...org}]:table===legalCustomers?[{legalName:'Saved Legal LLC'}]:[];
   return {then:(resolve:(rows:unknown[])=>unknown)=>Promise.resolve(rows).then(resolve),orderBy:async()=>rows};
@@ -36,4 +36,12 @@ test('initial compliance GET returns defaults without a profile and rejects anot
  const response=await GET(req(tenant),undefined);assert.equal(response.status,200);
  const data=await response.json();assert.equal(data.profile,null);assert.deepEqual(data.documents,[]);assert.equal(data.defaults.businessName,'Saved Legal LLC');assert.equal(data.defaults.hasWebsite,false);
  const previousReads=reads;assert.equal((await GET(req(foreign),undefined)).status,403);assert.equal(reads,previousReads);
+});
+
+test('compliance setup can reuse the confirmed reservation address and email', () => {
+ const reservation = { BusinessStreetAddress:'123 Test Road', BusinessCity:'Example City',
+  BusinessStateProvinceRegion:'UT', BusinessPostalCode:'84001', BusinessContactEmail:'hello@example.test' };
+ const defaults = complianceSetupDefaults(org,null,[],'https://maia.example.com',reservation);
+ assert.equal(defaults.businessAddress,'123 Test Road, Example City, UT, 84001');
+ assert.equal(defaults.contactEmail,'hello@example.test');
 });

@@ -170,7 +170,7 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
     const fields=new URLSearchParams(String(init.body));
     assert.equal(fields.get('BusinessType'),'SOLE_PROPRIETOR');
     for (const key of ['BusinessRegistrationNumber','BusinessRegistrationAuthority','BusinessRegistrationCountry']) assert.equal(fields.has(key),false,key);
-    assert.equal(fields.get('BusinessWebsite'),'https://studio.example.com');
+    assert.equal(fields.get('BusinessWebsite'),`https://maia.example.com/a/${freshOrg}`);
     assert.equal(fields.get('BusinessContactPhone'),'+13035550123');
     assert.equal(fields.get('MessageVolume'),'1000');
     const {studioPolicyUrls}=await import('../../compliance/studio-policy-urls');
@@ -197,7 +197,6 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   const {tollFreeReservation}=await import('../../compliance/toll-free-reservation');
   const {shape}=tollFreeReservation;
   const reservePayload={action:'RESERVE_NUMBER',organizationId:freshOrg,artistId:freshArtist,confirmed:true,autoSubmitVolume:'1000',
-   supplementalDetails:{BusinessWebsite:'https://studio.example.com'},
    details:{...Object.fromEntries(Object.keys(shape).map(key=>[key,freshPayload.details[key as keyof typeof freshPayload.details]])), BusinessType:'SOLE_PROPRIETOR'}};
   const {tollFreeInput}=await import('../../compliance/toll-free-input');
   assert.equal(tollFreeInput.safeParse({...freshPayload.details,BusinessRegistrationNumber:undefined}).success,false);

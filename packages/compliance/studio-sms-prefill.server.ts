@@ -1,9 +1,10 @@
 import 'server-only';
 import { studioPolicyUrls } from './studio-policy-urls';
 import { pool } from '@db';
-import { appBaseUrl, consentDisclosure } from '@/packages/consent';
+import { appBaseUrl, consentDisclosure, normalizePhone } from '@/packages/consent';
 import { loadConsentForm } from '@/packages/consent/server';
 import { decryptComplianceSecret } from './secrets';
+import { studioWebsiteUrl } from '@/packages/studio/website-link';
 import { tollFreeFields } from './toll-free-input';
 
 type RegistrationDraft = {
@@ -19,6 +20,7 @@ type RegistrationDraft = {
   contact_last_name: string | null;
   contact_email: string | null;
   contact_phone: string | null;
+  public_phone: string | null;
   has_saved_ein: boolean;
 };
 
@@ -29,7 +31,7 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
       SELECT coalesce(customer.legal_name, profile.business_name, studio.name) AS legal_name, customer.customer_type,
         profile.website_url, profile.business_address, profile.address_line_1,
         profile.city, profile.region, profile.postal_code, profile.contact_first_name,
-        profile.contact_last_name, profile.contact_email, profile.contact_phone,
+        profile.contact_last_name, profile.contact_email, profile.contact_phone, studio.public_phone,
         coalesce(profile.business_registration_type = 'EIN'
           AND profile.business_registration_number_encrypted IS NOT NULL, false) AS has_saved_ein
       FROM organizations studio
@@ -42,11 +44,17 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
   if (!form || !draft) return null;
 
   const hosted = form.ready && form.hostedPoliciesReady && form.form?.mode === 'HOSTED';
-  const policies = studioPolicyUrls(form.organizationSlug, appBaseUrl());
+  const base = appBaseUrl();
+  const policies = studioPolicyUrls(form.organizationSlug, base);
+  const website = draft.website_url?.trim() || studioWebsiteUrl(base, form.organizationSlug);
+  let phone = draft.contact_phone?.trim() || draft.public_phone?.trim() || '';
+  if (phone) {
+    try { phone = normalizePhone(phone); } catch { /* Leave unrecognized values for the owner to review. */ }
+  }
   return {
     fields: {
       BusinessName: draft.legal_name ?? '',
-      BusinessWebsite: draft.website_url ?? '',
+      BusinessWebsite: website,
       BusinessStreetAddress: draft.address_line_1 ?? draft.business_address ?? '',
       BusinessCity: draft.city ?? '',
       BusinessStateProvinceRegion: draft.region ?? '',
@@ -54,7 +62,7 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
       BusinessContactFirstName: draft.contact_first_name ?? '',
       BusinessContactLastName: draft.contact_last_name ?? '',
       BusinessContactEmail: draft.contact_email ?? '',
-      BusinessContactPhone: draft.contact_phone ?? '',
+      BusinessContactPhone: phone,
       NotificationEmail: draft.contact_email ?? '',
       PrivacyPolicyUrl: hosted ? policies.privacy : '',
       TermsAndConditionsUrl: hosted ? policies.terms : '',
@@ -62,8 +70,8 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
     hostedVerificationAvailable: Boolean(
       hosted && tollFreeFields.shape.OptInImageUrls.safeParse([form.publicUrl]).success && form.form?.disclosureText === consentDisclosure(form.organizationName)
     ),
-    needsVerificationWebsite: !tollFreeFields.shape.BusinessWebsite.safeParse(draft.website_url).success,
-    needsVerificationPhone: !tollFreeFields.shape.BusinessContactPhone.safeParse(draft.contact_phone).success,
+    needsVerificationWebsite: !tollFreeFields.shape.BusinessWebsite.safeParse(website).success,
+    needsVerificationPhone: !tollFreeFields.shape.BusinessContactPhone.safeParse(phone).success,
     customerType: draft.customer_type,
     hasSavedEin: draft.has_saved_ein,
     optInFormUrl: hosted ? form.publicUrl : null,
