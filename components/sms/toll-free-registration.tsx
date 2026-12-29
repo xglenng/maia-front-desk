@@ -54,7 +54,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   const timer = window.setInterval(() => { if (!document.hidden) void refreshSetup().catch(() => {}); }, 15000);
   return () => window.clearInterval(timer);
  }, [managed, setup?.status, user?.organization_id]);
- const [copied, setCopied] = useState(false);
+ const [copiedNumber, setCopiedNumber] = useState<string | null>(null);
  const [prefill, setPrefill] = useState<{ scope: string; draft: StudioSmsPrefill | null } | null>(null);
  const [prefillError, setPrefillError] = useState('');
  const scope = `${user?.organization_id}:${selected}`;
@@ -85,18 +85,35 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   const details=form?{...Object.fromEntries(fields.map(([key])=>[key,String(form.get(key)||'').trim()])),BusinessStreetAddress: [form.get('BusinessStreetAddress'), form.get('BusinessAddressLine2')].map(value => String(value || '').trim()).filter(Boolean).join(', '),BusinessRegistrationNumber: action==='QUEUE_SHARED'&&draft?.hasSavedEin&&!ein ? undefined : ein,BusinessCountry:'US',BusinessRegistrationCountry:'US',BusinessRegistrationAuthority:'EIN',BusinessType:form.get('BusinessType'),UseCaseCategories:form.getAll('UseCaseCategories'),UseCaseSummary:form.get('UseCaseSummary'),ProductionMessageSample:form.get('ProductionMessageSample'),OptInImageUrls:String(form.get('OptInImageUrls')||'').split(/\n/).map(x=>x.trim()).filter(Boolean),OptInType:'WEB_FORM',MessageVolume:form.get('MessageVolume')}:undefined;
   try{const r=await fetch('/api/twilio/toll-free',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId:user?.organization_id,artistId:selected,action,...(action==='QUEUE_SHARED'?{customerType:form?.get('customerType')}:{}),...(details?{details,confirmed:form?.get('confirmed')==='on'}:{})})});const b=await r.json();if(!r.ok)throw Error(b.error||'Unable to update verification.');if(action==='QUEUE_SHARED'){setSetup(b.setup);onQueued?.();return;}setStatus(b.status);setResult(b.message);if(b.phoneNumber)setPhones(rows=>rows.map(row=>row.artist.id===selected?{...row,phoneNumber:{phoneNumber:b.phoneNumber,complianceStatus:row.phoneNumber?.complianceStatus||b.status}}:row));}catch(e){setError(e instanceof Error?e.message:'Unable to update verification.');}finally{setBusy(false);onBusyChange?.(false);}
  }
- if(managed&&setup)return <section className="toll-free-registration">
-  <h2>{setup.phone_number ? 'Your studio toll-free number' : 'Studio texting setup'}</h2>
-  {setup.phone_number && <p><strong>{setup.phone_number}</strong>{' '}
-   <button type="button" onClick={async () => {
-    try { await navigator.clipboard.writeText(setup.phone_number!); setCopied(true); }
-    catch { setError('Select and copy the number above.'); }
-   }}>{copied ? 'Copied' : 'Copy number'}</button>
-  </p>}
-  <p role="status">{setup.status==='APPROVED'?'Approved for texting. Client SMS consent still applies.':setup.status==='ACTION_REQUIRED'?'Setup needs review. Check the business and opt-in details with Maia support.':setup.status==='PENDING_REVIEW'?'Twilio is reviewing your number. Texting is off until approval.':'Maia is preparing your toll-free number and verification.'}</p>
-  <button type="button" onClick={()=>void refreshSetup()}>Refresh status</button>
-  {(setupError||error)&&<p role="alert">{setupError||error}</p>}
- </section>;
+ if (managed && setup) {
+  const { phone_number: studioNumber, status: setupStatus } = setup;
+  const statusMessage = setupStatus === 'APPROVED'
+   ? 'Approved for texting. Client SMS consent still applies.'
+   : setupStatus === 'ACTION_REQUIRED'
+    ? 'Setup needs review. Check the business and opt-in details with Maia support.'
+    : setupStatus === 'PENDING_REVIEW'
+     ? 'Texting turns on after Twilio approval, usually 3–5 business days after submission.'
+     : 'Maia is preparing your toll-free number and verification.';
+  return <section className="toll-free-registration">
+   <h2>{studioNumber ? 'Your studio toll-free number' : 'Studio texting setup'}</h2>
+   {studioNumber && <p>
+    <strong>{studioNumber}</strong>{' '}
+    <button type="button" onClick={async () => {
+     setError('');
+     try {
+      await navigator.clipboard.writeText(studioNumber);
+      setCopiedNumber(studioNumber);
+     } catch {
+      setCopiedNumber(null);
+      setError('Select and copy the number above.');
+     }
+    }}>{copiedNumber === studioNumber ? 'Copied' : 'Copy number'}</button>
+   </p>}
+   <p role="status">{statusMessage}</p>
+   <button type="button" onClick={() => void refreshSetup()}>Refresh status</button>
+   {(setupError || error) && <p role="alert">{setupError || error}</p>}
+  </section>;
+ }
  if(managed&&!setupChecked)return setupError?<section><p role="alert">{setupError}</p><button type="button" onClick={()=>void refreshSetup()}>Try again</button></section>:<p role="status">Checking shared texting status…</p>;
  if(loading)return <p role="status">Loading messaging registration…</p>;
  if(!phone||(!phone.phoneNumber&&!managed))return <section><h2>Messaging registration</h2>{error&&<p role="alert">{error}</p>}<p>Get a toll-free number in Phone setup first.</p><a href="/settings/sms?tab=phone">Phone setup →</a></section>;
