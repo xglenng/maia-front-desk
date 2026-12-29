@@ -9,6 +9,7 @@ import { useSession } from '@/components/session-gate';
 import IndustrySettings from '@/components/industry-settings';
 import styles from './setup-wizard.module.css';
 import dynamic from 'next/dynamic';
+import MessagingRegistration from '@/components/sms/toll-free-registration';
 import StudioSettings from '../settings/studio/studio-settings';
 import {websiteSetupHref} from '@/packages/onboarding/website-setup-policy';
 import {readSetupPosition,saveSetupPosition} from '@/packages/onboarding/position';
@@ -165,6 +166,15 @@ export function ReadinessPanel({ onScreenChange,children }: { onScreenChange?: (
           {!readiness.websiteSetup.hasServices&&<a href="/onboarding?step=studio&amp;item=services">Add services and prices</a>}
           {!readiness.websiteSetup.hasAvailability&&<a href="/onboarding?step=calendar&amp;item=scheduling">Set bookable hours</a>}
         </>}
+      </div> : screen.id === 'sms' && user?.role === 'OWNER' ? <div className={styles.embedded}>
+        <div className={styles.task}>
+          <MessagingRegistration key={user.organization_id} managed inOnboarding onBusyChange={setEmbeddedSaving}
+            onQueued={()=>setRefresh(value=>value+1)}/>
+        </div>
+        <details className={styles.task}>
+          <summary>Existing number and advanced SMS setup</summary>
+          {children}
+        </details>
       </div> : check && <article className={styles.task}>
         <div className={styles.taskTitle}><strong>{check.title}</strong><span>{statusLabels[check.status]}</span></div>
         <p>{check.description}</p>

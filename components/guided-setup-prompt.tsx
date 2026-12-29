@@ -45,7 +45,7 @@ export function GuidedSetupPrompt({ ownerId, organizationId }: { ownerId: string
     }}>
       <h2 id="guided-setup-title">Want help setting up Maia?</h2>
       <p id="guided-setup-description">We’ll guide you through your website, services, hours, and booking settings. You can also start from the dashboard on your own.</p>
-      {managedTexting && <p>You can <a href="/settings/sms?setup=managed" onClick={dismiss}>review shared texting</a> whenever you’re ready.</p>}
+      {managedTexting && <p>You can <a href="/onboarding?step=messaging&amp;item=sms" onClick={dismiss}>review shared texting</a> whenever you’re ready.</p>}
       <div className={styles.actions}>
         <button type="button" autoFocus onClick={dismiss}>Not now</button>
         <a href="/onboarding" onClick={dismiss}>Start guided setup</a>

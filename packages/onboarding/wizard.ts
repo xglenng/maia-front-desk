@@ -19,7 +19,7 @@ export const setupScreens = [
   { id: 'payments', stage: 'payments', title: 'Payment setup', description: 'Review payment collection and your saved deposit rules.' },
   { id: 'waivers', stage: 'payments', title: 'Set up consent forms', description: 'Create a new form, or connect a form you already use.' },
   { id: 'social', stage: 'messaging', title: 'Connect social channels', description: 'Choose the Instagram or Facebook accounts Maia should handle.' },
-  { id: 'sms', stage: 'messaging', title: 'Set up SMS', description: 'SMS is optional. Review registration and phone setup when you are ready.' },
+  { id: 'sms', stage: 'messaging', title: 'Set up shared texting', description: 'Review your studio details once. Maia will request one shared toll-free number and submit it for verification in the background.' },
   { id: 'receptionist', stage: 'review', title: 'Your receptionist', description: 'Review how Maia responds and what it can do.' },
   { id: 'go_live', stage: 'review', title: 'Ready for your clients?', description: 'Review what is ready and finish any required settings.' },
 ] as const;
