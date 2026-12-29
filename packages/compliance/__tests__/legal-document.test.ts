@@ -21,3 +21,15 @@ test('published legal pages preserve disclosure paragraphs adjacent to headings 
   assert.match(html, /&lt;script&gt;unsafe&lt;\/script&gt;/);
   assert.doesNotMatch(html, /<script>/);
 });
+
+test('studio privacy template publishes the required SMS data-sharing exception', async () => {
+  const { generatePrivacyPolicy } = await import('../legal-pages');
+  const content = generatePrivacyPolicy({
+    businessName: 'Example Studio', businessAddress: '123 Studio Road',
+    contactEmail: 'hello@example.test', websiteUrl: 'https://example.test',
+  });
+  const html = renderToStaticMarkup(React.createElement(LegalDocument, {
+    title: 'Privacy Policy', effectiveDate: '2026-12-29', content,
+  }));
+  assert.match(html, /All the above categories exclude text messaging originator opt-in data and consent; this information won’t be shared with any third parties\./);
+});

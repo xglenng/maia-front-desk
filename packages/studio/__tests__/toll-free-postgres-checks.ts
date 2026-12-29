@@ -173,6 +173,10 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
     assert.equal(fields.get('BusinessWebsite'),'https://studio.example.com');
     assert.equal(fields.get('BusinessContactPhone'),'+13035550123');
     assert.equal(fields.get('MessageVolume'),'1000');
+    const {studioPolicyUrls}=await import('../../compliance/studio-policy-urls');
+    const paths=studioPolicyUrls(freshOrg,'https://maia.example.com');
+    assert.equal(fields.get('PrivacyPolicyUrl'),paths.privacy);
+    assert.equal(fields.get('TermsAndConditionsUrl'),paths.terms);
     assert.match(fields.get('OptInImageUrls') || '', /\/book\//);
     freshVerifications++;return Response.json({sid:'HH'+'7'.repeat(32),account_sid:freshAccount,tollfree_phone_number_sid:freshNumber,status:'PENDING_REVIEW'});
    }

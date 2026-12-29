@@ -60,6 +60,8 @@ We may share information with service providers that help us deliver services an
 ## How We Share Information
 We do not sell your personal information. We may disclose information when reasonably necessary to provide requested services, operate and secure our business, comply with applicable law or valid legal process, protect our rights or customers, prevent fraud or abuse, or work with service providers acting on our behalf.
 
+All the above categories exclude text messaging originator opt-in data and consent; this information won’t be shared with any third parties.
+
 ## Data Security
 We use reasonable administrative, technical, and organizational safeguards designed to protect personal information. However, no electronic transmission or storage system can be guaranteed to be completely secure.
 

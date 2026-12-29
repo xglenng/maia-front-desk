@@ -1,3 +1,4 @@
+import {studioPolicyUrls} from '@/packages/compliance/studio-policy-urls';
 import {studioAccess} from '@/packages/billing/access.server';
 import { publicIntakeLimit } from "@/packages/consent/rate-limit.server";
 import { PublicBodyError, readPublicJson } from "@/packages/consent/public-body";
@@ -73,6 +74,7 @@ export async function POST(request: NextRequest) {
 
       const inquiryId = randomUUID();
       const origin = appBaseUrl();
+      const policies = studioPolicyUrls(surface.organization.slug, origin);
       const sourceUrl = `${origin}/book/${encodeURIComponent(input.organizationSlug)}/${encodeURIComponent(input.formSlug)}`;
       await tx.insert(smsConsentEvidence).values({
         organizationId: surface.organization.id,
@@ -85,8 +87,8 @@ export async function POST(request: NextRequest) {
         sourceUrl,
         disclosureText: surface.form.disclosureText,
         disclosureVersion: surface.form.disclosureVersion,
-        privacyPolicyUrl: `${origin}/legal/${surface.organization.slug}/privacy`,
-        termsUrl: `${origin}/legal/${surface.organization.slug}/terms`,
+        privacyPolicyUrl: policies.privacy,
+        termsUrl: policies.terms,
         privacyDocumentVersion: privacy.version,
         termsDocumentVersion: terms.version,
         ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,

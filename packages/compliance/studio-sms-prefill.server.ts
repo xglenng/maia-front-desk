@@ -1,4 +1,5 @@
 import 'server-only';
+import { studioPolicyUrls } from './studio-policy-urls';
 import { pool } from '@db';
 import { appBaseUrl, consentDisclosure } from '@/packages/consent';
 import { loadConsentForm } from '@/packages/consent/server';
@@ -41,7 +42,7 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
   if (!form || !draft) return null;
 
   const hosted = form.ready && form.hostedPoliciesReady && form.form?.mode === 'HOSTED';
-  const legalBase = `${appBaseUrl()}/legal/${encodeURIComponent(form.organizationSlug)}`;
+  const policies = studioPolicyUrls(form.organizationSlug, appBaseUrl());
   return {
     fields: {
       BusinessName: draft.legal_name ?? '',
@@ -55,8 +56,8 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
       BusinessContactEmail: draft.contact_email ?? '',
       BusinessContactPhone: draft.contact_phone ?? '',
       NotificationEmail: draft.contact_email ?? '',
-      PrivacyPolicyUrl: hosted ? `${legalBase}/privacy` : '',
-      TermsAndConditionsUrl: hosted ? `${legalBase}/terms` : '',
+      PrivacyPolicyUrl: hosted ? policies.privacy : '',
+      TermsAndConditionsUrl: hosted ? policies.terms : '',
     },
     hostedVerificationAvailable: Boolean(
       hosted && tollFreeFields.shape.OptInImageUrls.safeParse([form.publicUrl]).success && form.form?.disclosureText === consentDisclosure(form.organizationName)
