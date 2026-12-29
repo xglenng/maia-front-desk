@@ -1,0 +1,101 @@
+.page {
+  min-height: 100vh;
+  padding: clamp(18px, 5vw, 64px) clamp(12px, 4vw, 40px);
+  background: #f7f4ef;
+  color: #252921;
+  color-scheme: light;
+}
+
+.document {
+  max-width: 52rem;
+  margin-inline: auto;
+  padding: clamp(18px, 6vw, 66px);
+  background: #fffdf8;
+  border: 1px solid #deded3;
+  border-radius: 20px;
+  box-shadow: 0 12px 36px rgb(37 41 33 / 6%);
+}
+
+.document, .preview {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.preview {
+  padding: clamp(12px, 3vw, 24px);
+}
+
+.header {
+  border-bottom: 1px solid #deded3;
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.studioLink {
+  display: inline-block;
+  color: #375542;
+  font-weight: 650;
+  margin-bottom: 1rem;
+}
+
+.document h1 {
+  font: 400 clamp(2.1rem, 5.5vw, 3.7rem)/1.08 Georgia, serif;
+  letter-spacing: -.035em;
+  margin: 0 0 .75rem;
+}
+
+.preview h3 {
+  margin: 0 0 .5rem;
+}
+
+.date {
+  font-size: .875rem;
+  margin: 0;
+}
+
+.document .date {
+  color: #576052;
+}
+
+.body {
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
+.body p, .body ul {
+  margin: 0 0 1rem;
+}
+
+.body ul {
+  padding-inline-start: 1.45rem;
+  list-style: disc;
+}
+
+.body li + li {
+  margin-block-start: .3rem;
+}
+
+.body h2, .body h4 {
+  margin: 2rem 0 .65rem;
+  line-height: 1.3;
+}
+
+.document .body h2 {
+  font: 400 clamp(1.3rem, 3vw, 1.7rem)/1.3 Georgia, serif;
+}
+
+.footer {
+  margin-top: 2rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid #deded3;
+}
+
+.document a {
+  color: #375542;
+  text-underline-offset: .2em;
+}
+
+.document a:focus-visible {
+  outline: 2px solid #375542;
+  outline-offset: 4px;
+}

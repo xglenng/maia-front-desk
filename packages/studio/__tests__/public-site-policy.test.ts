@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { publicSiteIndustry } from '../public-site-policy';
+import { publicBookingTarget, publicSiteIndustry } from '../public-site-policy';
 
 test('website copy and forms follow each selected industry', () => {
   for (const [selection, type, text] of [['TATTOO','TATTOO_REQUEST','piece'], ['PIERCING','PIERCING_REQUEST','detail'], ['HAIR','HAIR_REQUEST','look'], ['NAILS','NAILS_REQUEST','set'], ['ESTHETICS','ESTHETICS_REQUEST','you'],['BARBER','BARBER_REQUEST','cut'],['MASSAGE','MASSAGE_REQUEST','unwind']]) {
@@ -29,4 +29,14 @@ test('barbering and massage use their own public labels and do not suggest body 
  assert.equal(publicSiteIndustry(['MASSAGE']).specialties,'Massage therapy');
  assert.equal(publicSiteIndustry(['BARBER']).headline[0],'Your next cut.');
  assert.deepEqual(publicSiteIndustry(['MASSAGE']).requestTypes,['MASSAGE_REQUEST']);
+});
+
+test('Book now links directly to the only industry form or lets clients choose', () => {
+  const nails = { id: 'nails', type: 'NAILS_REQUEST' };
+  const hair = { id: 'hair', type: 'HAIR_REQUEST' };
+  const general = { id: 'general', type: 'GENERAL_REQUEST' };
+  assert.equal(publicBookingTarget([nails]), '#request-nails');
+  assert.equal(publicBookingTarget([general]), '#request-general');
+  assert.equal(publicBookingTarget([general, nails]), '#request-nails');
+  assert.equal(publicBookingTarget([nails, hair]), '#requests');
 });

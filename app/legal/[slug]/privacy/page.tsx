@@ -10,5 +10,5 @@ export default async function PrivacyPage({ params }: { params: Promise<{ slug: 
   if (!org) notFound();
   const [doc] = await db.select().from(legalDocuments).where(and(eq(legalDocuments.organizationId, org.id), eq(legalDocuments.type, "PRIVACY"), eq(legalDocuments.status, "PUBLISHED"))).orderBy(desc(legalDocuments.version)).limit(1);
   if (!doc) notFound();
-  return <LegalDocument title={doc.title} content={doc.content} effectiveDate={doc.effectiveDate} />;
+  return <LegalDocument studio={{ name: org.publicName || org.name, href: `/a/${encodeURIComponent(slug)}` }} title={doc.title} content={doc.content} effectiveDate={doc.effectiveDate} />;
 }

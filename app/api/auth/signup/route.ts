@@ -174,6 +174,11 @@ export async function POST(req: NextRequest) {
       ]);
     }
 
+    if (body.publishContact === true) {
+      await client.query("UPDATE organizations SET public_email=$2, public_phone=$3 WHERE id=$1",
+        [organization.id, email, contactPhone ?? null]);
+    }
+
     if (contactPhone) {
       await client.query(
         `INSERT INTO compliance_profiles (organization_id, business_name, business_address, contact_email, website_url, contact_phone)

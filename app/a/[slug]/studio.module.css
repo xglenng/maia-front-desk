@@ -31,6 +31,7 @@
 .requestCard[open] { padding-bottom:26px; }
 .requestCard input:not([type=checkbox]):not([type=radio]),.requestCard textarea,.requestCard select { max-width:100%; box-sizing:border-box; font:inherit; }
 .requestCard textarea { min-height:110px; }
+.contactName { margin:0; font-weight:650; }
 .contactLinks { display:flex; flex-wrap:wrap; gap:20px 60px; margin:24px 0; }
 .contactLinks a { display:grid; gap:8px; text-decoration:none; }
 .contactLinks span { color:#62685e; font-size:.8rem; }

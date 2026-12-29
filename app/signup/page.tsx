@@ -18,6 +18,7 @@ export default function SignupPage() {
   const [artistName, setArtistName] = useState("");
   const [email, setEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
+  const [publishContact, setPublishContact] = useState(false);
   const [password, setPassword] = useState("");
 
   const [busy, setBusy] = useState(false);
@@ -44,6 +45,7 @@ export default function SignupPage() {
           artistName,
           email,
           contactPhone,
+          publishContact,
           password,
           timezone,
           plan,
@@ -179,6 +181,11 @@ export default function SignupPage() {
             />
             <small>Maia will prefill this number for texting verification. You can review it before submitting to Twilio.</small>
           </Field>
+
+          <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 18 }}>
+            <input type="checkbox" checked={publishContact} onChange={(e) => setPublishContact(e.target.checked)} />
+            <span>Show my studio name, email, and any phone number I enter on my public booking site.</span>
+          </label>
 
           <Field label="Password">
             <input

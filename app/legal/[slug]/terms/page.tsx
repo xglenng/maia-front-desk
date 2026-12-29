@@ -12,5 +12,5 @@ export default async function TermsPage({ params }: { params: Promise<{ slug: st
   if (!doc) notFound();
   const [privacy] = await db.select({ id: legalDocuments.id }).from(legalDocuments).where(and(eq(legalDocuments.organizationId, org.id), eq(legalDocuments.type, "PRIVACY"), eq(legalDocuments.status, "PUBLISHED"))).limit(1);
   const privacyPolicyHref = privacy ? `/legal/${encodeURIComponent(slug)}/privacy` : undefined;
-  return <LegalDocument privacyPolicyHref={privacyPolicyHref} title={doc.title} content={doc.content} effectiveDate={doc.effectiveDate} />;
+  return <LegalDocument studio={{ name: org.publicName || org.name, href: `/a/${encodeURIComponent(slug)}` }} privacyPolicyHref={privacyPolicyHref} title={doc.title} content={doc.content} effectiveDate={doc.effectiveDate} />;
 }

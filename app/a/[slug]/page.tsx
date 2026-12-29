@@ -6,6 +6,7 @@ import {identity} from '@/packages/auth/server';
 import {websiteCoverSource,websiteDesignStyle,websiteSocialLabels} from '@/packages/studio/website-design';
 import styles from './studio.module.css';
 import { notFound } from 'next/navigation';
+import { publicBookingTarget } from '@/packages/studio/public-site-policy';
 import { publicStudioSite } from '@/packages/studio/public-site.server';
 import ContactForm from './contact-form';
 import RequestCard from './request-card';
@@ -58,6 +59,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
   const hasContact = Boolean(site.phone || site.email || locationsWithAddress.length);
   const locationsWithHours = site.locations.filter(location => location.hoursConfigured || location.hours.length);
   const cover = websiteCoverSource(site.design?.cover);
+  const bookingHref = site.requests.length ? publicBookingTarget(site.requests) : undefined;
   const privacy = webLink(site.legal?.privacy), terms = webLink(site.legal?.terms);
   return <main className={styles.site} inert={preview||undefined} data-design-preview={preview?'true':undefined} data-designed={site.design?'true':undefined} data-layout={site.design?.layout} data-alignment={site.design?.alignment} style={site.design?websiteDesignStyle(site.design) as CSSProperties:undefined}>
     {preview&&<p className={styles.previewNotice}>Design preview · Not published. Request forms remain subject to their own publishing settings.</p>}
@@ -69,14 +71,14 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
       </nav>}
       <nav className={styles.navigation} aria-label="Studio website">
         <a className={styles.brand} href="#home">{site.logoUrl&&<img src={site.logoUrl} alt="" style={{maxWidth:120,maxHeight:52,objectFit:'contain',verticalAlign:'middle',marginRight:12}}/>}{site.name}</a>
-        <div><a href="#about">About</a><a href="#services">Services</a><a href="#contact">Contact</a>{site.requests.length > 0 && <a className={styles.navBooking} href="#requests">Request an appointment</a>}{site.faqs.length > 0 && <a href="#faq">FAQ</a>}</div>
+        <div><a href="#about">About</a><a href="#services">Services</a><a href="#contact">Contact</a>{bookingHref && <a className={styles.navBooking} href={bookingHref}>Book now</a>}{site.faqs.length > 0 && <a href="#faq">FAQ</a>}</div>
       </nav>
       <header id="home" className={styles.hero} data-cover={cover?'true':undefined}>
         {cover && <img src={cover} alt="" className={styles.coverImage} fetchPriority="high"/>}
         <h1>{site.name}</h1>
         <p>{site.requests.length ? 'Tell us what you have in mind. Choose a request form below and our team will review your details.' : 'Get in touch with our team to ask about services and appointments.'}</p>
         <div className={styles.heroLinks}>
-          <a className={styles.action} href={site.requests.length ? '#requests' : '#services'}>{site.requests.length ? 'Request an appointment' : 'View services'}</a>
+          <a className={styles.action} href={bookingHref || '#services'}>{bookingHref ? 'Book now' : 'View services'}</a>
           {site.faqs.length > 0 && <a className={styles.heroContact} href="#faq">Have a question?</a>}
         </div>
       </header>
@@ -104,11 +106,12 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
       {site.requests.length > 0 && <section id="requests" className={styles.section}>
         <span className={styles.sectionLabel}>Let’s make a plan</span><h2>Request an appointment</h2>
         <p className={styles.intro}>Choose your form to get started. Submitting a request sends your details to the studio for review; your appointment is confirmed separately.</p>
-        <div className={styles.requests}>{site.requests.map(form => <RequestCard key={form.id} name={form.name} artist={form.artist} token={form.token}/>)}</div>
+        <div className={styles.requests}>{site.requests.map(form => <RequestCard key={form.id} id={`request-${form.id}`} name={form.name} artist={form.artist} token={form.token}/>)}</div>
       </section>}
       <section id="contact" className={styles.section}>
         <span className={styles.sectionLabel}>Say hello</span><h2>Visit &amp; contact</h2>
         {!hasContact && <p className={styles.intro}>Contact details will be available here soon.</p>}
+        {(site.phone || site.email) && <p className={styles.contactName}>{site.name}</p>}
         {(site.phone || site.email) && <div className={styles.contactLinks}>
           {site.phone && <a href={phoneLink(site.phone)}><span>Call us</span><strong>{site.phone}</strong></a>}
           {site.email && <a href={`mailto:${site.email}`}><span>Email us</span><strong>{site.email}</strong></a>}

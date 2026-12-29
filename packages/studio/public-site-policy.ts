@@ -28,3 +28,9 @@ export function publicSiteIndustry(values: string[]) {
     requestTypes: requestStarterMetadata.filter(template => selected.includes(template.industry)).map(template => template.kind),
   };
 }
+
+export function publicBookingTarget(forms: readonly { id: string; type: string }[]) {
+  if (forms.length === 1) return `#request-${forms[0].id}`;
+  const industryForms = forms.filter(form => form.type !== 'GENERAL_REQUEST');
+  return industryForms.length === 1 ? `#request-${industryForms[0].id}` : '#requests';
+}

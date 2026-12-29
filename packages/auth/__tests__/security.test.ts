@@ -94,10 +94,12 @@ test('signup limit returns a generic 429 before opening an account transaction',
 test('signup below the limit remains public and creates the tenant transactionally',async(t)=>{
   const sequence:string[]=[];
   let savedContact: unknown;
+  let publishedContact: unknown;
   t.mock.method(pool,'query',async()=>{sequence.push('RATE_LIMIT');return {rows:[{attempts:1}],rowCount:1};});
   const client={
     query:async(sql:string, params?:unknown[])=>{
       if(sql.includes('INSERT INTO compliance_profiles'))savedContact=params;
+      if(sql.includes('SET public_email='))publishedContact=params;
       sequence.push(sql);
       if(sql.startsWith('SELECT id FROM users')) return {rows:[],rowCount:0};
       if(sql.startsWith('SELECT id FROM organizations')) return {rows:[],rowCount:0};
@@ -117,12 +119,20 @@ test('signup below the limit remains public and creates the tenant transactional
   }));
   assert.equal(response.status,201);
   assert.deepEqual(savedContact,[org,'Example Studio','owner@example.com','+13035550123']);
+  assert.equal(publishedContact,undefined);
   assert.ok(sequence.indexOf('RATE_LIMIT')<sequence.indexOf('CONNECT'));
   assert.equal(sequence[sequence.indexOf('CONNECT')+1],'BEGIN');
   assert.ok(sequence.some(sql=>typeof sql==='string'&&sql.includes('INSERT INTO organizations')));
   assert.ok(sequence.some(sql=>typeof sql==='string'&&sql.includes('INSERT INTO users(')));
   assert.equal(sequence.at(-2),'COMMIT');
   assert.match(response.headers.get('set-cookie')||'',/HttpOnly/i);
+  const optedIn=await signup(new NextRequest(`${origin}/api/auth/signup`,{
+    method:'POST',
+    headers:{origin,'content-type':'application/json'},
+    body:JSON.stringify({studioName:'Example Studio',ownerName:'Studio Owner',artistName:'Studio Owner',email:'owner@example.com',password:'long-enough-password',contactPhone:'(303) 555-0123',publishContact:true})
+  }));
+  assert.equal(optedIn.status,201);
+  assert.deepEqual(publishedContact,[org,'owner@example.com','+13035550123']);
 });
 test('signup still rejects requests without the application origin before rate limiting',async(t)=>{
   let rateLimited=false;
