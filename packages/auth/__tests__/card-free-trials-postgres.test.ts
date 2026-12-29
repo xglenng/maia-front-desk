@@ -43,6 +43,20 @@ test('card-free signup, verification, expiration, pilot isolation/revocation and
   assert.equal(signedIn.user.id,owner);assert.equal(signedIn.user.organization_id,org);
   assert.equal(signedIn.access.state,'ready');assert.equal(signedIn.access.grant.planId,'starter');
   assert.equal(signedIn.access.grant.aiAddon,true);assert.equal(signedIn.access.next,'/');
+  assert.equal(signedIn.welcomePending, true);
+  assert.equal((await (await session(request('/api/auth/session',otherToken))).json()).welcomePending, false);
+  const {PUT: welcome} = await import('@/app/api/onboarding/welcome/route');
+  const saveWelcome = (body: object) => welcome(new NextRequest('https://maia.example/api/onboarding/welcome', {
+    method: 'PUT', headers: { origin: 'https://maia.example', cookie: 'inkflow_session='+raw, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  }), undefined);
+  assert.equal((await saveWelcome({ industries: ['NAILS'], source: 'search', organizationId: otherOrg })).status, 403);
+  assert.equal((await saveWelcome({ industries: ['NAILS', 'NAILS'], source: null })).status, 400);
+  assert.equal((await saveWelcome({ industries: ['NAILS', 'LASHES'], source: 'instagram_ad' })).status, 200);
+  assert.equal((await saveWelcome({ industries: ['OTHER'], source: null })).status, 200);
+  assert.deepEqual((await local.query('SELECT industries, signup_source, welcome_pending FROM organizations WHERE id=$1', [org])).rows[0], {
+    industries: ['NAILS', 'LASHES'], signup_source: 'instagram_ad', welcome_pending: false,
+  });
   const active=(await localTrialStatus(org)).trial!;assert.equal(Date.parse(active.expiresAt!)-Date.parse(active.startedAt!),30*86400000);
   for(let n=0;n<3;n++){assert.equal((await studioAccess(org)).state,'ready');assert.equal((await localTrialStatus(org)).trial!.startedAt,active.startedAt);}
   assert.deepEqual(await studioFeatures(org),{consentForms:false,aiReplies:true,planId:'starter',legacy:false});

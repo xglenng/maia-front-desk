@@ -142,6 +142,10 @@ export default function SessionGate({ children }: { children: ReactNode }) {
         if(!gate)throw Error('Access status missing');
         if(current.role==='OWNER'&&gate.state==='verify_email'){window.location.replace('/verify-email'+window.location.search);return;}
         if(current.role==='OWNER'&&gate.state!=='ready'&&!setupPage(path)&&!(gate.readOnly&&readOnlyStudioPage(path))){window.location.replace(gate.next+window.location.search);return;}
+        if(current.role==="OWNER" && gate.state==="ready" && payload.welcomePending && path!=="/studio-welcome"){
+          window.location.replace("/studio-welcome");
+          return;
+        }
         setAccess(gate);
       }
       if (!current || typeof current.id !== 'string' || typeof current.name !== 'string' ||
@@ -188,6 +192,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       <noscript><p>JavaScript is required. Enable it and reload, or <a href="/login">sign in</a>.</p></noscript>
     </div>
   </main>;
+  if(path==='/studio-welcome' && user.role==='OWNER' && access?.state==='ready')return <SessionContext.Provider value={user}>{children}</SessionContext.Provider>;
   if(user.role==='PLATFORM_ADMIN')return <SessionContext.Provider value={user}>{children}</SessionContext.Provider>;
   if(access&&access.state!=='ready'&&!access.readOnly&&user.role==='ARTIST')return <main style={{padding:24}}><h1>Studio setup required</h1><p>Your studio owner must verify their email and complete trial checkout before Maia is available.</p><button onClick={()=>void signOut()}>Sign out</button></main>;
   if(access&&access.state!=='ready'&&!setupPage(path)&&!(access.readOnly&&readOnlyStudioPage(path)))return <main style={{padding:24}}>Verify your email or review your subscription to continue.</main>;

@@ -35,6 +35,7 @@ test('signup PostgreSQL transactions, identity constraints, and concurrency', {s
       CREATE TABLE studio_email_verifications(organization_id uuid PRIMARY KEY REFERENCES organizations(id),owner_id uuid REFERENCES users(id),email text,verified_at timestamptz,token_hash text,expires_at timestamptz,last_requested_at timestamptz);`);
     t.mock.method(pool,'query',local.query.bind(local));
     t.mock.method(pool,'connect',local.connect.bind(local));
+    await local.query(readFileSync('packages/db/drizzle/0051_studio_welcome.sql','utf8'));
     const migration=readFileSync('packages/db/drizzle/0003_signup_identity_uniqueness.sql','utf8');
     await t.test('migration refuses duplicates without modifying identities',async()=>{
       await local.query("INSERT INTO users(email) VALUES(' Legacy@example.com '),('legacy@example.com')");

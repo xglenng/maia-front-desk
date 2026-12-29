@@ -3,8 +3,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { PrimaryIndustrySelect } from '@/components/primary-industry-select';
-import type { Industry } from '@/packages/onboarding/industry';
 import BillingPlanSelector from '@/components/billing-plan-selector';
 import {billingSelection,type PlanId} from '@/packages/billing/plans';
 
@@ -15,7 +13,6 @@ export default function SignupPage() {
  const [aiAddon,setAiAddon]=useState(false);
   useEffect(()=>{const selection=billingSelection(window.location.search);setPlan(selection.plan);setAiAddon(selection.aiAddon);},[]);
 
-  const [industry, setIndustry] = useState<Industry | ''>('');
   const [studioName, setStudioName] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [artistName, setArtistName] = useState("");
@@ -42,7 +39,6 @@ export default function SignupPage() {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          industry,
           studioName,
           ownerName,
           artistName,
@@ -128,10 +124,6 @@ export default function SignupPage() {
           <BillingPlanSelector value={plan} onChange={selected=>{setPlan(selected);if(selected==='premium')setAiAddon(false);}} aiAddon={aiAddon} onAiAddonChange={setAiAddon} disabled={busy} onContinue={()=>document.getElementById('signup-studio-name')?.focus()}/>
           <p>Choose a plan, create your studio, then verify your email to begin your 30-day free trial. No card required.</p>
           <h2>Your studio</h2>
-          <Field label="Business industry">
-            <PrimaryIndustrySelect value={industry} onChange={setIndustry} style={input} />
-          </Field>
-
           <Field label="Studio name">
             <input
               required

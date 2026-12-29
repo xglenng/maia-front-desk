@@ -58,23 +58,25 @@ export async function getStudioSmsSetup(organizationId: string) {
   return result.rows[0] ?? null;
 }
 
-export async function processStudioSmsSetups() {
+export async function processStudioSmsSetups(onlyOrganizationId: string | null = null) {
   if (process.env.MAIA_STAGING_ISOLATED === '1' || process.env.TWILIO_PROVISION_MODE === 'mock' ||
       process.env.TWILIO_COMPLIANCE_MODE === 'mock') return 0;
   await pool.query(`
     UPDATE studio_sms_setups SET status='ACTION_REQUIRED', updated_at=now()
     WHERE status='PROCESSING' AND updated_at < now()-interval '15 minutes'
-  `);
+      AND ($1::uuid IS NULL OR organization_id=$1)
+  `, [onlyOrganizationId]);
   const jobs = await pool.query<{organization_id:string; artist_id:string; confirmed_by:string; details_encrypted:string|null; idempotent_sync:boolean}>(`
     WITH next AS (
       SELECT organization_id, status FROM studio_sms_setups
       WHERE status IN ('QUEUED','PENDING_REVIEW') AND next_check_at <= now()
+        AND ($1::uuid IS NULL OR organization_id=$1)
       ORDER BY next_check_at LIMIT 3 FOR UPDATE SKIP LOCKED
     )
     UPDATE studio_sms_setups setup SET status='PROCESSING',updated_at=now()
     FROM next WHERE setup.organization_id=next.organization_id
     RETURNING setup.organization_id,setup.artist_id,setup.confirmed_by,setup.details_encrypted,(next.status='PENDING_REVIEW') AS idempotent_sync
-  `);
+  `, [onlyOrganizationId]);
   await Promise.all(jobs.rows.map(async job => {
     const organizationId = job.organization_id;
     try {

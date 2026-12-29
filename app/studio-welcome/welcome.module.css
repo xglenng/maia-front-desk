@@ -1,0 +1,30 @@
+.shell { min-height:100svh; color:#fff5f2; background:#21151f; padding:0 clamp(20px, 5vw, 84px) 44px; font-family:inherit; }
+.header { max-width:1240px; margin:auto; min-height:76px; display:flex; align-items:center; gap:12px; border-bottom:1px solid #684456; }
+.header span { margin-inline-start:auto; color:#efc6d7; font-size:.875rem; }
+.layout { max-width:1240px; margin:clamp(24px,5vw,68px) auto 0; display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:clamp(24px,5vw,68px); }
+.content { min-width:0; }
+.progress { color:#ffad9c; font-weight:700; font-size:.875rem; }
+.fields { border:0; margin:0; padding:0; min-width:0; }
+.fields legend,.content h1 { font-size:clamp(2rem,4vw,3.5rem); font-weight:700; letter-spacing:-.035em; line-height:1.05; padding:0; margin:0; }
+.content p:not(.progress) { color:#f0d4e0; line-height:1.5; }
+.choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px; margin-block:24px; }
+.choices label { display:flex; align-items:center; gap:10px; padding:10px 6px; border-bottom:1px solid #684456; cursor:pointer; }
+.choices label:has(:checked) { color:#ffad9c; border-color:#ffad9c; }
+.choices input { accent-color:#ffad9c; width:17px; height:17px; flex:none; }
+.source { display:grid; gap:8px; margin-top:20px; }
+.source span { color:#efc6d7; }
+.source input,.source select { width:100%; min-height:44px; color:#21151f; background:#fff5f2; border:1px solid #efc6d7; border-radius:10px; padding:8px 12px; }
+.actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:26px; }
+.actions :is(button,a) { background:#ffa694; color:#24151f; border:0; border-radius:8px; padding:12px 18px; font:inherit; font-weight:700; text-decoration:none; cursor:pointer; }
+.actions button[type=button] { background:transparent; color:#fff5f2; box-shadow:inset 0 0 0 1px #ad7e93; }
+.actions button:disabled { opacity:.55; cursor:default; }
+.photo { position:relative; aspect-ratio:1; overflow:hidden; border-radius:40px 12px 40px 12px; background:#684456; }
+.photo img { object-fit:cover; }
+.tasks { list-style:none; padding:0; margin-top:24px; }
+.tasks a { display:grid; gap:4px; padding:13px 2px; color:#ffad9c; border-bottom:1px solid #684456; }
+.tasks span { color:#f0d4e0; }
+@media(max-width:760px) {
+ .layout { grid-template-columns:1fr; }
+ .photo { grid-row:1; aspect-ratio:2.25; }
+ .photo img { object-position:center 52%; }
+}

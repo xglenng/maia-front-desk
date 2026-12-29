@@ -138,8 +138,8 @@ export async function POST(req: NextRequest) {
     let organization;
     while (true) {
       const organizationResult = await client.query(
-        `INSERT INTO organizations(name, slug, timezone, public_name)
-         VALUES($1, $2, $3, $1)
+        `INSERT INTO organizations(name, slug, timezone, public_name, welcome_pending)
+         VALUES($1, $2, $3, $1, true)
          ON CONFLICT (slug) DO NOTHING
          RETURNING id, name, slug`,
         [studioName, slug, timezone]

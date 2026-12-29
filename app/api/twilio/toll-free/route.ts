@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {identity,protectedRoute} from '@/packages/auth/server';
-import {getStudioSmsSetup,managedCustomerType,queueStudioSmsSetup} from '@/packages/compliance/studio-sms-setup.server';
+import {getStudioSmsSetup,managedCustomerType,processStudioSmsSetups,queueStudioSmsSetup} from '@/packages/compliance/studio-sms-setup.server';
 import {processTollFreeVerification} from '@/packages/compliance/toll-free-verification.server';
 import {tollFreeInput} from '@/packages/compliance/toll-free-input';
 import {z} from 'zod';
@@ -36,7 +36,12 @@ export const POST = protectedRoute(async (request: NextRequest) => {
     const details = tollFreeInput.safeParse({...command.data.details, BusinessRegistrationNumber});
     if(!details.success)return NextResponse.json({error:'Enter the studio’s valid EIN.'},{status:400});
     const status = await queueStudioSmsSetup({...command.data,details:details.data,ownerId:user.id});
-    return NextResponse.json({status,message:'Maia will set up texting and submit the shared number for review in the background.'},{status:202});
+    // The same atomic claim is used by the scheduled worker if it gets here first.
+    if (status === 'QUEUED') {
+      await processStudioSmsSetups(user.organization_id).catch(() => {});
+    }
+    const setup = await getStudioSmsSetup(user.organization_id);
+    return NextResponse.json({setup},{status:setup?.phone_number ? 200 : 202});
   }catch(error){
     return NextResponse.json({error:error instanceof Error?error.message:'Unable to queue studio texting setup.'},{status:409});
   }

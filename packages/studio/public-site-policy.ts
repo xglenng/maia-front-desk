@@ -9,6 +9,8 @@ const headlines = {
   MASSAGE: ['Time to unwind.', 'Starts here.'],
   NAILS: ['Your next set.', 'Starts here.'],
   ESTHETICS: ['Time for you.', 'Starts here.'],
+  LASHES: ['Your next lash or brow appointment.', 'Starts here.'],
+
   OTHER: ['Your next appointment.', 'Starts here.'],
 } as const;
 

@@ -52,7 +52,7 @@ test('Test Maia creates only an internal unconsented WEB_TEST profile and cannot
 
 test('C1 migration is additive and safely defaults existing business rules to internal visibility', () => {
   assert.match(migration, /ADD COLUMN "visibility" text DEFAULT 'AI_INTERNAL' NOT NULL/);
-  assert.match(signupRoute, /INSERT INTO organizations\(name, slug, timezone, public_name\)/);
+  assert.match(signupRoute, /INSERT INTO organizations\(name, slug, timezone, public_name, welcome_pending\)/);
   assert.match(migration, /CREATE TABLE "studio_locations"/);
   assert.match(migration, /CREATE TABLE "studio_business_hours"/);
   assert.match(migration, /CREATE TABLE "studio_faqs"/);

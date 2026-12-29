@@ -1,5 +1,5 @@
 -- Synthetic staging bootstrap only; not a production migration.
--- schema-source-sha256: 6096d3283c99280bc12f6cd13a630521ce4d4aaee26e656a86a6df50d3827538
+-- schema-source-sha256: dc9aaaed45c508d7ad49f22bbf6d26004b567094c201261c8d82d939fb19f36b
 CREATE TABLE "a2p_campaigns" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -667,6 +667,9 @@ CREATE TABLE "organizations" (
 	"public_phone" text,
 	"public_email" text,
 	"website" text,
+	"welcome_pending" boolean DEFAULT false NOT NULL,
+	"signup_source" text,
+	"signup_source_detail" text,
 	"industries" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"staff_term" text DEFAULT 'artist' NOT NULL,
 	"consent_forms_enabled" boolean DEFAULT true NOT NULL,

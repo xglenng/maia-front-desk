@@ -101,13 +101,15 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   assert.ok(!JSON.stringify(draft).includes(savedEin));
   assert.equal((await GET(request('/api/twilio/toll-free?artistId='+newArtist,'d'),undefined)).status,404);
   const savedEinPayload={...managed,details:{...details,BusinessRegistrationNumber:undefined}};
-  const queued=await POST(request('/api/twilio/toll-free','a',savedEinPayload),undefined);
-  assert.equal(queued.status,202,queued.status!==202?await queued.clone().text():'');
-  assert.equal((await queued.json()).status,'QUEUED');
-  assert.equal(requests.length,0,'Owner confirmation queues setup without calling the provider');
-  assert.equal((await POST(request('/api/twilio/toll-free','a',managed),undefined)).status,202);
+  const replies = await Promise.all([
+    POST(request('/api/twilio/toll-free','a',savedEinPayload),undefined),
+    POST(request('/api/twilio/toll-free','a',savedEinPayload),undefined),
+  ]);
+  assert.ok(replies.every(response => [200, 202].includes(response.status)));
+  const results = await Promise.all(replies.map(response => response.json()));
+  assert.ok(results.some(result => result.setup?.phone_number === '+18885550124'),
+    'The request that provisions the number returns it directly');
   const {processStudioSmsSetups,getStudioSmsSetup}=await import('../../compliance/studio-sms-setup.server');
-  assert.equal(await processStudioSmsSetups(),1);
   assert.equal((await getStudioSmsSetup(org))?.status,'PENDING_REVIEW');
   assert.equal(purchases,1);
   assert.equal(creates,2);
@@ -171,11 +173,13 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   };
   const freshPayload={...managed,organizationId:freshOrg,artistId:freshArtist,customerType:'INDEPENDENT_BUSINESS',details:{...details,BusinessName:'Fresh Legal Studio'}};
   assert.equal((await POST(request('/api/twilio/toll-free','e',{...freshPayload,confirmed:false}),undefined)).status,400);
-  for(const response of await Promise.all([POST(request('/api/twilio/toll-free','e',freshPayload),undefined),POST(request('/api/twilio/toll-free','e',freshPayload),undefined)])){
-   assert.equal(response.status,202,await response.clone().text());
-  }
-  assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[0,0,0]);
-  assert.deepEqual((await Promise.all([processStudioSmsSetups(),processStudioSmsSetups()])).sort(),[0,1]);
+  const freshReplies = await Promise.all([
+   POST(request('/api/twilio/toll-free','e',freshPayload),undefined),
+   POST(request('/api/twilio/toll-free','e',freshPayload),undefined),
+  ]);
+  assert.ok(freshReplies.every(response => [200, 202].includes(response.status)));
+  assert.ok((await Promise.all(freshReplies.map(response => response.json())))
+   .some(result => result.setup?.phone_number === '+18885550125'));
   assert.equal((await getStudioSmsSetup(freshOrg))?.status,'PENDING_REVIEW');
   assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[1,1,1]);
  }finally{globalThis.fetch=previousFetch;keys.forEach((key,i)=>{if(prior[i]===undefined)delete process.env[key];else process.env[key]=prior[i];});}
