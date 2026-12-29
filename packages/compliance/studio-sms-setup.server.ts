@@ -18,7 +18,7 @@ import { isUsTollFreeNumber } from '@/packages/integrations/phone-number-type';
 
 type Details = z.infer<typeof tollFreeInput>;
 export const managedCustomerType = z.enum(['STUDIO', 'INDEPENDENT_BUSINESS']);
-const confirmedSetup = z.object({ details: tollFreeInput, customerType: managedCustomerType, hostedAutoSubmit: z.literal(true).optional() });
+const confirmedSetup = z.object({ details: tollFreeInput, customerType: managedCustomerType, hostedAutoSubmit: z.literal(true).optional(), retries: z.number().int().nonnegative().default(0) });
 
 async function existingAccountOrFirstAccount(organizationId: string) {
   try {
@@ -54,7 +54,13 @@ export async function queueStudioNumberReservation(input: {
    throw new LegalCustomerConflict('Use the legal business name on your existing studio texting account.');
   }
  }
- const payload = encryptSecret(JSON.stringify({ mode: 'RESERVE_NUMBER', details: input.details, autoSubmitVolume:input.autoSubmitVolume, supplementalDetails:input.supplementalDetails }));
+ const reservation = { mode: 'RESERVE_NUMBER' as const, details: input.details,
+  autoSubmitVolume: input.autoSubmitVolume, supplementalDetails: input.supplementalDetails };
+ const automatic = await buildAutomaticVerification(input.organizationId, input.artistId, reservation);
+ if (input.autoSubmitVolume && !automatic) {
+  throw new LegalCustomerConflict('Confirm the contact details, published policies, and hosted SMS opt-in before requesting a number.');
+ }
+ const payload = encryptSecret(JSON.stringify({ ...reservation, verification: automatic?.details }));
  const result = await pool.query<{status:string}>(`
    INSERT INTO studio_sms_setups (organization_id, artist_id, confirmed_by, details_encrypted)
    VALUES ($1,$2,$3,$4) ON CONFLICT (organization_id) DO NOTHING RETURNING status
@@ -135,7 +141,7 @@ export async function processStudioSmsSetups(onlyOrganizationId: string | null =
     WHERE status='PROCESSING' AND updated_at < now()-interval '15 minutes'
       AND ($1::uuid IS NULL OR organization_id=$1)
   `, [onlyOrganizationId]);
-  const jobs = await pool.query<{organization_id:string; artist_id:string; confirmed_by:string; details_encrypted:string|null; idempotent_sync:boolean}>(`
+  const jobs = await pool.query<{organization_id:string; artist_id:string; confirmed_by:string; details_encrypted:string|null; phone_number_id:string|null; idempotent_sync:boolean}>(`
     WITH next AS (
       SELECT organization_id, status FROM studio_sms_setups
       WHERE status IN ('QUEUED','PENDING_REVIEW') AND next_check_at <= now()
@@ -144,10 +150,11 @@ export async function processStudioSmsSetups(onlyOrganizationId: string | null =
     )
     UPDATE studio_sms_setups setup SET status='PROCESSING',updated_at=now()
     FROM next WHERE setup.organization_id=next.organization_id
-    RETURNING setup.organization_id,setup.artist_id,setup.confirmed_by,setup.details_encrypted,(next.status='PENDING_REVIEW') AS idempotent_sync
+    RETURNING setup.organization_id,setup.artist_id,setup.confirmed_by,setup.details_encrypted,setup.phone_number_id,(next.status='PENDING_REVIEW') AS idempotent_sync
   `, [onlyOrganizationId]);
   await Promise.all(jobs.rows.map(async job => {
     const organizationId = job.organization_id;
+    let retryPayload: string | null = null;
     try {
       await requireStudioAccess(organizationId);
       const payload: unknown = job.idempotent_sync ? null : JSON.parse(decryptSecret(job.details_encrypted!));
@@ -173,7 +180,9 @@ export async function processStudioSmsSetups(onlyOrganizationId: string | null =
         if (!provisioned.ok) throw Error('Toll-free assignment needs review.');
         const {phoneNumber} = await provisioned.json();
         if (!isUsTollFreeNumber(phoneNumber)) throw Error('Toll-free assignment needs review.');
-        const automatic = await buildAutomaticVerification(organizationId, job.artist_id, reservation.data).catch(() => null);
+        const automatic = reservation.data.verification
+          ? {details:reservation.data.verification, customerType:'STUDIO', hostedAutoSubmit:true}
+          : await buildAutomaticVerification(organizationId, job.artist_id, reservation.data).catch(() => null);
         const assigned = await pool.query(`
           UPDATE studio_sms_setups setup SET status=$4, phone_number_id=number.id,
             details_encrypted=COALESCE($5,setup.details_encrypted), next_check_at=now(), updated_at=now()
@@ -207,7 +216,10 @@ export async function processStudioSmsSetups(onlyOrganizationId: string | null =
 
         const owner = await pool.query("SELECT 1 FROM users WHERE id=$1 AND organization_id=$2 AND role='OWNER'", [job.confirmed_by, organizationId]);
         if (!owner.rowCount) throw new LegalCustomerConflict('The confirming owner no longer has access.');
-        if (managed.success && !await existingAccountOrFirstAccount(organizationId)) {
+        if (managed.success && managed.data.hostedAutoSubmit && job.phone_number_id && managed.data.retries < 3) {
+          retryPayload = encryptSecret(JSON.stringify({...managed.data, retries:managed.data.retries + 1}));
+        }
+        if (!job.phone_number_id && managed.success && !await existingAccountOrFirstAccount(organizationId)) {
           const actor = { id: job.confirmed_by, organization_id: organizationId, role: 'OWNER' } as const;
           const customer = await createLegalCustomer(actor, { legalName: details.BusinessName, customerType: managed.data.customerType });
           await createFirstLegalAccount(actor, { legalCustomerId: customer.id, artistId: job.artist_id });
@@ -217,8 +229,8 @@ export async function processStudioSmsSetups(onlyOrganizationId: string | null =
       if (!form?.ready || !form.hostedPoliciesReady || form.form?.mode !== 'HOSTED') throw Error('Public consent setup needs review.');
       const response = await processTollFreeVerification(new Request('http://localhost/api/twilio/toll-free', {
         method: 'POST',
-        body: JSON.stringify({ organizationId, artistId: job.artist_id, action: job.idempotent_sync ? 'SYNC' : 'SET_UP', details, confirmed: true }),
-      }));
+        body: JSON.stringify({ organizationId, artistId: job.artist_id, action: job.idempotent_sync ? 'SYNC' : job.phone_number_id ? 'SUBMIT' : 'SET_UP', details, confirmed: true }),
+      }), job.phone_number_id ?? undefined);
       if (!response.ok) throw Error('Twilio setup needs review.');
       const {status,phoneNumber} = await response.json();
       const next = status === 'APPROVED' ? 'APPROVED' : status === 'TOLL_FREE_PENDING' ? 'PENDING_REVIEW' : 'ACTION_REQUIRED';
@@ -232,9 +244,10 @@ export async function processStudioSmsSetups(onlyOrganizationId: string | null =
       if (!updated.rowCount) throw Error('SMS sender mapping requires review.');
     } catch {
       await pool.query(`
-        UPDATE studio_sms_setups SET status='ACTION_REQUIRED',details_encrypted=NULL,updated_at=now()
+        UPDATE studio_sms_setups SET status=CASE WHEN $2::text IS NULL THEN 'ACTION_REQUIRED' ELSE 'QUEUED' END,
+          details_encrypted=COALESCE($2,details_encrypted),next_check_at=now()+interval '5 minutes',updated_at=now()
         WHERE organization_id=$1 AND status='PROCESSING'
-      `, [organizationId]);
+      `, [organizationId,retryPayload]);
     }
   }));
   return jobs.rowCount ?? 0;

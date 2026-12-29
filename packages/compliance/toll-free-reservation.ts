@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { tollFreeFields } from './toll-free-input';
+import { tollFreeFields, tollFreeInput } from './toll-free-input';
 
 export const tollFreeReservation = tollFreeFields.pick({
  BusinessName: true, BusinessContactFirstName: true, BusinessContactLastName: true,
@@ -15,5 +15,6 @@ export const reservedStudioDetails = z.object({
  mode: z.literal('RESERVE_NUMBER'),
  details: tollFreeReservation,
  supplementalDetails: supplementalVerificationDetails.optional(),
+ verification: tollFreeInput.optional(),
  autoSubmitVolume: tollFreeFields.shape.MessageVolume.optional(),
 });

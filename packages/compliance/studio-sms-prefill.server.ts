@@ -12,6 +12,7 @@ type RegistrationDraft = {
   customer_type: 'STUDIO' | 'INDEPENDENT_BUSINESS' | null;
   website_url: string | null;
   business_address: string | null;
+  address_line_2: string | null;
   address_line_1: string | null;
   city: string | null;
   region: string | null;
@@ -29,14 +30,26 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
     loadConsentForm(organizationId, artistId),
     pool.query<RegistrationDraft>(`
       SELECT coalesce(customer.legal_name, profile.business_name, studio.name) AS legal_name, customer.customer_type,
-        profile.website_url, profile.business_address, profile.address_line_1,
-        profile.city, profile.region, profile.postal_code, profile.contact_first_name,
-        profile.contact_last_name, profile.contact_email, profile.contact_phone, studio.public_phone,
+        profile.website_url, profile.business_address,
+        coalesce(nullif(btrim(profile.address_line_1), ''), location.address_line_1) AS address_line_1,
+        location.address_line_2,
+        coalesce(nullif(btrim(profile.city), ''), location.city) AS city,
+        coalesce(nullif(btrim(profile.region), ''), location.region) AS region,
+        coalesce(nullif(btrim(profile.postal_code), ''), location.postal_code) AS postal_code,
+        profile.contact_first_name,
+        profile.contact_last_name,
+        coalesce(nullif(btrim(profile.contact_email), ''), location.email) AS contact_email,
+        coalesce(nullif(btrim(profile.contact_phone), ''), nullif(btrim(studio.public_phone), ''), location.phone) AS contact_phone,
+        studio.public_phone,
         coalesce(profile.business_registration_type = 'EIN'
           AND profile.business_registration_number_encrypted IS NOT NULL, false) AS has_saved_ein
       FROM organizations studio
       LEFT JOIN legal_customers customer ON customer.organization_id = studio.id
       LEFT JOIN compliance_profiles profile ON profile.organization_id = studio.id
+      LEFT JOIN LATERAL (
+        SELECT address_line_1, address_line_2, city, region, postal_code, email, phone
+        FROM studio_locations WHERE organization_id=studio.id AND is_primary AND active LIMIT 1
+      ) location ON true
       WHERE studio.id = $1
     `, [organizationId]),
   ]);
@@ -56,6 +69,7 @@ export async function loadStudioSmsPrefill(organizationId: string, artistId: str
       BusinessName: draft.legal_name ?? '',
       BusinessWebsite: website,
       BusinessStreetAddress: draft.address_line_1 ?? draft.business_address ?? '',
+      BusinessAddressLine2: draft.address_line_2 ?? '',
       BusinessCity: draft.city ?? '',
       BusinessStateProvinceRegion: draft.region ?? '',
       BusinessPostalCode: draft.postal_code ?? '',

@@ -148,11 +148,10 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   await local.query("INSERT INTO auth_credentials(user_id,password_hash) VALUES($1,'synthetic')",[freshOwner]);
   await local.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash('sha256').update('e'.repeat(64)).digest('hex'),freshOwner]);
   await local.query("INSERT INTO artists(id,organization_id,user_id,display_name) VALUES($1,$2,$3,'Fresh artist')",[freshArtist,freshOrg,freshOwner]);
-  await local.query("INSERT INTO artist_consent_forms(organization_id,artist_id,slug,disclosure_text) VALUES($1,$2,$3,'Synthetic opt-in')",[freshOrg,freshArtist,'shared-'+freshArtist]);
-  await local.query("INSERT INTO legal_documents(organization_id,type,status,title,content,effective_date) SELECT $1,kind,'PUBLISHED',kind,'Synthetic policy',current_date FROM unnest(ARRAY['PRIVACY','TERMS']) AS kind",[freshOrg]);
   process.env.TWILIO_ACCOUNT_CREATION_ENABLED='true';
   process.env.TWILIO_ACCOUNT_SID='AC'+'9'.repeat(32);
-  let accountCreates=0,freshPurchases=0,freshVerifications=0;
+  let accountCreates=0,freshPurchases=0,freshVerifications=0,freshLookups=0;
+  const freshVerification = {sid:"HH"+"7".repeat(32),account_sid:freshAccount,tollfree_phone_number_sid:freshNumber,status:"PENDING_REVIEW"};
   globalThis.fetch=async(input,init)=>{
    const url=String(input);
    if(url.endsWith('/2010-04-01/Accounts.json')&&init?.method==='POST'){
@@ -165,10 +164,20 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
    if(url.endsWith(`/Services/${freshService}/PhoneNumbers`))return Response.json({phone_number_sid:freshNumber});
    if(url.includes('/IncomingPhoneNumbers/'+freshNumber))return Response.json({sid:freshNumber,account_sid:freshAccount,phone_number:'+18885550125'});
    if(url.endsWith(`/Services/${freshService}/PhoneNumbers?PageSize=100`))return Response.json({phone_numbers:[{sid:freshNumber}]});
-   if(url.includes('/Tollfree/Verifications?'))return Response.json({verifications:[],meta:{next_page_url:null}});
+   if(url.includes('/Tollfree/Verifications?')){
+    assert.equal(new URL(url).searchParams.get('PageSize'),'50');
+    freshLookups++;
+    if(freshLookups===1)return Response.json({message:'Temporarily unavailable'},{status:503});
+    return Response.json({verifications:freshVerifications ? [freshVerification] : [],meta:{next_page_url:null}});
+   }
    if(url.endsWith('/Tollfree/Verifications')&&init?.method==='POST'){
     const fields=new URLSearchParams(String(init.body));
     assert.equal(fields.get('BusinessType'),'SOLE_PROPRIETOR');
+    assert.equal(fields.get('BusinessName'),'Fresh Legal Studio');
+    for (const key of ['BusinessStreetAddress','BusinessCity','BusinessStateProvinceRegion','BusinessPostalCode','BusinessCountry','BusinessContactFirstName','BusinessContactLastName','BusinessContactEmail'] as const) {
+      assert.equal(fields.get(key),details[key],key);
+    }
+    assert.equal(fields.get('OptInType'),'WEB_FORM');
     for (const key of ['BusinessRegistrationNumber','BusinessRegistrationAuthority','BusinessRegistrationCountry']) assert.equal(fields.has(key),false,key);
     assert.equal(fields.get('BusinessWebsite'),`https://maia.example.com/a/${freshOrg}`);
     assert.equal(fields.get('BusinessContactPhone'),'+13035550123');
@@ -178,25 +187,37 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
     assert.equal(fields.get('PrivacyPolicyUrl'),paths.privacy);
     assert.equal(fields.get('TermsAndConditionsUrl'),paths.terms);
     assert.match(fields.get('OptInImageUrls') || '', /\/book\//);
-    freshVerifications++;return Response.json({sid:'HH'+'7'.repeat(32),account_sid:freshAccount,tollfree_phone_number_sid:freshNumber,status:'PENDING_REVIEW'});
+    freshVerifications++;return Response.json({message:'Response lost after acceptance'},{status:503});
    }
    throw Error('Unexpected fresh studio request '+url);
   };
   const freshPayload={...managed,organizationId:freshOrg,artistId:freshArtist,customerType:'INDEPENDENT_BUSINESS',details:{...details,BusinessName:'Fresh Legal Studio'}};
   assert.equal((await POST(request('/api/twilio/toll-free','e',{...freshPayload,confirmed:false}),undefined)).status,400);
   process.env.NEXT_PUBLIC_APP_URL='https://maia.example.com';
+  await local.query(`INSERT INTO studio_locations(organization_id,name,is_primary,address_line_1,city,region,postal_code,phone,timezone)
+    VALUES($1,'Main studio',true,'123 Test Street','Denver','CO','80201','(303) 555-0123','America/Denver')`,[freshOrg]);
   const preflightUrl='/api/twilio/toll-free?artistId='+freshArtist;
-  assert.equal((await (await GET(request(preflightUrl,'e'),undefined)).json()).hostedVerificationAvailable,false);
-  const {consentDisclosure}=await import('../../consent');
-  await local.query('UPDATE artist_consent_forms SET disclosure_text=$3 WHERE organization_id=$1 AND artist_id=$2',
-    [freshOrg,freshArtist,consentDisclosure('Fresh studio')]);
-  await local.query(`INSERT INTO compliance_profiles(organization_id,business_name,business_address,contact_email,website_url,contact_phone)
-    VALUES($1,'Fresh Legal Studio','123 Test Street','fresh-sms@example.test','','+13035550123')`,
-    [freshOrg]);
+  const freshPrefill = await (await GET(request(preflightUrl,'e'),undefined)).json();
+  assert.equal(freshPrefill.hostedVerificationAvailable,false);
+  assert.deepEqual([freshPrefill.fields.BusinessStreetAddress,freshPrefill.fields.BusinessCity,freshPrefill.fields.BusinessStateProvinceRegion,
+    freshPrefill.fields.BusinessPostalCode,freshPrefill.fields.BusinessContactPhone],
+    ['123 Test Street','Denver','CO','80201','+13035550123']);
+  const profile = {organizationId:freshOrg,businessName:'Fresh Legal Studio',businessAddress:'123 Test Street, Denver, CO, 80201',contactEmail:details.BusinessContactEmail,websiteUrl:`https://maia.example.com/a/${freshOrg}`,hasWebsite:true,smsEnabled:true};
+  const {POST: draftPolicies}=await import('../../../app/api/compliance/documents/route');
+  const {POST: saveProfile}=await import('../../../app/api/compliance/setup/route');
+  const {POST: publishPolicies}=await import('../../../app/api/compliance/publish/route');
+  const drafted=await draftPolicies(request('/api/compliance/documents','e',profile),undefined);
+  assert.equal(drafted.status,200);
+  const {documents}=await drafted.json();
+  assert.deepEqual(documents.map((doc:{status:string})=>doc.status),['DRAFT','DRAFT']);
+  assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[0,0,0]);
+  assert.equal((await saveProfile(request('/api/compliance/setup','e',profile),undefined)).status,200);
+  assert.equal((await publishPolicies(request('/api/compliance/publish','e',{organizationId:freshOrg,documents,acceptLegalPages:true}),undefined)).status,200);
+  assert.equal((await local.query("SELECT count(*)::int AS count FROM legal_documents WHERE organization_id=$1 AND status='PUBLISHED'",[freshOrg])).rows[0].count,2);
   assert.equal((await (await GET(request(preflightUrl,'e'),undefined)).json()).hostedVerificationAvailable,true);
   const {tollFreeReservation}=await import('../../compliance/toll-free-reservation');
   const {shape}=tollFreeReservation;
-  const reservePayload={action:'RESERVE_NUMBER',organizationId:freshOrg,artistId:freshArtist,confirmed:true,autoSubmitVolume:'1000',
+  const reservePayload={action:'RESERVE_NUMBER',organizationId:freshOrg,artistId:freshArtist,confirmed:true,autoSubmitVolume:'1000',supplementalDetails:{BusinessContactPhone:details.BusinessContactPhone},
    details:{...Object.fromEntries(Object.keys(shape).map(key=>[key,freshPayload.details[key as keyof typeof freshPayload.details]])), BusinessType:'SOLE_PROPRIETOR'}};
   const {tollFreeInput}=await import('../../compliance/toll-free-input');
   assert.equal(tollFreeInput.safeParse({...freshPayload.details,BusinessRegistrationNumber:undefined}).success,false);
@@ -209,6 +230,17 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   assert.ok(freshReplies.every(response => [200, 202].includes(response.status)));
   assert.ok((await Promise.all(freshReplies.map(response => response.json())))
    .some(result => result.setup?.phone_number === '+18885550125'));
+  assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[1,1,0]);
+  const stored = (await local.query('SELECT status,details_encrypted,next_check_at > now() AS delayed FROM studio_sms_setups WHERE organization_id=$1',[freshOrg])).rows[0];
+  assert.equal(stored.status,'QUEUED');
+  assert.equal(stored.delayed,true);
+  assert.ok(stored.details_encrypted);
+  await local.query('UPDATE studio_sms_setups SET next_check_at=now() WHERE organization_id=$1',[freshOrg]);
+  await Promise.all([processStudioSmsSetups(freshOrg),processStudioSmsSetups(freshOrg)]);
+  assert.equal((await getStudioSmsSetup(freshOrg))?.status,'QUEUED');
+  assert.equal(freshVerifications,1);
+  await local.query('UPDATE studio_sms_setups SET next_check_at=now() WHERE organization_id=$1',[freshOrg]);
+  await processStudioSmsSetups(freshOrg);
   assert.equal((await getStudioSmsSetup(freshOrg))?.status,'PENDING_REVIEW');
   assert.equal((await local.query('SELECT active FROM phone_numbers WHERE organization_id=$1',[freshOrg])).rows[0].active,false);
   assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[1,1,1]);

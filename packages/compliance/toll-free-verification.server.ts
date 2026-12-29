@@ -11,7 +11,7 @@ import {decryptSecret} from '@/packages/integrations/twilio';
 import {isUsTollFreeNumber,tollFreeApproval} from '@/packages/integrations/phone-number-type';
 import {listTollFreeVerifications,createTollFreeVerification,getIncomingPhoneNumber,listMessagingServicePhoneNumbers} from '@/packages/integrations/twilio-compliance';
 const command=z.object({organizationId:z.string().uuid(),artistId:z.string().uuid(),action:z.enum(['SUBMIT','SYNC','SET_UP']),details:tollFreeInput.optional(),confirmed:z.boolean().optional()}).strict();
-export async function processTollFreeVerification(req:Request){
+export async function processTollFreeVerification(req:Request, expectedNumberId?:string){
  const input=command.safeParse(await req.json());if(!input.success)return NextResponse.json({error:input.error.issues[0]?.message||'Check verification details.'},{status:400});
  const {organizationId,artistId,action}=input.data;
  if(action==='SET_UP'){
@@ -35,6 +35,7 @@ export async function processTollFreeVerification(req:Request){
   const binding=await resolveLegalCustomerAccount(organizationId);
   const [number]=await db.select().from(phoneNumbers).where(and(eq(phoneNumbers.organizationId,organizationId),eq(phoneNumbers.artistId,artistId),eq(phoneNumbers.isPrimary,true),eq(phoneNumbers.provider,'twilio'))).limit(1);
   if(!number||!isUsTollFreeNumber(number.phoneNumber)||!number.twilioPhoneNumberSid)return NextResponse.json({error:'A primary toll-free number is required.'},{status:409});
+  if(expectedNumberId && number.id!==expectedNumberId)throw Error('The assigned toll-free number changed.');
   const [account]=await db.select().from(twilioAccounts).where(and(eq(twilioAccounts.id,binding.accountId),eq(twilioAccounts.organizationId,organizationId),eq(twilioAccounts.status,'ACTIVE'))).limit(1);
   if(!account||account.id!==number.twilioAccountId)throw Error('Number does not belong to the reviewed business account.');
   const [service]=await db.select().from(twilioMessagingServices).where(and(eq(twilioMessagingServices.organizationId,organizationId),eq(twilioMessagingServices.artistId,artistId),eq(twilioMessagingServices.twilioAccountId,account.id),eq(twilioMessagingServices.serviceSid,number.twilioMessagingServiceSid||''),eq(twilioMessagingServices.status,'ACTIVE'))).limit(1);
