@@ -1110,7 +1110,7 @@ export const studioSmsSetups = pgTable("studio_sms_setups", {
   artistTenant: foreignKey({columns: [table.artistId, table.organizationId], foreignColumns: [artists.id, artists.organizationId]}),
   phoneTenant: foreignKey({columns: [table.phoneNumberId, table.organizationId], foreignColumns: [phoneNumbers.id, phoneNumbers.organizationId]}),
   confirmerTenant: foreignKey({columns: [table.confirmedBy, table.organizationId], foreignColumns: [users.id, users.organizationId]}),
-  statusCheck: check("studio_sms_setups_status_check", sql`${table.status} IN ('QUEUED','PROCESSING','PENDING_REVIEW','APPROVED','ACTION_REQUIRED')`),
+  statusCheck: check("studio_sms_setups_reservation_status_check", sql`${table.status} IN ('QUEUED','PROCESSING','NUMBER_ASSIGNED','PENDING_REVIEW','APPROVED','ACTION_REQUIRED')`),
   dueIndex: index("studio_sms_setups_due_idx").on(table.nextCheckAt).where(sql`${table.status} IN ('QUEUED','PENDING_REVIEW')`),
 }));
 

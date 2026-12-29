@@ -173,13 +173,23 @@ export async function runTollFreeChecks({local,request,org,other,owner,artist}:{
   };
   const freshPayload={...managed,organizationId:freshOrg,artistId:freshArtist,customerType:'INDEPENDENT_BUSINESS',details:{...details,BusinessName:'Fresh Legal Studio'}};
   assert.equal((await POST(request('/api/twilio/toll-free','e',{...freshPayload,confirmed:false}),undefined)).status,400);
+  const {tollFreeReservation}=await import('../../compliance/toll-free-reservation');
+  const {shape}=tollFreeReservation;
+  const reservePayload={action:'RESERVE_NUMBER',organizationId:freshOrg,artistId:freshArtist,confirmed:true,
+   details:Object.fromEntries(Object.keys(shape).map(key=>[key,freshPayload.details[key as keyof typeof freshPayload.details]]))};
+  assert.equal((await POST(request('/api/twilio/toll-free','e',{...reservePayload,confirmed:false}),undefined)).status,400);
   const freshReplies = await Promise.all([
-   POST(request('/api/twilio/toll-free','e',freshPayload),undefined),
-   POST(request('/api/twilio/toll-free','e',freshPayload),undefined),
+   POST(request('/api/twilio/toll-free','e',reservePayload),undefined),
+   POST(request('/api/twilio/toll-free','e',reservePayload),undefined),
   ]);
   assert.ok(freshReplies.every(response => [200, 202].includes(response.status)));
   assert.ok((await Promise.all(freshReplies.map(response => response.json())))
    .some(result => result.setup?.phone_number === '+18885550125'));
+  assert.equal((await getStudioSmsSetup(freshOrg))?.status,'NUMBER_ASSIGNED');
+  assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[1,1,0]);
+  assert.equal((await local.query('SELECT active FROM phone_numbers WHERE organization_id=$1', [freshOrg])).rows[0].active,false);
+  const submitted=await POST(request('/api/twilio/toll-free','e',{...freshPayload,customerType:'STUDIO'}),undefined);
+  assert.equal(submitted.status,200);
   assert.equal((await getStudioSmsSetup(freshOrg))?.status,'PENDING_REVIEW');
   assert.deepEqual([accountCreates,freshPurchases,freshVerifications],[1,1,1]);
  }finally{globalThis.fetch=previousFetch;keys.forEach((key,i)=>{if(prior[i]===undefined)delete process.env[key];else process.env[key]=prior[i];});}

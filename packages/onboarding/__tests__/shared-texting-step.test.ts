@@ -10,7 +10,7 @@ test('onboarding uses the owner-only shared texting confirmation and its existin
 
   assert.match(wizard, /screen\.id === 'sms' && user\?\.role === 'OWNER'[\s\S]*?<MessagingRegistration key=\{user\.organization_id\} managed inOnboarding/);
   assert.match(editor, /if\(managed&&!setupChecked\)return/);
-  assert.match(editor, /if\s*\(managed\s*&&\s*setup\)/);
+  assert.match(editor, /if\s*\(managed\s*&&\s*setup\s*&&\s*!reviewingAssigned\)/);
   assert.match(editor, /send\(managed \? 'QUEUE_SHARED' : 'SUBMIT', event\)/);
   assert.match(route, /confirmed:z\.literal\(true\)/);
   assert.match(queue, /ON CONFLICT \(organization_id\) DO NOTHING/);

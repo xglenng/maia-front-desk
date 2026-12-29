@@ -9,6 +9,10 @@ import { twilioProvisionPreflight } from '@/packages/integrations/twilio-provisi
 import { tollFreeInput } from './toll-free-input';
 import { processTollFreeVerification } from './toll-free-verification.server';
 import { z } from 'zod';
+import { reservedStudioDetails, tollFreeReservation } from './toll-free-reservation';
+import { provisionTollFreeNumber } from '@/packages/integrations/toll-free-provision.server';
+import { isUsTollFreeNumber } from '@/packages/integrations/phone-number-type';
+
 
 type Details = z.infer<typeof tollFreeInput>;
 export const managedCustomerType = z.enum(['STUDIO', 'INDEPENDENT_BUSINESS']);
@@ -32,10 +36,42 @@ async function existingAccountOrFirstAccount(organizationId: string) {
   return null;
 }
 
+export async function queueStudioNumberReservation(input: {
+ organizationId: string; artistId: string; ownerId: string; details: z.infer<typeof tollFreeReservation>;
+}) {
+ await requireStudioAccess(input.organizationId);
+ const existing = await getStudioSmsSetup(input.organizationId);
+ if (existing) return existing.status;
+ const binding = await existingAccountOrFirstAccount(input.organizationId);
+ if (binding) {
+  const {rows} = await pool.query<{legal_name:string}>('SELECT legal_name FROM legal_customers WHERE id=$1 AND organization_id=$2',
+   [binding.legalCustomerId, input.organizationId]);
+  if (rows[0]?.legal_name.trim().toLowerCase() !== input.details.BusinessName.trim().toLowerCase()) {
+   throw new LegalCustomerConflict('Use the legal business name on your existing studio texting account.');
+  }
+ }
+ const payload = encryptSecret(JSON.stringify({ mode: 'RESERVE_NUMBER', details: input.details }));
+ const result = await pool.query<{status:string}>(`
+   INSERT INTO studio_sms_setups (organization_id, artist_id, confirmed_by, details_encrypted)
+   VALUES ($1,$2,$3,$4) ON CONFLICT (organization_id) DO NOTHING RETURNING status
+ `, [input.organizationId, input.artistId, input.ownerId, payload]);
+ return result.rows[0]?.status ?? (await getStudioSmsSetup(input.organizationId))?.status;
+}
+
+export async function loadReservedStudioDetails(organizationId: string, artistId: string) {
+ const {rows} = await pool.query<{details_encrypted:string}>(`
+   SELECT details_encrypted FROM studio_sms_setups
+   WHERE organization_id=$1 AND artist_id=$2 AND status='NUMBER_ASSIGNED'
+ `, [organizationId, artistId]);
+ if (!rows[0]?.details_encrypted) return null;
+ return reservedStudioDetails.parse(JSON.parse(decryptSecret(rows[0].details_encrypted))).details;
+}
+
 export async function queueStudioSmsSetup(input: { organizationId: string; artistId: string; ownerId: string; details: Details; customerType?: z.infer<typeof managedCustomerType> }) {
   await requireStudioAccess(input.organizationId);
   const existing = await getStudioSmsSetup(input.organizationId);
-  if (existing) return existing.status;
+  if (existing && existing.status !== 'NUMBER_ASSIGNED') return existing.status;
+  if (existing && existing.artist_id !== input.artistId) throw new LegalCustomerConflict('Use the provider assigned to the studio toll-free number.');
   const form = await loadConsentForm(input.organizationId, input.artistId);
   if (!form?.ready || !form.hostedPoliciesReady || form.form?.mode !== 'HOSTED') throw Error('Publish both studio policies and prepare the hosted SMS opt-in form first.');
   if (input.customerType) await existingAccountOrFirstAccount(input.organizationId);
@@ -44,14 +80,18 @@ export async function queueStudioSmsSetup(input: { organizationId: string; artis
   const result = await pool.query<{status: string}>(`
     INSERT INTO studio_sms_setups (organization_id, artist_id, confirmed_by, details_encrypted)
     VALUES ($1,$2,$3,$4)
-    ON CONFLICT (organization_id) DO NOTHING RETURNING status
+    ON CONFLICT (organization_id) DO UPDATE
+      SET status='QUEUED', details_encrypted=EXCLUDED.details_encrypted,
+          confirmed_by=EXCLUDED.confirmed_by, next_check_at=now(), updated_at=now()
+      WHERE studio_sms_setups.status='NUMBER_ASSIGNED' AND studio_sms_setups.artist_id=EXCLUDED.artist_id
+    RETURNING status
   `, [input.organizationId, input.artistId, input.ownerId, encryptSecret(JSON.stringify(payload))]);
   return result.rows[0]?.status ?? (await getStudioSmsSetup(input.organizationId))?.status;
 }
 
 export async function getStudioSmsSetup(organizationId: string) {
-  const result = await pool.query<{status: string; phone_number: string | null}>(`
-    SELECT setup.status, number.phone_number FROM studio_sms_setups setup
+  const result = await pool.query<{status: string; phone_number: string | null; artist_id: string}>(`
+    SELECT setup.status, number.phone_number, setup.artist_id FROM studio_sms_setups setup
     LEFT JOIN phone_numbers number ON number.id=setup.phone_number_id AND number.organization_id=setup.organization_id
     WHERE setup.organization_id=$1
   `, [organizationId]);
@@ -81,11 +121,43 @@ export async function processStudioSmsSetups(onlyOrganizationId: string | null =
     const organizationId = job.organization_id;
     try {
       await requireStudioAccess(organizationId);
+      const payload: unknown = job.idempotent_sync ? null : JSON.parse(decryptSecret(job.details_encrypted!));
+      const reservation = reservedStudioDetails.safeParse(payload);
+      if (reservation.success) {
+        const owner = await pool.query("SELECT 1 FROM users WHERE id=$1 AND organization_id=$2 AND role='OWNER'", [job.confirmed_by, organizationId]);
+        if (!owner.rowCount) throw new LegalCustomerConflict('The confirming owner no longer has access.');
+        const existingNumber = await pool.query<{phone_number:string; provider:string}>(`
+          SELECT phone_number, provider FROM phone_numbers
+          WHERE organization_id=$1 AND artist_id=$2 AND is_primary
+        `, [organizationId, job.artist_id]);
+        if (existingNumber.rows.some(row => row.provider !== 'twilio' || !isUsTollFreeNumber(row.phone_number))) {
+          throw new LegalCustomerConflict('This provider already has a different primary number.');
+        }
+        if (!await existingAccountOrFirstAccount(organizationId)) {
+          const actor = { id: job.confirmed_by, organization_id: organizationId, role: 'OWNER' } as const;
+          const customer = await createLegalCustomer(actor, { legalName: reservation.data.details.BusinessName, customerType: 'STUDIO' });
+          await createFirstLegalAccount(actor, { legalCustomerId: customer.id, artistId: job.artist_id });
+        }
+        const provisioned = await provisionTollFreeNumber(new Request('http://localhost/api/twilio/provision', {
+          method:'POST', body:JSON.stringify({ organizationId, artistId:job.artist_id, numberType:'TOLL_FREE' }),
+        }));
+        if (!provisioned.ok) throw Error('Toll-free assignment needs review.');
+        const {phoneNumber} = await provisioned.json();
+        if (!isUsTollFreeNumber(phoneNumber)) throw Error('Toll-free assignment needs review.');
+        const assigned = await pool.query(`
+          UPDATE studio_sms_setups setup SET status='NUMBER_ASSIGNED', phone_number_id=number.id, updated_at=now()
+          FROM phone_numbers number
+          WHERE setup.organization_id=$1 AND setup.artist_id=$2 AND setup.status='PROCESSING'
+            AND number.organization_id=setup.organization_id AND number.artist_id=setup.artist_id
+            AND number.is_primary AND number.provider='twilio' AND number.phone_number=$3
+        `, [organizationId, job.artist_id, phoneNumber]);
+        if (!assigned.rowCount) throw Error('SMS sender mapping requires review.');
+        return;
+      }
       const form = await loadConsentForm(organizationId, job.artist_id);
       if (!form?.ready || !form.hostedPoliciesReady || form.form?.mode !== 'HOSTED') throw Error('Public consent setup needs review.');
       let details: Details | undefined;
       if (!job.idempotent_sync) {
-        const payload: unknown = JSON.parse(decryptSecret(job.details_encrypted!));
         const managed = confirmedSetup.safeParse(payload);
         details = managed.success ? managed.data.details : tollFreeInput.parse(payload);
         const owner = await pool.query("SELECT 1 FROM users WHERE id=$1 AND organization_id=$2 AND role='OWNER'", [job.confirmed_by, organizationId]);

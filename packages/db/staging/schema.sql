@@ -1,5 +1,5 @@
 -- Synthetic staging bootstrap only; not a production migration.
--- schema-source-sha256: dc9aaaed45c508d7ad49f22bbf6d26004b567094c201261c8d82d939fb19f36b
+-- schema-source-sha256: 01eccbd8f0dfc1f88013785635451c93f9dd5bbda1a33bbf656091a29abfdeba
 CREATE TABLE "a2p_campaigns" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -2145,7 +2145,7 @@ CREATE TABLE studio_sms_setups (
   FOREIGN KEY (artist_id, organization_id) REFERENCES artists(id, organization_id),
   FOREIGN KEY (phone_number_id, organization_id) REFERENCES phone_numbers(id, organization_id),
   FOREIGN KEY (confirmed_by, organization_id) REFERENCES users(id, organization_id),
-  CHECK (status IN ('QUEUED', 'PROCESSING', 'PENDING_REVIEW', 'APPROVED', 'ACTION_REQUIRED'))
+  CHECK (status IN ('QUEUED', 'PROCESSING', 'NUMBER_ASSIGNED', 'PENDING_REVIEW', 'APPROVED', 'ACTION_REQUIRED'))
 );
 CREATE INDEX studio_sms_setups_due_idx ON studio_sms_setups(next_check_at)
   WHERE status IN ('QUEUED', 'PENDING_REVIEW');
