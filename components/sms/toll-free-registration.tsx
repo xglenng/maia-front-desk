@@ -3,7 +3,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {useSession} from '@/components/session-gate';
 import { hostedAppointmentMessaging } from '@/packages/compliance/toll-free-hosted-messaging';
 import { generatePrivacyPolicy, generateTerms } from '@/packages/compliance/legal-pages';
-import { normalizePhone } from '@/packages/consent';
+import { normalizePhone } from '@/packages/consent/normalize-phone';
 import { LegalDocument } from '@/components/legal-document';
 import CampaignRegistration from './campaign-registration';
 import {isUsTollFreeNumber} from '@/packages/integrations/phone-number-type';
