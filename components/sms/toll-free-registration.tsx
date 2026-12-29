@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useState,type FormEvent} from 'react';
 import {useSession} from '@/components/session-gate';
 import { hostedAppointmentMessaging } from '@/packages/compliance/toll-free-hosted-messaging';
 import { generatePrivacyPolicy, generateTerms } from '@/packages/compliance/legal-pages';
@@ -18,7 +18,16 @@ type StudioSmsPrefill = {
   optInDisclosure: string | null;
 };
 type PolicyDraft = { id: string; type: 'PRIVACY' | 'TERMS'; title: string; effectiveDate: string; content: string; status: string };
-type PolicyReview = { key: string; documents: PolicyDraft[]; published: boolean };
+function signupPolicyInput(form: FormData) {
+ const value = (key: string) => String(form.get(key) || '').trim();
+ const street = [value('BusinessStreetAddress'), value('BusinessAddressLine2')].filter(Boolean).join(', ');
+ const address = [street, value('BusinessCity'), value('BusinessStateProvinceRegion'), value('BusinessPostalCode')];
+ const businessName = value('ReservationBusinessName');
+ const contactEmail = value('BusinessContactEmail');
+ return businessName && contactEmail && address.every(Boolean)
+  ? {businessName, contactEmail, businessAddress:address.join(', '), websiteUrl:value('MissingWebsite')}
+  : null;
+}
 
 async function complianceJson(path: string, body?: object) {
  const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
@@ -96,9 +105,17 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  const ownerLastName = ownerLastNames.join(' ');
  const draft = prefill?.scope === scope ? prefill.draft : null;
  const [volumeChoice, setVolumeChoice] = useState<{scope:string;value:string}>();
- const [policyReview,setPolicyReview]=useState<PolicyReview|null>(null);
+ const [policyInput,setPolicyInput]=useState<ReturnType<typeof signupPolicyInput>>(null);
+ const capturePolicyInput=useCallback((form: HTMLFormElement|null)=>{
+  if(form && fromWelcome)setPolicyInput(signupPolicyInput(new FormData(form)));
+ },[fromWelcome]);
+ const policyPreview = policyInput && {
+  ...policyInput,websiteUrl:policyInput.websiteUrl || draft?.fields.BusinessWebsite || '',
+  effectiveDate:new Date().toISOString().slice(0,10),
+ };
  const [policiesConfirmed,setPoliciesConfirmed]=useState(false);
- const autoVolume = volumeChoice?.scope === scope ? volumeChoice.value : "";
+ const selectedVolume = volumeChoice?.scope === scope ? volumeChoice.value : '';
+ const autoVolume = selectedVolume === 'number-only' ? '' : selectedVolume;
  const [entityChoice, setEntityChoice] = useState<{scope:string;value:string}>();
  const entityType = entityChoice?.scope === scope ? entityChoice.value : (managed ? draft?.fields.BusinessType || '' : 'PRIVATE_PROFIT');
  const soleProprietor = entityType === 'SOLE_PROPRIETOR';
@@ -156,6 +173,10 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   event.preventDefault();
   if (busy) return;
   const form = new FormData(event.currentTarget);
+  if (!draft || !selectedVolume || form.get('reserveConfirmed')!=='on') {
+   setError('Choose a texting option and confirm before requesting a number.');
+   return;
+  }
   const details = Object.fromEntries(contactFields
    .filter(([key]) => key !== 'BusinessAddressLine2')
    .map(([key]) => [key, String(form.get(key) || '').trim()]));
@@ -170,43 +191,32 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
    if (autoVolume && !draft?.hostedVerificationAvailable) {
     const organizationId=user?.organization_id;
     if(!organizationId)throw Error('Sign in as the studio owner.');
-    const websiteUrl=String(form.get('MissingWebsite') || draft?.fields.BusinessWebsite || '');
-    const businessAddress=[details.BusinessStreetAddress,details.BusinessCity,details.BusinessStateProvinceRegion,details.BusinessPostalCode].join(', ');
-    const profile={organizationId,businessName:details.BusinessName,businessAddress,contactEmail:details.BusinessContactEmail,websiteUrl,hasWebsite:true,smsEnabled:true};
-    const key=JSON.stringify([scope,profile]);
-    const currentPolicy=policyReview?.key===key ? policyReview : null;
-    if(!currentPolicy){
-     const current=await complianceJson(`/api/compliance/documents?organizationId=${encodeURIComponent(organizationId)}`);
-     const documents:PolicyDraft[]=current.documents||[];
-     const drafts=documents.filter(doc=>doc.status==='DRAFT');
-     if(documents.some(doc=>doc.status==='PUBLISHED'))throw Error('Review your existing policies in SMS Compliance Setup before continuing.');
-     const matches= drafts.length===2 && new Set(drafts.map(doc=>doc.type)).size===2 && drafts.every(doc=>{
-      const input={...profile,effectiveDate:doc.effectiveDate};
-      return doc.content===(doc.type==='PRIVACY'?generatePrivacyPolicy(input):generateTerms(input));
-     });
-     if(drafts.length&&!matches&&!drafts.every(doc=>policyReview?.documents.some(previous=>previous.id===doc.id&&previous.content===doc.content))) {
-      throw Error('Review your existing policy drafts in SMS Compliance Setup before continuing.');
-     }
-     const generated=matches?drafts:(await complianceJson('/api/compliance/documents',profile)).documents;
-     setPolicyReview({key,documents:generated,published:false});
-     setPoliciesConfirmed(false);
-     return;
+    const input=signupPolicyInput(form);
+    if(!input || !policyPreview || !policiesConfirmed || form.get('reserveConfirmed')!=='on')throw Error('Review and confirm both policies before submitting.');
+    const reviewed={...input,websiteUrl:input.websiteUrl || draft?.fields.BusinessWebsite || '',effectiveDate:policyPreview.effectiveDate};
+    if(JSON.stringify(reviewed)!==JSON.stringify(policyPreview))throw Error('Review the updated policies before submitting.');
+    const profile={...reviewed,organizationId,hasWebsite:true,smsEnabled:true};
+    const current=await complianceJson(`/api/compliance/documents?organizationId=${encodeURIComponent(organizationId)}`);
+    const documents:PolicyDraft[]=current.documents||[];
+    const matchesPreview=(doc:PolicyDraft)=>doc.content===(doc.type==='PRIVACY'
+     ? generatePrivacyPolicy(reviewed):generateTerms(reviewed));
+    const published=documents.filter(doc=>doc.status==='PUBLISHED');
+    if(published.length && (published.length!==2 || !published.every(matchesPreview))) {
+     throw Error('Review your existing policies in SMS Compliance Setup before continuing.');
     }
-    if(!policiesConfirmed||form.get('reserveConfirmed')!=='on')throw Error('Review and confirm the policies before continuing.');
-    if(!currentPolicy.published){
+    if(!published.length){
+     const drafts=documents.filter(doc=>doc.status==='DRAFT');
+     if(drafts.some(doc=>!matchesPreview(doc)))throw Error('Review your existing policy drafts in SMS Compliance Setup before continuing.');
+     const generated:PolicyDraft[]=drafts.length===2 ? drafts : (await complianceJson('/api/compliance/documents',profile)).documents;
+     if(generated.length!==2 || !generated.every(matchesPreview))throw Error('The policies changed. Refresh and review them before submitting.');
      await complianceJson('/api/compliance/setup',profile);
-     const current=await complianceJson(`/api/compliance/documents?organizationId=${encodeURIComponent(organizationId)}`);
-     const alreadyPublished=currentPolicy.documents.every(doc=>current.documents?.some((record:PolicyDraft)=>record.id===doc.id&&record.status==='PUBLISHED'));
-     if(!alreadyPublished){
-      await complianceJson('/api/compliance/publish',{organizationId,acceptLegalPages:true,
-       documents:currentPolicy.documents.map(({id,type,content})=>({id,type,content}))});
-     }
-     setPolicyReview({...currentPolicy,published:true});
+     await complianceJson('/api/compliance/publish',{organizationId,acceptLegalPages:true,
+      documents:generated.map(({id,type,content})=>({id,type,content}))});
     }
    }
    const response = await fetch('/api/twilio/toll-free', {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({action:'RESERVE_NUMBER', artistId:selected, details, confirmed:form.get('reserveConfirmed') === 'on', autoSubmitVolume:form.get('autoSubmitVolume') || undefined,
+    body:JSON.stringify({action:'RESERVE_NUMBER', artistId:selected, details, confirmed:form.get('reserveConfirmed') === 'on', autoSubmitVolume:autoVolume || undefined,
      supplementalDetails: autoVolume ? {
       BusinessWebsite: form.get('MissingWebsite') || undefined,
       BusinessContactPhone: businessContactPhone,
@@ -296,10 +306,11 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  {managed&&prefill?.scope!==scope&&<p role="status">Loading saved studio details…</p>}
  {managed&&reviewing&&prefill?.scope===scope&&!draft?.optInFormUrl&&<p><a href={fromWelcome ? "/compliance?from=welcome-sms" : inOnboarding?"/compliance?from=onboarding-sms":"/compliance"}>Review and publish your Privacy Policy and Terms</a> to prepare the hosted SMS opt-in form.</p>}
  {managed&&prefillError&&<p role="alert">{prefillError}</p>}
- {status!=='APPROVED'&&(!managed||(status!=='TOLL_FREE_PENDING'&&prefill?.scope===scope))&&<form key={scope} onChange={event=>{
-  if(!policyReview||policyReview.published)return;
-  if(event.target instanceof HTMLInputElement && ['ReservationBusinessName','BusinessStreetAddress','BusinessAddressLine2','BusinessCity',
-    'BusinessStateProvinceRegion','BusinessPostalCode','BusinessContactEmail','MissingWebsite'].includes(event.target.name))setPoliciesConfirmed(false);
+ {status!=='APPROVED'&&(!managed||(status!=='TOLL_FREE_PENDING'&&prefill?.scope===scope))&&<form key={scope} ref={capturePolicyInput} onChange={event=>{
+  if(!fromWelcome)return;
+  capturePolicyInput(event.currentTarget);
+  if(event.target instanceof HTMLInputElement && event.target.name==='reserveConfirmed')return;
+  setPoliciesConfirmed(false);
  }} onSubmit={event => {
   if (fromWelcome && !reviewing) {
    void reserveNumber(event);
@@ -337,8 +348,9 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  </div>
  {fromWelcome && !reviewing && draft && <label>
   Submit texting verification automatically
-  <select name="autoSubmitVolume" value={autoVolume} onChange={event => setVolumeChoice({scope,value:event.target.value})}>
-   <option value="">Assign the number only</option>
+  <select name="autoSubmitVolume" required value={selectedVolume} onChange={event => setVolumeChoice({scope,value:event.target.value})}>
+   <option value="" disabled>Choose an estimated monthly volume</option>
+   <option value="number-only">Assign the number only</option>
    <option value="10">About 10 texts per month</option>
    <option value="100">About 100 texts per month</option>
    <option value="1000">About 1,000 texts per month</option>
@@ -359,21 +371,24 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   {entityType && !soleProprietor && !draft.hasSavedEin && <label>Business EIN<input name="MissingEin" inputMode="numeric" pattern="[0-9]{2}-?[0-9]{7}" required /></label>}
  </>}
  {fromWelcome && !reviewing && autoVolume && !draft?.hostedVerificationAvailable && <>
-  {policyReview ? <section aria-label="Review studio policies">
-   {policyReview.documents.map(doc=><details key={doc.id}><summary>{doc.title}</summary>
-    <LegalDocument title={doc.title} effectiveDate={doc.effectiveDate} content={doc.content}/>
-   </details>)}
-  </section> : <p>Maia will prepare a Privacy Policy and Terms using the business information above. You’ll review both before publishing.</p>}
+  {policyPreview ? <section aria-label="Review studio policies">
+   <details><summary>Privacy Policy</summary>
+    <LegalDocument title="Privacy Policy" effectiveDate={policyPreview.effectiveDate} content={generatePrivacyPolicy(policyPreview)}/>
+   </details>
+   <details><summary>Terms and Conditions</summary>
+    <LegalDocument title="Terms and Conditions" effectiveDate={policyPreview.effectiveDate} content={generateTerms(policyPreview)}/>
+   </details>
+  </section> : <p>Enter your business details to preview the Privacy Policy and Terms.</p>}
   <p><a href="/compliance?from=welcome-sms">Manage existing studio policies</a></p>
  </>}
- {fromWelcome && !reviewing && (!autoVolume || draft?.hostedVerificationAvailable || policyReview) && <label>
+ {fromWelcome && !reviewing && selectedVolume && (!autoVolume || draft?.hostedVerificationAvailable || policyPreview) && <label>
   <input name="reserveConfirmed" type="checkbox" required checked={policiesConfirmed} onChange={event=>setPoliciesConfirmed(event.target.checked)}/>
   {autoVolume && !draft?.hostedVerificationAvailable
    ? 'I reviewed both policies and authorize Maia to publish them, set up hosted client SMS opt-in, request one toll-free number, and submit it to Twilio. Number rental charges apply.'
    : autoVolume ? 'I authorize Maia to request one toll-free number and submit it for verification using my published policies and hosted client opt-in. Number rental charges apply.'
    : 'I authorize Maia to assign one toll-free number to my studio. Number rental charges apply.'}
  </label>}
- {managed && !reviewing && <button className="texting-next" type="submit">{busy ? 'Working…' : autoVolume && !draft?.hostedVerificationAvailable && !policyReview ? 'Review studio policies' : 'Continue'}</button>}
+ {managed && !reviewing && <button className="texting-next" type="submit" disabled={fromWelcome && (!draft || !selectedVolume || Boolean(autoVolume && !draft.hostedVerificationAvailable && !policyPreview))}>{busy ? 'Working…' : fromWelcome && autoVolume ? 'Request number and submit verification' : 'Continue'}</button>}
  </fieldset>
  <fieldset hidden={!reviewing} disabled={busy || !reviewing}>
  <legend>Messaging verification</legend>

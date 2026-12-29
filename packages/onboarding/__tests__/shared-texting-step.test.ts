@@ -27,7 +27,10 @@ test('policy review links back to the onboarding confirmation', () => {
 test('signup texting reviews tenant policies before publishing and reserving a number', () => {
   const editor = readFileSync('components/sms/toll-free-registration.tsx', 'utf8');
   assert.match(editor, /if \(autoVolume && !draft\?\.hostedVerificationAvailable\)/);
-  assert.match(editor, /setPolicyReview\(\{key,documents:generated,published:false\}\);\s*setPoliciesConfirmed\(false\);\s*return;/);
-  assert.match(editor, /if\(!policiesConfirmed\|\|form\.get\('reserveConfirmed'\)!=='on'\)throw/);
+  assert.match(editor, /ref=\{capturePolicyInput\}/);
+  assert.match(editor, /generatePrivacyPolicy\(policyPreview\)/);
+  assert.match(editor, /generateTerms\(policyPreview\)/);
+  assert.match(editor, /!policiesConfirmed\s*\|\|\s*form\.get\('reserveConfirmed'\)!=='on'/);
+  assert.match(editor, /Request number and submit verification/);
   assert.match(editor, /await complianceJson\('\/api\/compliance\/publish',[\s\S]*?action:'RESERVE_NUMBER'/);
 });
