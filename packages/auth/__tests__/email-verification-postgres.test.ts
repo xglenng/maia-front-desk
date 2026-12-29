@@ -43,7 +43,7 @@ test('verification protects trials and messaging, preserves existing studios and
   const request=(path:string,body?:unknown,cookie?:string)=>new NextRequest('https://maia.example'+path,{method:body?'POST':'GET',headers:{origin:'https://maia.example','content-type':'application/json',...(cookie?{cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});
   assert.equal((await studioEmailStatus(org)).verified,true,'Existing studio is grandfathered');
   assert.equal((await local.query('SELECT count(*)::int n FROM studio_email_verifications')).rows[0].n,0);
-  const response=await signup(request('/api/auth/signup',{studioName:'New fixture',ownerName:'Owner',artistName:'Artist',email:'new@example.test',password:'synthetic-password',plan:'professional',aiAddon:true}));
+  const response=await signup(request('/api/auth/signup',{studioName:'New fixture',ownerName:'Owner',artistName:'Artist',email:'new@example.test',password:'synthetic-password', contactPhone: '3035550123',plan:'professional',aiAddon:true}));
   assert.equal(response.status,201);const result=await response.json(),newOrg=result.organizationId;
   const cookie=response.headers.get('set-cookie')!.split(';')[0];assert.equal(result.emailVerificationRequired,true);
   assert.equal(sends.length,1);assert.deepEqual(sends[0].body.to,['new@example.test']);

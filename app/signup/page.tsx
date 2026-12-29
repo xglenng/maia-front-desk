@@ -170,8 +170,9 @@ export default function SignupPage() {
             />
           </Field>
 
-          <Field label="Business contact phone (optional)">
+          <Field label="Business contact phone">
             <input
+              required
               type="tel"
               autoComplete="tel"
               maxLength={40}
@@ -184,7 +185,7 @@ export default function SignupPage() {
 
           <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 18 }}>
             <input type="checkbox" checked={publishContact} onChange={(e) => setPublishContact(e.target.checked)} />
-            <span>Show my studio name, email, and any phone number I enter on my public booking site.</span>
+            <span>Show my studio name, email, and business phone on my public booking site.</span>
           </label>
 
           <Field label="Password">

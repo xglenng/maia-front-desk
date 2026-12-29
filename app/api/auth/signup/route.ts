@@ -104,18 +104,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let contactPhone: string | undefined;
-    if (body.contactPhone !== undefined) {
-      try {
-        if (typeof body.contactPhone !== "string" || body.contactPhone.length > 40) throw new Error();
-        const rawPhone = body.contactPhone.trim();
-        if (rawPhone) {
-          if (!/^\+?[\d(). -]+$/.test(rawPhone)) throw new Error();
-          contactPhone = normalizePhone(rawPhone);
-        }
-      } catch {
-        return NextResponse.json({ error: "Enter a valid business contact phone number." }, { status: 400 });
-      }
+    let contactPhone: string;
+    try {
+      const rawPhone = typeof body.contactPhone === "string" ? body.contactPhone.trim() : "";
+      if (rawPhone.length > 40 || !/^\+?[\d(). -]+$/.test(rawPhone)) throw new Error();
+      contactPhone = normalizePhone(rawPhone);
+    } catch {
+      return NextResponse.json({ error: "Enter a valid business contact phone number." }, { status: 400 });
     }
 
     const baseSlug = slugify(studioName);
@@ -176,16 +171,14 @@ export async function POST(req: NextRequest) {
 
     if (body.publishContact === true) {
       await client.query("UPDATE organizations SET public_email=$2, public_phone=$3 WHERE id=$1",
-        [organization.id, email, contactPhone ?? null]);
+        [organization.id, email, contactPhone]);
     }
 
-    if (contactPhone) {
-      await client.query(
-        `INSERT INTO compliance_profiles (organization_id, business_name, business_address, contact_email, website_url, contact_phone)
-         VALUES ($1, $2, '', $3, '', $4)`,
-        [organization.id, studioName, email, contactPhone]
-      );
-    }
+    await client.query(
+      `INSERT INTO compliance_profiles (organization_id, business_name, business_address, contact_email, website_url, contact_phone)
+       VALUES ($1, $2, '', $3, '', $4)`,
+      [organization.id, studioName, email, contactPhone]
+    );
 
     // Public operating hours are separate from provider availability.
     await client.query(`

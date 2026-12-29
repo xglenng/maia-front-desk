@@ -16,7 +16,7 @@ function request(path:string, body:unknown) {
   return new NextRequest(`http://localhost/api/auth/${path}`,{method:'POST',headers:{origin:'http://localhost','content-type':'application/json'},body:JSON.stringify(body)});
 }
 function details(email:string,studioName='Example Studio') {
-  return {email,studioName,ownerName:'Owner Name',artistName:'Artist Name',password,timezone:'America/Denver'};
+  return {email,studioName,ownerName:'Owner Name',artistName:'Artist Name',contactPhone:'3035550123',password,timezone:'America/Denver'};
 }
 
 test('signup PostgreSQL transactions, identity constraints, and concurrency', {skip:!socket}, async(t)=>{
@@ -27,6 +27,7 @@ test('signup PostgreSQL transactions, identity constraints, and concurrency', {s
     assert.equal(location.rows[0].data_directory,`${socket}/data`);
     // Dedicated, disposable fixture; schema is deliberately limited to signup/login.
     await local.query(`CREATE TABLE organizations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, slug text UNIQUE NOT NULL, timezone text, public_name text);
+      CREATE TABLE compliance_profiles(organization_id uuid PRIMARY KEY REFERENCES organizations(id),business_name text,business_address text,contact_email text,website_url text,contact_phone text);
       CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid REFERENCES organizations(id),email text NOT NULL,name text,role text);
       CREATE TABLE auth_credentials(user_id uuid PRIMARY KEY REFERENCES users(id),password_hash text,active boolean);
       CREATE TABLE studio_locations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid REFERENCES organizations(id), name text, timezone text, is_primary boolean, business_hours_configured boolean);

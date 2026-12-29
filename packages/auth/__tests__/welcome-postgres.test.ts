@@ -32,7 +32,7 @@ test('signup queues exactly one welcome, delivery retries safely, and failures n
     delete process.env.MAIA_STRIPE_TRIAL_TEST_PRICE_ID;
     const { POST: signup } = await import('../../../app/api/auth/signup/route');
     const { processWelcomeEmails, trialForStudio } = await import('../welcome-delivery.server');
-    const request = (email: string) => new NextRequest('https://maia.example/api/auth/signup', { method: 'POST', headers: { origin: 'https://maia.example', 'content-type': 'application/json' }, body: JSON.stringify({ email, ownerName: 'Val Example', artistName: 'Val', studioName: 'Synthetic Studio', password: 'synthetic-password', timezone: 'America/Denver' }) });
+    const request = (email: string) => new NextRequest('https://maia.example/api/auth/signup', { method: 'POST', headers: { origin: 'https://maia.example', 'content-type': 'application/json' }, body: JSON.stringify({ email, ownerName: 'Val Example', artistName: 'Val', studioName: 'Synthetic Studio', password: 'synthetic-password', contactPhone: '3035550123', timezone: 'America/Denver' }) });
     const first = await signup(request('owner@example.test'));
     assert.equal(first.status, 201);
     const { organizationId } = await first.json();

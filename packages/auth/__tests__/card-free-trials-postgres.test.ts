@@ -24,7 +24,7 @@ test('card-free signup, verification, expiration, pilot isolation/revocation and
   const {localTrialStatus}=await import('@/packages/billing/trials.server');const {protectedRoute}=await import('../server');
   const {POST:redeem}=await import('@/app/api/billing/pilot/route');const {POST:manage,GET:list}=await import('@/app/api/platform/pilot-passes/route');
   function request(path:string,raw:string,body?:any){return new NextRequest('https://maia.example'+path,{method:body?'POST':'GET',headers:{origin:'https://maia.example',cookie:'inkflow_session='+raw,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});}
-  const response=await signup(request('/api/auth/signup','',{studioName:'Fresh trial',ownerName:'Trial Owner',artistName:'Trial Artist',email:'trial@example.test',password:'synthetic-password',plan:'starter',aiAddon:true}));
+  const response=await signup(request('/api/auth/signup','',{studioName:'Fresh trial',ownerName:'Trial Owner',artistName:'Trial Artist',email:'trial@example.test',password:'synthetic-password', contactPhone: '3035550123',plan:'starter',aiAddon:true}));
   assert.equal(response.status,201);const b=await response.json(),org=b.organizationId;const raw=response.headers.get('set-cookie')!.match(/inkflow_session=([a-f0-9]+)/)![1];
   const trial=(await localTrialStatus(org)).trial!;assert.equal(trial.startedAt,null);assert.equal(trial.planId,'starter');assert.equal(trial.aiAddon,true);
   assert.equal((await studioAccess(org)).state,'verify_email');

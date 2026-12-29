@@ -45,23 +45,29 @@ test('public studio site only publishes valid active tenant forms and public con
     await local.query("INSERT INTO studio_business_hours(organization_id,location_id,day_of_week,start_minute,end_minute) VALUES($1,$2,1,480,1020),($1,$3,1,300,400)",[org,activeLocation,inactiveLocation]);
     await local.query("INSERT INTO services(organization_id,artist_id,service_type,name,duration_minutes,pricing_type,base_price_cents,active) VALUES($1,$2,'TATTOO','Public service',30,'FLAT',2500,true),($1,$2,'TATTOO','Hidden service',30,'FLAT',2500,false),($3,$4,'TATTOO','Foreign service',30,'FLAT',2500,true)",[org,artist,other,foreignArtist]);
     const { publicStudioSite } = await import('../public-site.server');
-    await t.test('each plan gets a site and editable business hours at signup', async st => {
+    await t.test('signup prefills texting and publishes contact details only with opt-in', async st => {
       const { NextRequest } = await import('next/server');
       const { POST: signup } = await import('../../../app/api/auth/signup/route');
+      const { loadStudioSmsPrefill } = await import('../../compliance/studio-sms-prefill.server');
       st.mock.method(globalThis, 'fetch', async () => Response.json({ id: 'synthetic-email' }));
       st.mock.method(console, 'error', () => {});
       for (const plan of ['starter', 'professional', 'premium']) {
         const studioName = `Example ${plan} studio`;
+        const publishContact = plan === 'professional';
         const response = await signup(new NextRequest('http://localhost/api/auth/signup', {
           method: 'POST',
           headers: { origin: 'http://localhost', 'content-type': 'application/json' },
           body: JSON.stringify({ studioName, plan, email: `${plan}@example.test`, ownerName: 'Example Owner',
-            artistName: 'Example Provider', password: 'synthetic-password-123', timezone: 'America/Denver' }),
+            artistName: 'Example Provider', password: 'synthetic-password-123', contactPhone: '(303) 555-0123', publishContact, timezone: 'America/Denver' }),
         }));
         const account = await response.json();
         assert.equal(response.status, 201, account.error);
         const website = await publicStudioSite(account.organizationSlug);
         assert.equal(website?.name, studioName);
+        assert.equal(website?.phone, publishContact ? '+13035550123' : null);
+        assert.equal(website?.email, publishContact ? `${plan}@example.test` : null);
+        const texting = await loadStudioSmsPrefill(account.organizationId,account.artistId);
+        assert.equal(texting?.fields.BusinessContactPhone, '+13035550123');
         assert.deepEqual(website?.menu, []);
         assert.deepEqual(website?.locations[0].hours.map(({ dayOfWeek, startMinute, endMinute }) => [dayOfWeek, startMinute, endMinute]),
           Array.from({ length: 7 }, (_, day) => [day, 480, 1020]));

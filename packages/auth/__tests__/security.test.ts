@@ -134,6 +134,23 @@ test('signup below the limit remains public and creates the tenant transactional
   assert.equal(optedIn.status,201);
   assert.deepEqual(publishedContact,[org,'owner@example.com','+13035550123']);
 });
+test('signup requires a valid business phone before creating a tenant', async t => {
+  t.mock.method(pool,'query',async()=>({rows:[{attempts:1}],rowCount:1}));
+  let connected=false;
+  t.mock.method(pool,'connect',async()=>{connected=true;throw new Error('Unexpected signup transaction');});
+  const origin=configuredOrigin();
+  for (const contactPhone of [undefined,'','123','call 3035550123']) {
+    const response=await signup(new NextRequest(`${origin}/api/auth/signup`,{
+      method:'POST',headers:{origin,'content-type':'application/json'},
+      body:JSON.stringify({studioName:'Example Studio',ownerName:'Studio Owner',artistName:'Studio Owner',
+        email:'owner@example.com',password:'long-enough-password',contactPhone})
+    }));
+    assert.equal(response.status,400);
+    assert.deepEqual(await response.json(),{error:'Enter a valid business contact phone number.'});
+  }
+  assert.equal(connected,false);
+});
+
 test('signup still rejects requests without the application origin before rate limiting',async(t)=>{
   let rateLimited=false;
   t.mock.method(pool,'query',async()=>{rateLimited=true;return {rows:[{attempts:1}],rowCount:1};});

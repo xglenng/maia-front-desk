@@ -70,7 +70,7 @@ test('request migration and routes support isolated forms, uploads, retries and 
     const {POST:signup}=await import('@/app/api/auth/signup/route');
     const {suggestedStarters}=await import('../starter-catalog');
     const {publicSiteIndustry}=await import('@/packages/studio/public-site-policy');
-    const signupBody={studioName:'Fresh Barber Studio',ownerName:'Synthetic Owner',artistName:'Synthetic Barber',email:'barber-signup@example.test',password:'synthetic-test-password'};
+    const signupBody={studioName:'Fresh Barber Studio',ownerName:'Synthetic Owner',artistName:'Synthetic Barber',email:'barber-signup@example.test',password:'synthetic-test-password', contactPhone: '3035550123'};
     const signupRequest=(industry:string)=>new NextRequest('http://localhost/api/auth/signup',{
       method:'POST',headers:{origin:'http://localhost','content-type':'application/json'},
       body:JSON.stringify({...signupBody,industry}),
