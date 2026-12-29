@@ -34,3 +34,11 @@ test('signup texting reviews tenant policies before publishing and reserving a n
   assert.match(editor, /Request number and submit verification/);
   assert.match(editor, /await complianceJson\('\/api\/compliance\/publish',[\s\S]*?action:'RESERVE_NUMBER'/);
 });
+
+test('signup requires automatic verification and omits the duplicate setup checklist', () => {
+  const editor = readFileSync('components/sms/toll-free-registration.tsx', 'utf8');
+  assert.match(editor, /name="autoSubmitVolume" required/);
+  assert.doesNotMatch(editor, /Assign the number only/);
+  assert.match(editor, /!fromWelcome && setupStatus === 'NUMBER_ASSIGNED'[\s\S]*?studio-texting-missing/);
+  assert.match(editor, /!fromWelcome && setupStatus === 'NUMBER_ASSIGNED' && draft && !draft.optInFormUrl/);
+});

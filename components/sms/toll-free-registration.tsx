@@ -114,8 +114,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   effectiveDate:new Date().toISOString().slice(0,10),
  };
  const [policiesConfirmed,setPoliciesConfirmed]=useState(false);
- const selectedVolume = volumeChoice?.scope === scope ? volumeChoice.value : '';
- const autoVolume = selectedVolume === 'number-only' ? '' : selectedVolume;
+ const autoVolume = volumeChoice?.scope === scope ? volumeChoice.value : '';
  const [entityChoice, setEntityChoice] = useState<{scope:string;value:string}>();
  const entityType = entityChoice?.scope === scope ? entityChoice.value : (managed ? draft?.fields.BusinessType || '' : 'PRIVATE_PROFIT');
  const soleProprietor = entityType === 'SOLE_PROPRIETOR';
@@ -173,8 +172,8 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   event.preventDefault();
   if (busy) return;
   const form = new FormData(event.currentTarget);
-  if (!draft || !selectedVolume || form.get('reserveConfirmed')!=='on') {
-   setError('Choose a texting option and confirm before requesting a number.');
+  if (!draft || !autoVolume || form.get('reserveConfirmed')!=='on') {
+   setError('Choose an estimated monthly text volume and confirm before requesting a number.');
    return;
   }
   const details = Object.fromEntries(contactFields
@@ -264,17 +263,17 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
     }}>{copiedNumber === studioNumber ? 'Copied' : 'Copy number'}</button>
    </div>}
    <p className="studio-texting-status" role="status">{statusMessage}</p>
-   {setupStatus === 'NUMBER_ASSIGNED' && draft && (!draft.optInFormUrl || draft.needsVerificationWebsite || draft.needsVerificationPhone) && <ul className="studio-texting-missing">
+   {!fromWelcome && setupStatus === 'NUMBER_ASSIGNED' && draft && (!draft.optInFormUrl || draft.needsVerificationWebsite || draft.needsVerificationPhone) && <ul className="studio-texting-missing">
     {!draft.optInFormUrl && <li>Publish your Privacy Policy and Terms and enable your hosted SMS opt-in.</li>}
     {draft.needsVerificationWebsite && <li>Add a public business website.</li>}
     {draft.needsVerificationPhone && <li>Add a business contact phone number.</li>}
    </ul>}
    <div className="studio-texting-actions">
-   {setupStatus === 'NUMBER_ASSIGNED' && draft && !draft.optInFormUrl && <a className="texting-next studio-texting-policy-link"
+   {!fromWelcome && setupStatus === 'NUMBER_ASSIGNED' && draft && !draft.optInFormUrl && <a className="texting-next studio-texting-policy-link"
     href={fromWelcome ? '/compliance?from=welcome-sms' : inOnboarding ? '/compliance?from=onboarding-sms' : '/compliance'}>
     Set up SMS policies and opt-in
    </a>}
-   {setupStatus === 'NUMBER_ASSIGNED' && (!draft || draft.optInFormUrl) && <button type="button" onClick={() => {
+   {setupStatus === 'NUMBER_ASSIGNED' && (fromWelcome || !draft || draft.optInFormUrl) && <button type="button" onClick={() => {
     setSelected(setup.artist_id);
     setError('');
     setCompleteVerification(true);
@@ -348,9 +347,8 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  </div>
  {fromWelcome && !reviewing && draft && <label>
   Submit texting verification automatically
-  <select name="autoSubmitVolume" required value={selectedVolume} onChange={event => setVolumeChoice({scope,value:event.target.value})}>
+  <select name="autoSubmitVolume" required value={autoVolume} onChange={event => setVolumeChoice({scope,value:event.target.value})}>
    <option value="" disabled>Choose an estimated monthly volume</option>
-   <option value="number-only">Assign the number only</option>
    <option value="10">About 10 texts per month</option>
    <option value="100">About 100 texts per month</option>
    <option value="1000">About 1,000 texts per month</option>
@@ -381,14 +379,13 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   </section> : <p>Enter your business details to preview the Privacy Policy and Terms.</p>}
   <p><a href="/compliance?from=welcome-sms">Manage existing studio policies</a></p>
  </>}
- {fromWelcome && !reviewing && selectedVolume && (!autoVolume || draft?.hostedVerificationAvailable || policyPreview) && <label>
+ {fromWelcome && !reviewing && autoVolume && (draft?.hostedVerificationAvailable || policyPreview) && <label>
   <input name="reserveConfirmed" type="checkbox" required checked={policiesConfirmed} onChange={event=>setPoliciesConfirmed(event.target.checked)}/>
-  {autoVolume && !draft?.hostedVerificationAvailable
+  {!draft?.hostedVerificationAvailable
    ? 'I reviewed both policies and authorize Maia to publish them, set up hosted client SMS opt-in, request one toll-free number, and submit it to Twilio. Number rental charges apply.'
-   : autoVolume ? 'I authorize Maia to request one toll-free number and submit it for verification using my published policies and hosted client opt-in. Number rental charges apply.'
-   : 'I authorize Maia to assign one toll-free number to my studio. Number rental charges apply.'}
+   : 'I authorize Maia to request one toll-free number and submit it for verification using my published policies and hosted client opt-in. Number rental charges apply.'}
  </label>}
- {managed && !reviewing && <button className="texting-next" type="submit" disabled={fromWelcome && (!draft || !selectedVolume || Boolean(autoVolume && !draft.hostedVerificationAvailable && !policyPreview))}>{busy ? 'Working…' : fromWelcome && autoVolume ? 'Request number and submit verification' : 'Continue'}</button>}
+ {managed && !reviewing && <button className="texting-next" type="submit" disabled={fromWelcome && (!draft || !autoVolume || Boolean(autoVolume && !draft.hostedVerificationAvailable && !policyPreview))}>{busy ? 'Working…' : fromWelcome && autoVolume ? 'Request number and submit verification' : 'Continue'}</button>}
  </fieldset>
  <fieldset hidden={!reviewing} disabled={busy || !reviewing}>
  <legend>Messaging verification</legend>
