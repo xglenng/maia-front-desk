@@ -127,12 +127,17 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
     : setupStatus === 'PENDING_REVIEW'
      ? 'Texting turns on after Twilio approval, usually 3–5 business days after submission.'
      : setupStatus === 'NUMBER_ASSIGNED'
-      ? 'Your number is assigned. Finish verification to submit it to Twilio. Texting turns on after approval, usually 3–5 business days after submission.'
+      ? 'Finish verification to submit your number to Twilio. Texting turns on after approval, usually 3–5 business days after submission.'
       : 'Maia is preparing your toll-free number.';
-  return <section className="toll-free-registration">
-   <h2>{studioNumber ? 'Your studio toll-free number' : 'Studio texting setup'}</h2>
+  const numberReady = Boolean(studioNumber) && ['NUMBER_ASSIGNED', 'PENDING_REVIEW', 'APPROVED'].includes(setupStatus);
+  const displayNumber = studioNumber?.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+  return <section className="toll-free-registration studio-texting-summary">
+   <header className="studio-texting-summary-heading">
+    {numberReady && <span className="studio-texting-success" aria-hidden="true"><i /></span>}
+    <h2>{setupStatus === 'APPROVED' ? 'Studio texting is ready' : numberReady ? 'Your toll-free number is assigned' : 'Studio texting setup'}</h2>
+   </header>
    {studioNumber && <div className="studio-texting-number">
-    <strong>{studioNumber}</strong>{' '}
+    <strong>{displayNumber}</strong>
     <button type="button" onClick={async () => {
      setError('');
      try {
@@ -144,14 +149,16 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
      }
     }}>{copiedNumber === studioNumber ? 'Copied' : 'Copy number'}</button>
    </div>}
-   <p role="status">{statusMessage}</p>
+   <p className="studio-texting-status" role="status">{statusMessage}</p>
+   <div className="studio-texting-actions">
    {setupStatus === 'NUMBER_ASSIGNED' && <button type="button" onClick={() => {
     setSelected(setup.artist_id);
     setPrefill(null);
     setError('');
     setCompleteVerification(true);
-   }}>Finish texting verification</button>}
+   }} className="texting-next">Finish texting verification</button>}
    <button type="button" onClick={() => void refreshSetup()}>Refresh status</button>
+   </div>
    {(setupError || error) && <p role="alert">{setupError || error}</p>}
   </section>;
  }
