@@ -29,9 +29,12 @@ test('signup PostgreSQL transactions, identity constraints, and concurrency', {s
     await local.query(`CREATE TABLE organizations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, slug text UNIQUE NOT NULL, timezone text, public_name text);
       CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid REFERENCES organizations(id),email text NOT NULL,name text,role text);
       CREATE TABLE auth_credentials(user_id uuid PRIMARY KEY REFERENCES users(id),password_hash text,active boolean);
+      CREATE TABLE studio_locations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid REFERENCES organizations(id), name text, timezone text, is_primary boolean, business_hours_configured boolean);
+      CREATE TABLE studio_business_hours(organization_id uuid REFERENCES organizations(id), location_id uuid REFERENCES studio_locations(id), day_of_week integer, start_minute integer, end_minute integer);
       CREATE TABLE artists(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid REFERENCES organizations(id),user_id uuid REFERENCES users(id),display_name text,ai_mode text);
       CREATE TABLE auth_sessions(token_hash text PRIMARY KEY,user_id uuid REFERENCES users(id),expires_at timestamptz);
       CREATE TABLE auth_login_attempts(key text PRIMARY KEY,attempts integer,reset_at timestamptz);
+      CREATE TABLE studio_trials(organization_id uuid PRIMARY KEY REFERENCES organizations(id),owner_id uuid REFERENCES users(id),plan_id text,ai_addon boolean);
       CREATE TABLE studio_email_verifications(organization_id uuid PRIMARY KEY REFERENCES organizations(id),owner_id uuid REFERENCES users(id),email text,verified_at timestamptz,token_hash text,expires_at timestamptz,last_requested_at timestamptz);`);
     t.mock.method(pool,'query',local.query.bind(local));
     t.mock.method(pool,'connect',local.connect.bind(local));
@@ -55,6 +58,8 @@ test('signup PostgreSQL transactions, identity constraints, and concurrency', {s
       for(const table of ['organizations','users','auth_credentials','artists','auth_sessions']) {
         assert.equal((await local.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n,1,table);
       }
+      const hours = await local.query('SELECT day_of_week, start_minute, end_minute FROM studio_business_hours ORDER BY day_of_week');
+      assert.deepEqual(hours.rows, Array.from({ length: 7 }, (_, day) => ({ day_of_week: day, start_minute: 480, end_minute: 1020 })));
       assert.equal((await login(request('login',{email:' OWNER@example.com ',password}))).status,200);
       assert.equal((await login(request('login',{email:'owner@example.com',password:'wrong-password'}))).status,401);
       await assert.rejects(local.query("INSERT INTO users(email) VALUES(' Owner@Example.com ')"),{code:'23505'});

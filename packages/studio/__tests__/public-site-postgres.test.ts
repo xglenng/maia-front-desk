@@ -42,10 +42,36 @@ test('public studio site only publishes valid active tenant forms and public con
     for (const [tenant, question, active, location] of [[org, 'Public question', true, null], [org, 'Inactive question', false, null], [org, 'Closed-location question', true, inactiveLocation], [org, 'Location question', true, activeLocation], [other, 'Foreign question', true, null]]) {
       await local.query('INSERT INTO studio_faqs(organization_id,question,answer,active,location_id) VALUES($1,$2,$3,$4,$5)', [tenant, question, 'Configured answer', active, location]);
     }
+    await local.query("INSERT INTO studio_business_hours(organization_id,location_id,day_of_week,start_minute,end_minute) VALUES($1,$2,1,480,1020),($1,$3,1,300,400)",[org,activeLocation,inactiveLocation]);
+    await local.query("INSERT INTO services(organization_id,artist_id,service_type,name,duration_minutes,pricing_type,base_price_cents,active) VALUES($1,$2,'TATTOO','Public service',30,'FLAT',2500,true),($1,$2,'TATTOO','Hidden service',30,'FLAT',2500,false),($3,$4,'TATTOO','Foreign service',30,'FLAT',2500,true)",[org,artist,other,foreignArtist]);
     const { publicStudioSite } = await import('../public-site.server');
+    await t.test('each plan gets a site and editable business hours at signup', async st => {
+      const { NextRequest } = await import('next/server');
+      const { POST: signup } = await import('../../../app/api/auth/signup/route');
+      st.mock.method(globalThis, 'fetch', async () => Response.json({ id: 'synthetic-email' }));
+      st.mock.method(console, 'error', () => {});
+      for (const plan of ['starter', 'professional', 'premium']) {
+        const studioName = `Example ${plan} studio`;
+        const response = await signup(new NextRequest('http://localhost/api/auth/signup', {
+          method: 'POST',
+          headers: { origin: 'http://localhost', 'content-type': 'application/json' },
+          body: JSON.stringify({ studioName, plan, email: `${plan}@example.test`, ownerName: 'Example Owner',
+            artistName: 'Example Provider', password: 'synthetic-password-123', timezone: 'America/Denver' }),
+        }));
+        const account = await response.json();
+        assert.equal(response.status, 201, account.error);
+        const website = await publicStudioSite(account.organizationSlug);
+        assert.equal(website?.name, studioName);
+        assert.deepEqual(website?.menu, []);
+        assert.deepEqual(website?.locations[0].hours.map(({ dayOfWeek, startMinute, endMinute }) => [dayOfWeek, startMinute, endMinute]),
+          Array.from({ length: 7 }, (_, day) => [day, 480, 1020]));
+      }
+    });
     const site = await publicStudioSite('public-site-test');
     assert.ok(site);
     assert.equal(site.name, 'Public Studio');
+    assert.deepEqual(site.menu.map(service => service.name), ['Public service']);
+    assert.deepEqual(site.locations.flatMap(location => location.hours.map(hour => hour.startMinute)), [480]);
     assert.equal(site.email, 'hello@example.test');
     assert.deepEqual(new Set(site.requests.map(f => f.name)), new Set(['Tattoo request', 'Piercing request']));
     assert.equal(site.requests.find(f => f.name === 'Tattoo request')?.token, token);

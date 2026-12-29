@@ -7,6 +7,7 @@ import {websiteDesignStyle} from '@/packages/studio/website-design';
 import styles from './studio.module.css';
 import { notFound } from 'next/navigation';
 import { publicStudioSite } from '@/packages/studio/public-site.server';
+import ContactForm from './contact-form';
 import RequestCard from './request-card';
 import {setupReturnHref,setupScreens} from '@/packages/onboarding/wizard';
 
@@ -16,6 +17,23 @@ function webLink(value?: string | null) {
   try { const url = new URL(value || ''); return ['https:', 'http:'].includes(url.protocol) ? url.href : undefined; } catch { return undefined; }
 }
 function phoneLink(phone: string) { return `tel:${phone.replace(/[^+\d]/g, '')}`; }
+
+const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const weekOrder = [1, 2, 3, 4, 5, 6, 0];
+
+function timeLabel(minutes: number) {
+  const hour = Math.floor(minutes / 60) % 24;
+  const minute = minutes % 60;
+  return `${hour % 12 || 12}${minute ? ':' + String(minute).padStart(2, '0') : ''} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+function servicePrice(service: { pricingType: string; hourlyRateCents: number | null; basePriceCents: number | null; startingAt: boolean }) {
+  if (service.pricingType === 'QUOTE') return 'By quote';
+  const hourly = service.pricingType === 'HOURLY';
+  const cents = hourly ? service.hourlyRateCents : service.basePriceCents;
+  if (cents === null) return undefined;
+  const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
+  return `${service.startingAt ? 'From ' : ''}${amount}${hourly ? '/hr' : ''}`;
+}
 
 export default async function PublicBusinessPage({ params, searchParams }: { searchParams: Promise<{ fromSmsSetup?: string; from?: string;setupStep?:string;setupItem?:string;websiteSetup?:string;designPreview?:string }>; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -27,7 +45,10 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
   if (!site) notFound();
   const { fromSmsSetup, from,setupStep,setupItem,websiteSetup } = await searchParams;
   const setupPreview=setupScreens.some(screen=>screen.stage===setupStep&&screen.id===setupItem);
-  const hasContact = Boolean(site.phone || site.email || site.locations.length);
+  const locationsWithAddress = site.locations.filter(location =>
+    location.addressLine1 || location.addressLine2 || location.city || location.region || location.postalCode || location.country);
+  const hasContact = Boolean(site.phone || site.email || locationsWithAddress.length);
+  const locationsWithHours = site.locations.filter(location => location.hoursConfigured || location.hours.length);
   const privacy = webLink(site.legal?.privacy), terms = webLink(site.legal?.terms);
   return <main className={styles.site} inert={preview||undefined} data-design-preview={preview?'true':undefined} data-designed={site.design?'true':undefined} data-layout={site.design?.layout} data-alignment={site.design?.alignment} style={site.design?websiteDesignStyle(site.design) as CSSProperties:undefined}>
     {preview&&<p className={styles.previewNotice}>Design preview · Not published. Request forms remain subject to their own publishing settings.</p>}
@@ -39,17 +60,36 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
       </nav>}
       <nav className={styles.navigation} aria-label="Studio website">
         <a className={styles.brand} href="#home">{site.logoUrl&&<img src={site.logoUrl} alt="" style={{maxWidth:120,maxHeight:52,objectFit:'contain',verticalAlign:'middle',marginRight:12}}/>}{site.name}</a>
-        <div>{site.requests.length > 0 && <a href="#requests">Request an appointment</a>}<a href="#contact">Contact</a>{site.faqs.length > 0 && <a href="#faq">FAQ</a>}</div>
+        <div><a href="#about">About</a><a href="#services">Services</a><a href="#contact">Contact</a>{site.requests.length > 0 && <a className={styles.navBooking} href="#requests">Request an appointment</a>}{site.faqs.length > 0 && <a href="#faq">FAQ</a>}</div>
       </nav>
       <header id="home" className={styles.hero}>
-        <span className={styles.eyebrow}>{site.industryContent.specialties || `Welcome to ${site.name}`}</span>
-        <h1>{site.industryContent.headline[0]}<br/>{site.industryContent.headline[1]}</h1>
+        <h1>{site.name}</h1>
         <p>{site.requests.length ? 'Tell us what you have in mind. Choose a request form below and our team will review your details.' : 'Get in touch with our team to ask about services and appointments.'}</p>
         <div className={styles.heroLinks}>
-          <a className={styles.action} href={site.requests.length ? '#requests' : '#contact'}>{site.requests.length ? 'Start your request' : 'Get in touch'}</a>
+          <a className={styles.action} href={site.requests.length ? '#requests' : '#services'}>{site.requests.length ? 'Request an appointment' : 'View services'}</a>
           {site.faqs.length > 0 && <a className={styles.heroContact} href="#faq">Have a question?</a>}
         </div>
       </header>
+      <section id="about" className={styles.section}>
+        <h2>About {site.name}</h2>
+        {site.industryContent.specialties && <p className={styles.intro}>{site.industryContent.specialties}</p>}
+        <h3>Business hours</h3>
+        {locationsWithHours.length ? <div className={styles.locations}>{locationsWithHours.map(location => <article className={styles.hours} key={location.id}>
+          {locationsWithHours.length > 1 && <h4>{location.name}</h4>}
+          <dl>{weekOrder.map(day => {
+            const intervals = location.hours.filter(hour => hour.dayOfWeek === day);
+            return <div key={day}><dt>{days[day]}</dt><dd>{intervals.length ? intervals.map(hour => `${timeLabel(hour.startMinute)}–${timeLabel(hour.endMinute)}`).join(', ') : 'Closed'}</dd></div>;
+          })}</dl>
+        </article>)}</div> : <p className={styles.intro}>Contact the studio for business hours.</p>}
+      </section>
+      <section id="services" className={styles.section}>
+        <h2>Services</h2>
+        {site.menu.length ? <ul className={styles.menu}>{site.menu.map(service => <li key={service.id}>
+          <div><h3>{service.name}</h3><p>{service.provider} · {service.durationMinutes} min</p>
+          {service.description && <p>{service.description}</p>}</div>
+          <strong>{servicePrice(service)}</strong>
+        </li>)}</ul> : <p className={styles.intro}>Services will appear here when the studio adds them.</p>}
+      </section>
       {site.requests.length > 0 && <section id="requests" className={styles.section}>
         <span className={styles.sectionLabel}>Let’s make a plan</span><h2>Request an appointment</h2>
         <p className={styles.intro}>Choose your form to get started. Submitting a request sends your details to the studio for review; your appointment is confirmed separately.</p>
@@ -62,7 +102,8 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
           {site.phone && <a href={phoneLink(site.phone)}><span>Call us</span><strong>{site.phone}</strong></a>}
           {site.email && <a href={`mailto:${site.email}`}><span>Email us</span><strong>{site.email}</strong></a>}
         </div>}
-        <div className={styles.locations}>{site.locations.map((location, index) => <article key={index} className={styles.location}>
+        {site.email && <ContactForm email={site.email} studioName={site.name}/>}
+        <div className={styles.locations}>{locationsWithAddress.map(location => <article key={location.id} className={styles.location}>
           <h3>{location.name}</h3><address>{[location.addressLine1, location.addressLine2, [location.city, location.region, location.postalCode].filter(Boolean).join(' '), location.country].filter(Boolean).map((line, i) => <div key={i}>{line}</div>)}</address>
         </article>)}</div>
       </section>
@@ -70,7 +111,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { sea
         <span className={styles.sectionLabel}>Before your visit</span><h2>Frequently asked questions</h2>
         <div className={styles.faqs}>{site.faqs.map(faq => <details key={faq.id}><summary>{faq.question}</summary>{faq.location && <span className={styles.faqLocation}>{faq.location}</span>}<p>{faq.answer}</p></details>)}</div>
       </section>}
-      <footer className={styles.footer}><span>{site.name}</span><div>{site.smsLinks.map(link => <a key={link.url} href={link.url}>SMS preferences · {link.artist}</a>)}{privacy && <a href={privacy}>Privacy Policy</a>}{terms && <a href={terms}>Terms &amp; Conditions</a>}<span>Powered by Maia</span></div></footer>
+      <footer className={styles.footer}><span>{site.name}</span><div>{site.smsLinks.map(link => <a key={link.url} href={link.url}>SMS preferences · {link.artist}</a>)}{privacy && <a href={privacy}>Studio Privacy Policy</a>}{terms && <a href={terms}>Studio Terms</a>}<a href="/legal/privacy">Maia Privacy Policy</a><a href="/legal/terms">Maia Terms &amp; Conditions</a><span>Powered by Maia</span></div></footer>
     </div>
   </main>;
 }

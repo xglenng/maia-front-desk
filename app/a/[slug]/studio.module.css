@@ -68,3 +68,18 @@
 .site[data-layout=minimal] .section{padding-block:32px}
 .site[data-layout=editorial] .hero{padding-block:clamp(40px,8vw,88px)}
 .site[data-alignment=center] .hero p{margin-inline:auto}.site[data-alignment=center] .heroLinks{justify-content:center}
+
+.navigation .navBooking { border-bottom: 2px solid currentColor; padding-bottom: 3px; font-weight: 650; }
+.hours dl { max-width: 420px; margin: 0; }
+.hours dl > div { display: grid; grid-template-columns: minmax(92px, 1fr) minmax(0, 1.4fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid color-mix(in srgb,currentColor 18%,transparent); }
+.hours dd { margin: 0; text-align: end; }
+.menu { padding: 0; margin: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 12px; }
+.menu li { display: flex; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid color-mix(in srgb,currentColor 22%,transparent); border-radius: 10px; }
+.menu li strong { white-space: nowrap; }
+.menu h3, .menu p { margin: 0; }
+.menu p { margin-top: 5px; line-height: 1.5; }
+.hero h1 { overflow-wrap: anywhere; }
+.contactForm { max-width: 560px; display: grid; gap: 12px; margin: 20px 0; }
+.contactForm label { display: grid; gap: 5px; font-weight: 650; }
+.contactForm :is(input,textarea) { box-sizing: border-box; width: 100%; border: 1px solid currentColor; border-radius: 8px; padding: 10px 12px; min-height: 44px; background: transparent; color: inherit; font: inherit; font-size: 16px; }
+.contactForm button { justify-self: start; border: 1px solid currentColor; cursor: pointer; }

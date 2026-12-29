@@ -159,6 +159,17 @@ export async function POST(req: NextRequest) {
       ]);
     }
 
+    // Public operating hours are separate from provider availability.
+    await client.query(`
+      WITH location AS (
+        INSERT INTO studio_locations (organization_id, name, timezone, is_primary, business_hours_configured)
+        VALUES ($1, $2, $3, true, true)
+        RETURNING id
+      )
+      INSERT INTO studio_business_hours (organization_id, location_id, day_of_week, start_minute, end_minute)
+      SELECT $1, location.id, day, 480, 1020 FROM location CROSS JOIN generate_series(0, 6) AS weekdays(day)
+    `, [organization.id, studioName, timezone]);
+
     const userResult = await client.query(
       `INSERT INTO users(organization_id, email, name, role)
        VALUES($1, $2, $3, 'OWNER')
