@@ -62,7 +62,8 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  const [copiedNumber, setCopiedNumber] = useState<string | null>(null);
  const [prefill, setPrefill] = useState<{ scope: string; draft: StudioSmsPrefill | null } | null>(null);
  const [prefillError, setPrefillError] = useState('');
- const scope = `${user?.organization_id}:${selected}`;
+ const detailsArtistId = setup?.status === 'NUMBER_ASSIGNED' ? setup.artist_id : selected;
+ const scope = `${user?.organization_id}:${detailsArtistId}`;
  const [completeVerification, setCompleteVerification] = useState(false);
  const reviewingAssigned = setup?.status === 'NUMBER_ASSIGNED' && completeVerification;
  const [reviewScope, setReviewScope] = useState<string | null>(null);
@@ -78,10 +79,10 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  const useHostedVerification = managed && Boolean(draft?.hostedVerificationAvailable && draft.optInFormUrl);
 
  useEffect(() => {
-  if (!managed || !user?.organization_id || !selected || !setupChecked || (setup && !reviewingAssigned)) return;
+  if (!managed || !user?.organization_id || !detailsArtistId || !setupChecked || (setup && setup.status !== 'NUMBER_ASSIGNED')) return;
   const controller = new AbortController();
   setPrefillError('');
-  fetch(`/api/twilio/toll-free?artistId=${encodeURIComponent(selected)}`, {cache:'no-store', signal:controller.signal})
+  fetch(`/api/twilio/toll-free?artistId=${encodeURIComponent(detailsArtistId)}`, {cache:'no-store', signal:controller.signal})
    .then(async response => {
     if (!response.ok) throw Error('Unable to load saved studio details.');
     const saved = await response.json();
@@ -93,7 +94,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
     setPrefill({scope, draft:null});
    });
   return () => controller.abort();
- }, [managed, user?.organization_id, selected, scope, setup, setupChecked, reviewingAssigned]);
+ }, [managed, user?.organization_id, detailsArtistId, scope, setup?.status, setupChecked]);
  const phone=phones.find(row=>row.artist.id===selected);
  useEffect(()=>{setStatus(phone?.phoneNumber?.complianceStatus||'');},[selected,phone?.phoneNumber?.complianceStatus]);
  async function send(action:'SUBMIT'|'SYNC'|'QUEUE_SHARED',event?:FormEvent<HTMLFormElement>){
@@ -188,10 +189,18 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
     }}>{copiedNumber === studioNumber ? 'Copied' : 'Copy number'}</button>
    </div>}
    <p className="studio-texting-status" role="status">{statusMessage}</p>
+   {setupStatus === 'NUMBER_ASSIGNED' && draft && (!draft.optInFormUrl || draft.needsVerificationWebsite || draft.needsVerificationPhone) && <ul className="studio-texting-missing">
+    {!draft.optInFormUrl && <li>Publish your Privacy Policy and Terms and enable your hosted SMS opt-in.</li>}
+    {draft.needsVerificationWebsite && <li>Add a public business website.</li>}
+    {draft.needsVerificationPhone && <li>Add a business contact phone number.</li>}
+   </ul>}
    <div className="studio-texting-actions">
-   {setupStatus === 'NUMBER_ASSIGNED' && <button type="button" onClick={() => {
+   {setupStatus === 'NUMBER_ASSIGNED' && draft && !draft.optInFormUrl && <a className="texting-next studio-texting-policy-link"
+    href={fromWelcome ? '/compliance?from=welcome-sms' : inOnboarding ? '/compliance?from=onboarding-sms' : '/compliance'}>
+    Set up SMS policies and opt-in
+   </a>}
+   {setupStatus === 'NUMBER_ASSIGNED' && (!draft || draft.optInFormUrl) && <button type="button" onClick={() => {
     setSelected(setup.artist_id);
-    setPrefill(null);
     setError('');
     setCompleteVerification(true);
    }} className="texting-next">Finish texting verification</button>}

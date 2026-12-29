@@ -102,3 +102,12 @@
  opacity:1;
  cursor:default;
 }
+
+.studio-texting-missing { margin:0 0 14px; padding-inline-start:22px; line-height:1.6; }
+.toll-free-registration .studio-texting-policy-link {
+ display:inline-flex;
+ align-items:center;
+ margin:4px 0 0;
+ padding:10px 16px;
+ text-decoration:none;
+}
