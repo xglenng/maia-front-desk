@@ -10,6 +10,7 @@ import NativeCalendar from '@/components/native-calendar';
 import { StripeBalance } from '@/components/stripe-balance';
 import ClientDirectory from '@/components/client-directory';
 import UiIcon from '@/components/ui-icon';
+import { studioMainLinks, studioUtilityLinks } from '@/components/studio-navigation';
 import { GuidedSetupPrompt } from '@/components/guided-setup-prompt';
 import { ContinueSetupBanner } from '@/components/continue-setup-banner';
 import { BusinessManagerPanel } from '@/components/business-manager-panel';
@@ -122,23 +123,22 @@ export default function Home() {
         <div className="brand"><div className="brand-mark">✦</div><div><strong>MAIA</strong><span>AI Receptionist</span></div></div>
         <div className="artist-card"><div className="avatar">{artistInitials}</div><div><strong>{data?.artist.displayName ?? "Artist"}</strong><span>{data?.organization?.name ?? "Organization"}</span></div><select aria-label="Switch artist" value={selectedArtistId || data?.artist.id || artistOptions[0]?.id || ''} onChange={event => setSelectedArtistId(event.target.value)} disabled={loading || artistOptions.length < 2}>{artistOptions.map(artist => <option key={artist.id} value={artist.id}>{artist.displayName}</option>)}</select></div>
         <nav>
-          {(["Overview", "Calendar", "Inbox", "Clients"] as const).map((item) => item === "Inbox" ?
-            <a key={item} href="/inbox" className="nav-item" aria-label={item} title={item} style={{ textDecoration: "none" }}>
-              <span className="nav-icon"><UiIcon name="inbox" /></span><span className="nav-label">{item}</span>
+          {studioMainLinks.map(({ label: item, icon, href }) => item === "Inbox" ?
+            <a key={item} href={href} className="nav-item" aria-label={item} title={item} style={{ textDecoration: "none" }}>
+              <span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{item}</span>
               {data && data.conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0) > 0 && <span className="nav-badge">{data.conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0)}</span>}
             </a> :
             <button key={item} aria-label={item} title={item} aria-current={view === item ? 'page' : undefined} className={view === item ? "nav-item active" : "nav-item"} onClick={() => setView(item)}>
-              <span className="nav-icon"><UiIcon name={item === 'Overview' ? 'dashboard' : item === 'Calendar' ? 'calendar' : 'clients'} /></span><span className="nav-label">{item}</span>
+              <span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{item}</span>
             </button>
           )}
         </nav>
         <div className="sidebar-bottom">
-          <a href="/transactions" aria-label="Transactions" title="Transactions" className="nav-item" style={{ textDecoration: 'none' }}><span className="nav-icon"><UiIcon name="card" /></span><span className="nav-label">Transactions</span></a>
-          <a href="/invoices" aria-label="Invoices" title="Invoices" className="nav-item" style={{ textDecoration: 'none' }}><span className="nav-icon"><UiIcon name="document" /></span><span className="nav-label">Invoices</span></a>
-          <a href={`/checkout?artistId=${encodeURIComponent(selectedArtistId||data?.artist.id||'')}`} className="nav-item" style={{textDecoration:'none'}}><span className="nav-icon"><UiIcon name="checkout"/></span><span className="nav-label">Checkout</span></a>
-          <a href={`/items?artistId=${encodeURIComponent(selectedArtistId||data?.artist.id||'')}`} className="nav-item" style={{textDecoration:'none'}}><span className="nav-icon"><UiIcon name="more"/></span><span className="nav-label">Items & services</span></a>
-          {user?.role === 'OWNER' && <a href="/onboarding" aria-label="Activation" title="Activation" className="nav-item" style={{ textDecoration: 'none' }}><span className="nav-icon"><UiIcon name="check" /></span><span className="nav-label">Activation</span></a>}
-          {user?.role === 'OWNER' && <a href="/settings" aria-label="Settings" title="Settings" className="nav-item" style={{ textDecoration: 'none' }}><span className="nav-icon"><UiIcon name="settings" /></span><span className="nav-label">Settings</span></a>}
+          {studioUtilityLinks(user?.role === 'OWNER', selectedArtistId || data?.artist.id || '').map(({ label, icon, href }) => (
+            <a key={href} href={href} aria-label={label} title={label} className="nav-item" style={{ textDecoration: 'none' }}>
+              <span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{label}</span>
+            </a>
+          ))}
           {features?.aiReplies&&<div className="ai-status"><span className={aiEnabled ? "status-dot" : "status-dot off"}></span><div><strong>AI receptionist</strong><span>{aiEnabled ? replyModeLabel : "Paused"}</span></div><button onClick={() => setAiEnabled(!aiEnabled)}>{aiEnabled ? "ON" : "OFF"}</button></div>}
         </div>
       </aside>

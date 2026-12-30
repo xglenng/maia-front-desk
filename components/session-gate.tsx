@@ -3,6 +3,8 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import { usePathname } from 'next/navigation';
 import {studioAccessMessage,readOnlyStudioPage,setupPage,type StudioAccess} from '@/packages/billing/access-policy';
 import UiIcon from './ui-icon';
+import { SettingsNavigation } from './studio-navigation';
+import navigationStyles from './studio-navigation.module.css';
 import {setupLoginHref} from '@/packages/auth/setup-return';
 import SetupReturn from './setup-return';
 import './session-gate.css';
@@ -253,7 +255,14 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       <a href="/?view=Clients" aria-current={path==='/'&&dashboardView==='Clients'?'page':undefined}><UiIcon name="clients"/>Clients</a>
       <a href="/more" aria-current={path==='/more'||path==='/help'||path==='/items'||path.startsWith('/settings')?'page':undefined}><UiIcon name="more"/>More</a>
     </nav>
-    <Fragment key={pageRefresh.generation}>{children}</Fragment>
+    <Fragment key={pageRefresh.generation}>
+      {(path === '/settings' || path.startsWith('/settings/')) ? (
+        <div className={navigationStyles.settingsLayout}>
+          <SettingsNavigation owner={user.role === 'OWNER'} />
+          <div>{children}</div>
+        </div>
+      ) : children}
+    </Fragment>
     <SetupReturn path={path} user={user} />
   </RefreshContext.Provider></SessionContext.Provider>;
 }
