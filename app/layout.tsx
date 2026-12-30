@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./maia-ui.css";
 import PlanFeatures from '@/components/plan-features';
 import SessionGate from '@/components/session-gate';
+import StudioPageNavigation from '@/components/studio-page-navigation';
 import { ThemeSync, themeInitScript } from '@/components/theme';
 import { BRAND_ASSET_ROOT, BRAND_BACKGROUND, IPHONE_SCREENS, startupImage, startupMedia } from './brand-assets';
 
@@ -31,7 +32,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body style={{ margin: 0, fontFamily: "Arial, sans-serif", background: "transparent" }}>
         <ThemeSync />
-        <SessionGate><PlanFeatures>{children}</PlanFeatures></SessionGate>
+        <SessionGate><PlanFeatures><StudioPageNavigation>{children}</StudioPageNavigation></PlanFeatures></SessionGate>
       </body>
     </html>
   );

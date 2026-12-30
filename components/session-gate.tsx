@@ -3,8 +3,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import { usePathname } from 'next/navigation';
 import {studioAccessMessage,readOnlyStudioPage,setupPage,type StudioAccess} from '@/packages/billing/access-policy';
 import UiIcon from './ui-icon';
-import { SettingsNavigation } from './studio-navigation';
-import navigationStyles from './studio-navigation.module.css';
+import { hasStudioSidebar } from './studio-sidebar-paths';
 import {setupLoginHref} from '@/packages/auth/setup-return';
 import SetupReturn from './setup-return';
 import './session-gate.css';
@@ -243,8 +242,8 @@ export default function SessionGate({ children }: { children: ReactNode }) {
         </details>
       </nav>
     </header>
-    {access?.grant&&<div className={path==='/'?'session-trial-banner session-trial-banner-dashboard':'session-trial-banner'} role="status">{access.grant.source==='pilot'?'Pilot access':'Free trial'} ends {new Date(access.grant.endsAt).toLocaleDateString()}. {Date.parse(access.grant.endsAt)-Date.now()<=7*86400000?'Add a card before then to keep working without interruption. ':''}<a href="/settings/billing">Review billing</a></div>}
-    {access?.readOnly&&<div className={path==='/'?'session-trial-banner session-trial-banner-dashboard':'session-trial-banner'} role="status">Your trial has ended. Records are read-only; AI, outgoing messages, and new bookings are paused. <a href="/settings/billing">Subscribe or redeem your pilot pass</a></div>}
+    {access?.grant&&<div className={(path==='/'||hasStudioSidebar(path))?'session-trial-banner session-trial-banner-dashboard':'session-trial-banner'} role="status">{access.grant.source==='pilot'?'Pilot access':'Free trial'} ends {new Date(access.grant.endsAt).toLocaleDateString()}. {Date.parse(access.grant.endsAt)-Date.now()<=7*86400000?'Add a card before then to keep working without interruption. ':''}<a href="/settings/billing">Review billing</a></div>}
+    {access?.readOnly&&<div className={(path==='/'||hasStudioSidebar(path))?'session-trial-banner session-trial-banner-dashboard':'session-trial-banner'} role="status">Your trial has ended. Records are read-only; AI, outgoing messages, and new bookings are paused. <a href="/settings/billing">Subscribe or redeem your pilot pass</a></div>}
     {sessionError && <div className="session-refresh-error" role="alert"><span>{sessionError}</span><button type="button" onClick={() => setSessionRetry(value => value + 1)}>Try again</button><a href="/login" onClick={event=>{event.preventDefault();window.location.assign(setupLoginHref(window.location.pathname+window.location.search));}}>Sign in</a></div>}
     <div className="session-refresh-status" role="status" aria-live="polite">{pageRefresh.refreshing ? 'Refreshing page…' : ''}</div>
     {pageRefresh.error && <div className="session-refresh-error" role="alert"><span>{pageRefresh.error}</span><button type="button" onClick={() => void pageRefresh.refresh()}>Try again</button><button type="button" aria-label="Dismiss refresh error" onClick={pageRefresh.clearError}>✕</button></div>}
@@ -253,16 +252,9 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       <a href="/checkout" aria-current={path==='/checkout'?'page':undefined}><UiIcon name="checkout"/>Checkout</a>
       <a href="/inbox" aria-current={path==='/inbox'?'page':undefined}><UiIcon name="inbox"/>Inbox</a>
       <a href="/?view=Clients" aria-current={path==='/'&&dashboardView==='Clients'?'page':undefined}><UiIcon name="clients"/>Clients</a>
-      <a href="/more" aria-current={path==='/more'||path==='/help'||path==='/items'||path.startsWith('/settings')||path==='/channels'?'page':undefined}><UiIcon name="more"/>More</a>
+      <a href="/more" aria-current={path==='/more'||path==='/help'||path==='/items'||hasStudioSidebar(path)?'page':undefined}><UiIcon name="more"/>More</a>
     </nav>
-    <Fragment key={pageRefresh.generation}>
-      {(path === '/settings' || path.startsWith('/settings/') || path === '/channels') ? (
-        <div className={navigationStyles.settingsLayout}>
-          <SettingsNavigation owner={user.role === 'OWNER'} inSettings={path !== '/channels'} />
-          <div>{children}</div>
-        </div>
-      ) : children}
-    </Fragment>
+    <Fragment key={pageRefresh.generation}>{children}</Fragment>
     <SetupReturn path={path} user={user} />
   </RefreshContext.Provider></SessionContext.Provider>;
 }

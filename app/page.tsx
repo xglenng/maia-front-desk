@@ -9,8 +9,7 @@ import { artistColor } from '@/packages/studio/artist-colors';
 import NativeCalendar from '@/components/native-calendar';
 import { StripeBalance } from '@/components/stripe-balance';
 import ClientDirectory from '@/components/client-directory';
-import UiIcon from '@/components/ui-icon';
-import { studioMainLinks, studioUtilityLinks } from '@/components/studio-navigation';
+import { StudioSidebar } from '@/components/studio-navigation';
 import { GuidedSetupPrompt } from '@/components/guided-setup-prompt';
 import { ContinueSetupBanner } from '@/components/continue-setup-banner';
 import { BusinessManagerPanel } from '@/components/business-manager-panel';
@@ -38,7 +37,6 @@ export default function Home() {
   useEffect(()=>{const id=new URLSearchParams(window.location.search).get('artistId');if(id)setSelectedArtistId(id);},[]);
   useEffect(()=>{if(!selectedArtistId)return;const url=new URL(window.location.href);url.searchParams.set('artistId',selectedArtistId);window.history.replaceState(null,'',url.pathname+url.search);},[selectedArtistId]);
   const [artistOptions, setArtistOptions] = useState<DashboardData['artists']>([]);
-  const [aiEnabled, setAiEnabled] = useState(true);
   const [selectedDay, setSelectedDay] = useState(() => {
     const day = new Date().getDay();
     return day === 0 ? 6 : day - 1;
@@ -109,39 +107,22 @@ export default function Home() {
     setSelectedDay(day === 0 ? 6 : day - 1);
   }
 
-  const artistInitials = data?.artist.displayName.split(/\s+/).filter(Boolean).map(part => part[0]).slice(0, 2).join("").toUpperCase() || "AI";
-  const replyModeLabel = !data ? 'Loading reply mode…'
-    : data.artist.aiMode === 'DRAFT' ? 'Active · Draft mode'
-    : data.artist.aiMode === 'ASSISTED' ? 'Active · Assisted mode'
-    : data.artist.aiMode === 'AUTONOMOUS' ? 'Active · Automatic mode'
-    : 'Reply mode unavailable';
-
   return (
     <div className="app-shell">
       {user?.role === 'OWNER' && user.organization_id && <GuidedSetupPrompt key={user.id+':'+user.organization_id} ownerId={user.id} organizationId={user.organization_id} />}
-      <aside className="sidebar">
-        <div className="brand"><div className="brand-mark">✦</div><div><strong>MAIA</strong><span>AI Receptionist</span></div></div>
-        <div className="artist-card"><div className="avatar">{artistInitials}</div><div><strong>{data?.artist.displayName ?? "Artist"}</strong><span>{data?.organization?.name ?? "Organization"}</span></div><select aria-label="Switch artist" value={selectedArtistId || data?.artist.id || artistOptions[0]?.id || ''} onChange={event => setSelectedArtistId(event.target.value)} disabled={loading || artistOptions.length < 2}>{artistOptions.map(artist => <option key={artist.id} value={artist.id}>{artist.displayName}</option>)}</select></div>
-        <nav>
-          {studioMainLinks.map(({ label: item, icon, href }) => item === "Inbox" ?
-            <a key={item} href={href} className="nav-item" aria-label={item} title={item} style={{ textDecoration: "none" }}>
-              <span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{item}</span>
-              {data && data.conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0) > 0 && <span className="nav-badge">{data.conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0)}</span>}
-            </a> :
-            <button key={item} aria-label={item} title={item} aria-current={view === item ? 'page' : undefined} className={view === item ? "nav-item active" : "nav-item"} onClick={() => setView(item)}>
-              <span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{item}</span>
-            </button>
-          )}
-        </nav>
-        <div className="sidebar-bottom">
-          {studioUtilityLinks(user?.role === 'OWNER', selectedArtistId || data?.artist.id || '').map(({ label, icon, href }) => (
-            <a key={href} href={href} aria-label={label} title={label} className="nav-item" style={{ textDecoration: 'none' }}>
-              <span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{label}</span>
-            </a>
-          ))}
-          {features?.aiReplies&&<div className="ai-status"><span className={aiEnabled ? "status-dot" : "status-dot off"}></span><div><strong>AI receptionist</strong><span>{aiEnabled ? replyModeLabel : "Paused"}</span></div><button onClick={() => setAiEnabled(!aiEnabled)}>{aiEnabled ? "ON" : "OFF"}</button></div>}
-        </div>
-      </aside>
+      <StudioSidebar
+        owner={user?.role === 'OWNER'}
+        artistId={selectedArtistId || data?.artist.id || ''}
+        artist={data?.artist}
+        organizationName={data?.organization?.name}
+        artists={artistOptions}
+        loading={loading}
+        unread={data?.conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0)}
+        aiReplies={features?.aiReplies}
+        view={view}
+        onViewChange={setView}
+        onArtistChange={setSelectedArtistId}
+      />
 
       <main className={`main${view === "Clients" ? " clients-view" : ""}`}>
         <header className="topbar">

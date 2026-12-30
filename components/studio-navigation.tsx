@@ -1,5 +1,6 @@
 import UiIcon, { type IconName } from './ui-icon';
-import styles from './studio-navigation.module.css';
+import { useState } from 'react';
+import './studio-sidebar.css';
 
 export const studioMainLinks = [
   { label: 'Overview', icon: 'dashboard', href: '/' },
@@ -24,14 +25,70 @@ export function studioUtilityLinks(owner: boolean, artistId?: string): { label: 
   return links;
 }
 
-export function SettingsNavigation({ owner, inSettings }: { owner: boolean; inSettings: boolean }) {
-  return <aside className={styles.sidebar}>
-    <nav className={styles.links} aria-label="Main navigation">
-      {[...studioMainLinks, ...studioUtilityLinks(owner)].map(({ label, icon, href }) => (
-        <a key={href} href={href} title={label} aria-label={label} aria-current={inSettings && href === '/settings' ? 'page' : undefined}>
-          <UiIcon name={icon} /><span>{label}</span>
-        </a>
-      ))}
-    </nav>
-  </aside>;
+
+type SidebarProps = {
+  owner: boolean;
+  artistId: string;
+  artist?: { displayName: string; aiMode: string };
+  organizationName?: string;
+  artists: { id: string; displayName: string }[];
+  loading: boolean;
+  unread?: number;
+  aiReplies?: boolean;
+  path?: string;
+  view?: string;
+  onViewChange?: (view: 'Overview' | 'Calendar' | 'Clients') => void;
+  onArtistChange: (id: string) => void;
+};
+
+export function StudioSidebar({
+  owner, artistId, artist, organizationName, artists, loading, unread = 0,
+  aiReplies, path = '/', view, onViewChange, onArtistChange,
+}: SidebarProps) {
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const initials = artist?.displayName.trim().split(/\s+/).filter(Boolean)
+    .slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'AI';
+  const replyMode = !artist ? 'Loading reply mode…'
+    : artist.aiMode === 'DRAFT' ? 'Active · Draft mode'
+    : artist.aiMode === 'ASSISTED' ? 'Active · Assisted mode'
+    : artist.aiMode === 'AUTONOMOUS' ? 'Active · Automatic mode'
+    : 'Reply mode unavailable';
+
+  return (
+    <aside className="sidebar" aria-label="Studio navigation">
+      <div className="brand"><div className="brand-mark">✦</div><div><strong>MAIA</strong><span>AI Receptionist</span></div></div>
+      <div className="artist-card">
+        <div className="avatar">{initials}</div>
+        <div><strong>{artist?.displayName ?? 'Artist'}</strong><span>{organizationName ?? 'Organization'}</span></div>
+        <select aria-label="Switch artist" value={artistId || artists[0]?.id || ''} onChange={event => onArtistChange(event.target.value)} disabled={loading || artists.length < 2}>
+          {artists.map(option => <option key={option.id} value={option.id}>{option.displayName}</option>)}
+        </select>
+      </div>
+      <nav aria-label="Main navigation">
+        {studioMainLinks.map(({ label, icon, href }) => {
+          const content = <><span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{label}</span></>;
+          if (label !== 'Inbox' && onViewChange) {
+            return <button type="button" key={label} aria-label={label} title={label} aria-current={view === label ? 'page' : undefined} className={view === label ? 'nav-item active' : 'nav-item'} onClick={() => onViewChange(label)}>{content}</button>;
+          }
+          const target = label !== 'Inbox' && artistId ? `${href}${href.includes('?') ? '&' : '?'}artistId=${encodeURIComponent(artistId)}` : href;
+          return <a key={label} href={target} className="nav-item" aria-label={label} title={label}>
+            {content}{label === 'Inbox' && unread > 0 && <span className="nav-badge">{unread}</span>}
+          </a>;
+        })}
+      </nav>
+      <div className="sidebar-bottom">
+        {studioUtilityLinks(owner, artistId).map(({ label, icon, href }) => {
+          const active = (href === '/settings' || href === '/waivers') && (path === href || path.startsWith(href + '/'));
+          return <a key={href} href={href} aria-label={label} title={label} aria-current={active ? 'page' : undefined} className={active ? 'nav-item active' : 'nav-item'}>
+            <span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{label}</span>
+          </a>;
+        })}
+        {aiReplies && <div className="ai-status">
+          <span className={aiEnabled ? 'status-dot' : 'status-dot off'} />
+          <div><strong>AI receptionist</strong><span>{aiEnabled ? replyMode : 'Paused'}</span></div>
+          <button type="button" onClick={() => setAiEnabled(!aiEnabled)}>{aiEnabled ? 'ON' : 'OFF'}</button>
+        </div>}
+      </div>
+    </aside>
+  );
 }
