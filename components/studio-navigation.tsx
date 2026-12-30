@@ -15,6 +15,7 @@ export function studioUtilityLinks(owner: boolean, artistId?: string): { label: 
     { label: 'Invoices', icon: 'document', href: '/invoices' },
     { label: 'Checkout', icon: 'checkout', href: `/checkout${artist}` },
     { label: 'Items & services', icon: 'more', href: `/items${artist}` },
+    { label: 'Forms', icon: 'document', href: '/waivers' },
   ];
   if (owner) links.push(
     { label: 'Activation', icon: 'check', href: '/onboarding' },
