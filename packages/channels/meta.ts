@@ -174,25 +174,23 @@ export async function listMetaPages(userToken: string) {
       }
     }
   }
-  if (!pages.size) {
-    // Meta can omit a specifically authorized Page from collection edges.
-    // Resolve only Page IDs explicitly present in this app's token grant.
-    const debug = (await debugMetaToken(userToken)).data;
-    if (!debug?.is_valid || debug.app_id !== process.env.META_APP_ID) throw new MetaApiError("Meta token is invalid for this app.", 401);
-    const ids = new Set((debug.granular_scopes ?? []).filter(item => item.scope === "pages_show_list").flatMap(item => item.target_ids ?? []));
-    for (const id of ids) {
-      if (typeof id !== "string" || !/^\d+$/.test(id)) continue;
-      const url = new URL(`${graphBase()}/${id}`);
-      url.searchParams.set("fields", fields);
-      try {
-        const page = await graphJson<MetaPage>(url, { headers: { Authorization: `Bearer ${userToken}` } });
-        if (page.id === id) add([page]);
-      } catch (error) {
-        if (!(error instanceof MetaApiError) || ![10, 100, 200].includes(error.code ?? 0)) throw error;
-      }
+  // Meta can omit a specifically authorized Page from collection edges.
+  // Resolve only Page IDs explicitly present in this app's token grant.
+  const debug = (await debugMetaToken(userToken)).data;
+  if (!debug?.is_valid || debug.app_id !== process.env.META_APP_ID) throw new MetaApiError("Meta token is invalid for this app.", 401);
+  const ids = new Set((debug.granular_scopes ?? []).filter(item => item.scope === "pages_show_list").flatMap(item => item.target_ids ?? []));
+  for (const id of ids) {
+    if (typeof id !== "string" || !/^\d+$/.test(id) || pages.has(id)) continue;
+    const url = new URL(`${graphBase()}/${id}`);
+    url.searchParams.set("fields", fields);
+    try {
+      const page = await graphJson<MetaPage>(url, { headers: { Authorization: `Bearer ${userToken}` } });
+      if (page.id === id) add([page]);
+    } catch (error) {
+      if (!(error instanceof MetaApiError) || ![10, 100, 200].includes(error.code ?? 0)) throw error;
     }
-    console.info("Meta Page discovery summary", { directPages: direct.length, authorizedPageTargets: ids.size, eligiblePages: pages.size });
   }
+  console.info("Meta Page discovery summary", { directPages: direct.length, authorizedPageTargets: ids.size, eligiblePages: pages.size });
   return [...pages.values()];
 }
 
