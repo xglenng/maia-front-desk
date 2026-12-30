@@ -23,11 +23,11 @@ export function studioUtilityLinks(owner: boolean, artistId?: string): { label: 
   return links;
 }
 
-export function SettingsNavigation({ owner }: { owner: boolean }) {
+export function SettingsNavigation({ owner, inSettings }: { owner: boolean; inSettings: boolean }) {
   return <aside className={styles.sidebar}>
     <nav className={styles.links} aria-label="Main navigation">
       {[...studioMainLinks, ...studioUtilityLinks(owner)].map(({ label, icon, href }) => (
-        <a key={href} href={href} title={label} aria-label={label} aria-current={href === '/settings' ? 'page' : undefined}>
+        <a key={href} href={href} title={label} aria-label={label} aria-current={inSettings && href === '/settings' ? 'page' : undefined}>
           <UiIcon name={icon} /><span>{label}</span>
         </a>
       ))}
