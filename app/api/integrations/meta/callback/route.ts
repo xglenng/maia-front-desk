@@ -9,7 +9,7 @@ import { lt } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 function channelsUrl(request: NextRequest, params: Record<string, string>) {
-  const url = new URL("/channels", process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin);
+  const url = new URL("/channels", process.env.META_REDIRECT_URI || request.nextUrl.origin);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return url;
 }
