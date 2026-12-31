@@ -83,7 +83,7 @@ test('passkey origin and RP scope are explicit and fail closed', () => {
   try {
     process.env.MAIA_PASSKEY_ENABLED = '1';
     Object.assign(process.env, { NODE_ENV: 'production' });
-    assert.deepEqual(passkeyConfig(), { rpID: 'app.maia.gavakatasoftware.com', origin: 'https://app.maia.gavakatasoftware.com' });
+    assert.deepEqual(passkeyConfig(), { rpID: 'app.maiabooking.com', origin: 'https://app.maiabooking.com' });
     assert.equal(validPasskeyOrigin(new Request('https://example.test', { headers: { origin: 'https://evil.example' } }), passkeyConfig()!.origin), false);
     Object.assign(process.env, { NODE_ENV: 'test' });
     process.env.MAIA_PASSKEY_LOCAL_ORIGIN = 'http://127.0.0.1:3000';

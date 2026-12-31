@@ -91,7 +91,7 @@ services:
       - key: TWILIO_WEBHOOK_BASE_URL
         value: https://maia-production-preview.onrender.com
       - key: META_REDIRECT_URI
-        value: https://app.maia.gavakatasoftware.com/api/integrations/meta/callback
+        value: https://app.maiabooking.com/api/integrations/meta/callback
       - key: GOOGLE_REDIRECT_URI
         value: https://maia-production-preview.onrender.com/api/integrations/google/callback
       - key: SQUARE_REDIRECT_URI

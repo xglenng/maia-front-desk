@@ -4,7 +4,7 @@ The public `/install` page explains installation. `/manifest.webmanifest` declar
 
 This is an online Home Screen web app, not an App Store binary. It has no service worker, offline cache, or push notifications. Customer messages and authenticated pages are not cached by a new offline layer.
 
-After an approved deployment, use `https://app.maia.gavakatasoftware.com/install` for the **Install Maia** link. Installation must occur on Maia's origin; adding the marketing site itself to Home Screen will not install Maia. Passkeys are scoped to this app hostname and do not transfer to a Home Screen shortcut installed from another origin. Review existing links and shortcuts before enabling passkeys.
+After an approved deployment, use `https://app.maiabooking.com/install` for the **Install Maia** link. Installation must occur on Maia's origin; adding the marketing site itself to Home Screen will not install Maia. Passkeys are scoped to this app hostname and do not transfer to a Home Screen shortcut installed from another origin. Review existing links and shortcuts before enabling passkeys.
 
 The server-rendered head includes `apple-touch-startup-image` links for iPhone 12 and newer (including SE 3), in portrait and landscape: 375×667 @2x and 360×780, 390×844, 393×852, 402×874, 420×912, 428×926, 430×932 and 440×956 @3x. These are native Home Screen launch images, separate from the React session-loading screen. Both use the same near-black background and centered emblem. The session check has a 15-second failure timeout and offers retry/sign-in; subsequent navigation does not remount the launch screen. It does not cache authenticated responses.
 

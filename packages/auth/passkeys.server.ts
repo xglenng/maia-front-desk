@@ -10,7 +10,7 @@ const ttlSeconds = 180;
 export function passkeyConfig() {
   if (process.env.MAIA_PASSKEY_ENABLED !== '1') return null;
   if (process.env.NODE_ENV === 'production') {
-    return { rpID: 'app.maia.gavakatasoftware.com', origin: 'https://app.maia.gavakatasoftware.com' };
+    return { rpID: 'app.maiabooking.com', origin: 'https://app.maiabooking.com' };
   }
   const origin = process.env.MAIA_PASSKEY_LOCAL_ORIGIN;
   if (!origin || !/^http:\/\/localhost(?::[0-9]{1,5})?$/.test(origin)) return null;
