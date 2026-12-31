@@ -7,9 +7,9 @@ import { requestPasswordReset, completePasswordReset } from '../password-reset';
 import { POST } from '../../../app/api/auth/password-reset/route';
 
 function config(t: test.TestContext) {
-  const keys = ['NEXT_PUBLIC_APP_URL', 'RESEND_API_KEY', 'AUTH_EMAIL_FROM'];
+  const keys = ['MAIA_BILLING_APP_URL', 'NEXT_PUBLIC_APP_URL', 'RESEND_API_KEY', 'AUTH_EMAIL_FROM'];
   const previous = keys.map(k => process.env[k]);
-  Object.assign(process.env, { NEXT_PUBLIC_APP_URL: 'https://maia.example', RESEND_API_KEY: 'synthetic-resend-key', AUTH_EMAIL_FROM: 'Maia <reset@example.com>' });
+  Object.assign(process.env, { MAIA_BILLING_APP_URL: 'https://maia.example', NEXT_PUBLIC_APP_URL: 'https://internal.example', RESEND_API_KEY: 'synthetic-resend-key', AUTH_EMAIL_FROM: 'Maia <reset@example.com>' });
   t.after(() => keys.forEach((k, i) => { if (previous[i] === undefined) delete process.env[k]; else process.env[k] = previous[i]; }));
 }
 

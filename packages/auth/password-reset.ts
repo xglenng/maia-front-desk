@@ -1,9 +1,10 @@
 import { pool } from '@/packages/db/src';
 import { digest, hashPassword, token } from './crypto';
+import { emailOrigin } from './email-origin';
 
 export function resetEmailConfiguration() {
-  const origin = new URL(process.env.NEXT_PUBLIC_APP_URL || '');
-  if (origin.protocol !== 'https:' || origin.username || origin.password || !process.env.RESEND_API_KEY || !process.env.AUTH_EMAIL_FROM) {
+  const origin = emailOrigin();
+  if (!process.env.RESEND_API_KEY || !process.env.AUTH_EMAIL_FROM) {
     throw new Error('Password reset email is not configured');
   }
   return { origin: origin.origin, apiKey: process.env.RESEND_API_KEY, from: process.env.AUTH_EMAIL_FROM };
