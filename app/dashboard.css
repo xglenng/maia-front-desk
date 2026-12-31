@@ -49,3 +49,6 @@
  .client-directory-details strong { font-size: 19px; }
  .client-directory-contact { font-size: 15px; }
 }
+
+/* The schedule owns the Calendar page; avoid duplicate heading and artist rows. */
+.calendar-view > .topbar{display:none}

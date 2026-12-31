@@ -124,7 +124,7 @@ export default function Home() {
         onArtistChange={setSelectedArtistId}
       />
 
-      <main className={`main${view === "Clients" ? " clients-view" : ""}`}>
+      <main className={`main${view === "Clients" ? " clients-view" : view === "Calendar" ? " calendar-view" : ""}`}>
         <header className="topbar">
           <div><div className="eyebrow">{view==="Calendar"?"Maia calendar":data ? formatDate(data.date) : "Loading…"}</div><h1>{view === "Overview" ? data?.signedInArtist?.displayName.trim() ? `Hello, ${data.signedInArtist.displayName.trim().split(/\s+/)[0]}` : 'Hello' : view}</h1></div>
           {features?.aiReplies&&<BusinessManagerLauncher
@@ -134,12 +134,14 @@ export default function Home() {
           />}
         </header>
 
-        {view !== "Clients" && artistOptions.length>0&&<div className="artist-legend" aria-label="Studio team filter">{artistOptions.map(artist=><button key={artist.id} aria-pressed={(selectedArtistId||data?.artist.id)===artist.id} disabled={loading} onClick={()=>setSelectedArtistId(artist.id)}><span className="artist-dot" style={{'--artist-color':artistColor(artist.id,artist.calendarColor)} as CSSProperties}/>{artist.displayName}<small>{artist.requiresSupervisorApproval?'Apprentice':'Artist'}</small></button>)}</div>}
+        {view !== "Clients" && view !== "Calendar" && artistOptions.length>0&&<div className="artist-legend" aria-label="Studio team filter">{artistOptions.map(artist=><button key={artist.id} aria-pressed={(selectedArtistId||data?.artist.id)===artist.id} disabled={loading} onClick={()=>setSelectedArtistId(artist.id)}><span className="artist-dot" style={{'--artist-color':artistColor(artist.id,artist.calendarColor)} as CSSProperties}/>{artist.displayName}<small>{artist.requiresSupervisorApproval?'Apprentice':'Artist'}</small></button>)}</div>}
         {view === "Clients" && data?.signedInArtist && <div className="artist-legend" aria-label="Signed-in artist"><span>{data.signedInArtist.displayName}</span></div>}
         {loading && !data ? <div className="content"><div className="panel"><h2>Loading dashboard…</h2><p>Loading your studio’s latest activity.</p></div></div> : error ? <div className="content"><div className="panel"><h2>Dashboard unavailable</h2><p>{error}</p><p>Please try again. If the problem continues, contact support.</p></div></div> : data ? <>
           {view === "Overview" && <Overview data={data} onNavigate={setView} />}
           {view === "Calendar" && <CalendarView
               data={data}
+              artists={artistOptions}
+              onArtistChange={setSelectedArtistId}
               selectedDay={selectedDay}
               setSelectedDay={setSelectedDay}
               weekDates={weekDates}
@@ -209,8 +211,8 @@ function formatRelative(value: string) { const mins = Math.max(0, Math.round((Da
 
 function Funnel({ label, value, width }: { label: string; value: string; width: string }) { return <div className="funnel-row"><div className="funnel-label"><span>{label}</span><strong>{value}</strong></div><div className="bar-track"><div className="bar" style={{ width }} /></div></div>; }
 
-function CalendarView({data}: {data:DashboardData;[key:string]:unknown}) {
- return <NativeCalendar key={data.artist.id} artistId={data.artist.id} artistName={data.artist.displayName} color={data.artist.calendarColor} supervised={Boolean(data.artist.requiresSupervisorApproval)} timezone={data.organization?.timezone||'UTC'}/>;
+function CalendarView({data,artists,onArtistChange}: {data:DashboardData;artists:DashboardData['artists'];onArtistChange:(id:string)=>void;[key:string]:unknown}) {
+ return <NativeCalendar key={data.artist.id} artistId={data.artist.id} artistName={data.artist.displayName} color={data.artist.calendarColor} supervised={Boolean(data.artist.requiresSupervisorApproval)} timezone={data.organization?.timezone||'UTC'} artists={artists} onArtistChange={onArtistChange}/>;
 }
 
 function Inbox({ conversations }: { conversations: ConversationData[] }) { return <div className="content"><div className="inbox-layout"><div className="panel inbox-full"><div className="panel-head"><div><h2>AI inbox</h2><p>{conversations.length} conversations</p></div><button className="secondary-btn">Filter ▾</button></div>{conversations.map(c => <Conversation key={c.id} {...c} />)}</div><div className="panel conversation-detail"><div className="detail-head"><div className="avatar">{conversations[0]?.name.split(" ").map(x => x[0]).join("") ?? "AI"}</div><div><strong>{conversations[0]?.name ?? "No conversations"}</strong><span>{conversations[0] ? "Conversation" : ""}</span></div></div><div className="messages"><div className="message client">{conversations[0]?.preview ?? "No messages yet."}</div></div><div className="reply-box"><input placeholder="Reply to client..." /><button>Send</button></div></div></div></div>; }

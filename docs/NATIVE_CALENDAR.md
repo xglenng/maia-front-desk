@@ -27,3 +27,9 @@ Day/week/list still show one artist at a time; a combined studio resource grid a
 Migration 0014 adds calendar_time_off; 0015 adds studio payment-account and ledger fields. These additive migrations were applied only to the verified synthetic staging database. Production migrations and deployment require approval. Rollback to the previous app would ignore time-off blocks, so pause native booking before rolling back; do not delete booking or payment history.
 
 `npm run staging:test:calendar` runs actual HTTP/database authorization, timezone, hours, idempotency, concurrency, reschedule-revision and time-off checks. `npm run staging:test:payments` uses mocked Stripe responses with actual signed webhook verification and the synthetic database. Neither sends messages or processes real payments.
+
+## Compact calendar workspace
+
+The Calendar view uses one toolbar for date navigation, day/week/list selection, artist selection, availability, and booking actions. The duplicate dashboard heading and artist chips are omitted only on this view. Bookable hours and time off remain accessible through Availability. Setup requirements remain available in a compact disclosure above the schedule. The schedule has its own bounded scroll area and sticky day headings, with wrapping controls on mobile. Booking authorization, deposit rules, and provider routing are unchanged.
+
+The calendar defaults to Week when no explicit valid view is supplied; Day and List remain available and are preserved in the URL. Visual checks use the real calendar/page components with synthetic read-only fixtures, at desktop and mobile sizes in light and dark themes.
