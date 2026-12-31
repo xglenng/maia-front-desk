@@ -180,6 +180,19 @@ test('public consent endpoints retain their scoped security checks',()=>{
 const user={id:org,organization_id:org,role:'ARTIST',name:'Test',email:'test@example.com'};
 test('password hashes are salted; wrong passwords rejected',()=>{const hash=hashPassword('correct-password');assert.notEqual(hash,hashPassword('correct-password'));assert.equal(verifyPassword('correct-password',hash),true);assert.equal(verifyPassword('wrong-password',hash),false);});
 test('membership and roles fail closed',()=>{assert.equal(permitted(user,other,false),false);assert.equal(permitted(user,org,true),false);assert.equal(permitted({...user,role:'OWNER'},org,true),true);assert.equal(permitted({...user,role:'UNKNOWN'},org,false),false);});
+test('production accepts the exact Maia app custom origin behind Render', t => {
+  const env = process.env as Record<string, string | undefined>;
+  const previous = env.NODE_ENV;
+  env.NODE_ENV = 'production';
+  t.after(() => {
+    if (previous === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = previous;
+  });
+  const request = (origin: string) => new Request('http://render-internal/api/auth/login', { headers: { origin } });
+  assert.equal(sameOrigin(request('https://app.maiabooking.com')), true);
+  assert.equal(sameOrigin(request('http://app.maiabooking.com')), false);
+  assert.equal(sameOrigin(request('https://app.maiabooking.com.example.org')), false);
+});
 test('origin is mandatory and limited to request or configured app origin',()=>{
   assert.equal(sameOrigin(new Request('http://localhost/action')),false);
   assert.equal(sameOrigin(new Request('http://localhost/action',{headers:{origin:'https://evil.example'}})),false);

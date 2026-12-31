@@ -18,6 +18,8 @@ export function sameOrigin(req: Request) {
   if (!origin) return false;
 
   const allowedOrigins = new Set([new URL(req.url).origin]);
+  // Render can present the service URL here even when the browser uses the custom domain.
+  if (process.env.NODE_ENV === 'production') allowedOrigins.add('https://app.maiabooking.com');
   for (const configured of (process.env.MAIA_ADDITIONAL_APP_ORIGINS || '').split(',')) {
     const value = configured.trim();
     if (value) allowedOrigins.add(value);
