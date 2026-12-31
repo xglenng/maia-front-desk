@@ -1,3 +1,4 @@
+import { emailOrigin } from '@/packages/auth/email-origin';
 import { z } from 'zod';
 import { sendInvitationEmail } from '@/packages/auth/invitation-email';
 import { artistColor, availableArtistColor, validArtistColor } from '@/packages/studio/artist-colors';
@@ -25,7 +26,12 @@ async function post(request: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: 'Enter a name, valid email, and Artist or Apprentice, or invite an existing profile.' }, { status: 400 });
   const { email } = parsed.data;
   let artistId = parsed.data.artistId;
-  const url = new URL('/join', process.env.NEXT_PUBLIC_APP_URL || request.url);
+  let url: URL;
+  try {
+    url = new URL('/join', emailOrigin());
+  } catch {
+    return NextResponse.json({ error: 'The studio invitation URL is not configured.' }, { status: 503 });
+  }
   const tx = await pool.connect();
   try {
     await tx.query('BEGIN');

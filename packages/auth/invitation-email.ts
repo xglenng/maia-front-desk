@@ -1,3 +1,4 @@
+import { emailOrigin } from './email-origin';
 import { STAFF_INVITE_HOURS } from './staff-invitations';
 
 export type InvitationDelivery = 'ACCEPTED' | 'NOT_CONFIGURED' | 'FAILED';
@@ -5,11 +6,10 @@ export type InvitationDelivery = 'ACCEPTED' | 'NOT_CONFIGURED' | 'FAILED';
 export async function sendInvitationEmail(input: { email: string; inviteUrl: string; invitationId: string }): Promise<InvitationDelivery> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.AUTH_EMAIL_FROM;
-  let origin: URL;
   try {
-    origin = new URL(process.env.NEXT_PUBLIC_APP_URL || '');
+    const origin = emailOrigin();
     const link = new URL(input.inviteUrl);
-    if (!apiKey || !from || origin.protocol !== 'https:' || origin.username || origin.password || link.origin !== origin.origin || link.pathname !== '/join' || !link.hash) return 'NOT_CONFIGURED';
+    if (!apiKey || !from || link.origin !== origin.origin || link.pathname !== '/join' || !link.hash) return 'NOT_CONFIGURED';
   } catch { return 'NOT_CONFIGURED'; }
   try {
     const response = await fetch('https://api.resend.com/emails', {
