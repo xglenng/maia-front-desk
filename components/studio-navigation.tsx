@@ -1,6 +1,8 @@
 import UiIcon, { type IconName } from './ui-icon';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import './studio-sidebar.css';
+
+const sidebarPreferenceKey = 'maia-studio-sidebar-collapsed';
 
 export const studioMainLinks = [
   { label: 'Overview', icon: 'dashboard', href: '/' },
@@ -47,6 +49,18 @@ export function StudioSidebar({
   aiReplies, path = '/', view, onViewChange, onArtistChange,
 }: SidebarProps) {
   const [aiEnabled, setAiEnabled] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try { setCollapsed(window.localStorage.getItem(sidebarPreferenceKey) === 'true'); } catch {}
+  }, []);
+
+  function toggleSidebar() {
+    const next = !collapsed;
+    setCollapsed(next);
+    try { window.localStorage.setItem(sidebarPreferenceKey, String(next)); } catch {}
+  }
+
+  const toggleLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
   const initials = artist?.displayName.trim().split(/\s+/).filter(Boolean)
     .slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'AI';
   const replyMode = !artist ? 'Loading reply mode…'
@@ -56,8 +70,13 @@ export function StudioSidebar({
     : 'Reply mode unavailable';
 
   return (
-    <aside className="sidebar" aria-label="Studio navigation">
-      <div className="brand"><div className="brand-mark">✦</div><div><strong>MAIA</strong><span>AI Receptionist</span></div></div>
+    <aside className="sidebar" aria-label="Studio navigation" data-collapsed={collapsed}>
+      <div className="sidebar-heading">
+        <div className="brand"><div className="brand-mark">✦</div><div><strong>MAIA</strong><span>AI Receptionist</span></div></div>
+        <button type="button" className="sidebar-toggle" aria-label={toggleLabel} title={toggleLabel} aria-expanded={!collapsed} onClick={toggleSidebar}>
+          <span aria-hidden="true">{collapsed ? '›' : '‹'}</span>
+        </button>
+      </div>
       <div className="artist-card">
         <div className="avatar">{initials}</div>
         <div><strong>{artist?.displayName ?? 'Artist'}</strong><span>{organizationName ?? 'Organization'}</span></div>
