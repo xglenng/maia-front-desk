@@ -78,7 +78,8 @@ export function StudioSidebar({
       </nav>
       <div className="sidebar-bottom">
         {studioUtilityLinks(owner, artistId).map(({ label, icon, href }) => {
-          const active = (href === '/settings' || href === '/waivers') && (path === href || path.startsWith(href + '/'));
+          const route = href.split('?')[0];
+          const active = path === route || ((route === '/settings' || route === '/waivers') && path.startsWith(route + '/'));
           return <a key={href} href={href} aria-label={label} title={label} aria-current={active ? 'page' : undefined} className={active ? 'nav-item active' : 'nav-item'}>
             <span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{label}</span>
           </a>;
