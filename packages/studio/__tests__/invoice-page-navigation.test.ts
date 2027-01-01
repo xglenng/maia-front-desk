@@ -8,3 +8,8 @@ test('studio invoices use the shared navigation without matching public invoice 
   assert.equal(hasStudioSidebar('/invoice/example'), false);
   assert.equal(hasStudioSidebar('/invoices-preview'), false);
 });
+
+test('Banking uses the shared studio navigation', () => {
+  assert.equal(hasStudioSidebar('/banking'), true);
+  assert.equal(hasStudioSidebar('/banking-preview'), false);
+});
