@@ -51,7 +51,15 @@ type Detail = {
   events: Array<{ id: string; action: string; fromMode: string | null; toMode: string | null; createdAt: string; userName: string | null; details?: unknown }>;
 };
 
-type Filter = "all" | "unread" | "quotes" | "human" | "ai" | "closed";
+const conversationFilters = [
+  { value: "all", label: "All" },
+  { value: "SMS", label: "SMS" },
+  { value: "FACEBOOK", label: "Facebook" },
+  { value: "INSTAGRAM", label: "Instagram" },
+  { value: "needs-reply", label: "Needs reply" },
+] as const;
+
+type Filter = (typeof conversationFilters)[number]["value"];
 type SetupShortcuts = { sms: boolean; social: boolean; smsNumber: string | null };
 type SmsSetupStatus = {
   defaultArtistId: string | null;
@@ -240,11 +248,11 @@ export default function InboxPage() {
   }, [selectedId, messageCount]);
 
   const visible = useMemo(() => items.filter(item => {
-    if (filter === "unread" && item.unreadCount === 0) return false;
-    if (filter === "quotes" && !["AWAITING_QUOTE", "QUOTE_APPROVED"].includes(item.status)) return false;
-    if (filter === "human" && item.mode !== "HUMAN") return false;
-    if (filter === "ai" && item.mode !== "AI") return false;
-    if (filter === "closed" && item.mode !== "CLOSED") return false;
+    if (filter === "needs-reply") {
+      if (item.mode === "CLOSED" || item.latestMessage?.senderType !== "CLIENT") return false;
+    } else if (filter !== "all" && item.channel !== filter) {
+      return false;
+    }
     const haystack = `${item.clientName} ${item.clientPhone ?? ""} ${item.artistName}`.toLowerCase();
     return haystack.includes(search.trim().toLowerCase());
   }), [items, filter, search]);
@@ -450,7 +458,12 @@ export default function InboxPage() {
         <div className="thread-tools">
           <label className="search-box"><span>⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search clients or artists" /></label>
           <div className="filter-row">
-            {(["all", "unread", "quotes", "human", "ai", "closed"] as Filter[]).map(value => <button key={value} onClick={() => setFilter(value)} className={filter === value ? "selected" : ""}>{value}</button>)}
+            {conversationFilters.map(({ value, label }) => (
+              <button key={value} type="button" onClick={() => setFilter(value)}
+                aria-pressed={filter === value} className={filter === value ? "selected" : ""}>
+                {label}
+              </button>
+            ))}
           </div>
         </div>
         <div className="thread-list">
