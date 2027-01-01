@@ -545,3 +545,110 @@
 .form-library-filters[hidden]{display:none}
 .waiver-section[hidden]{display:none!important}
 @media(max-width:600px){.forms-settings-dialog{width:100%;max-width:none;max-height:100dvh;min-height:100dvh;margin:0;border-radius:0;padding:24px}}
+
+/* Guided Forms setup and client preview */
+.forms-welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 5vw, 64px);
+  padding: clamp(16px, 3vw, 36px);
+  margin: 0 0 28px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fbf8f4;
+}
+.forms-welcome > img {
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+}
+.forms-welcome-copy h2, .forms-start h2 { margin: 0; font-size: clamp(24px, 3vw, 32px); }
+.forms-welcome-copy p, .forms-start p, .forms-delivery p { color: #56514d; line-height: 1.65; }
+.forms-flow-actions, .forms-flow-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.forms-flow-heading { justify-content: space-between; margin-bottom: 16px; }
+.forms-flow-heading h2 { margin: 0; }
+.forms-flow-actions > *, .forms-flow-heading button, .forms-delivery > button:not(.forms-flow-text) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid #bfb6ad;
+  border-radius: 10px;
+  background: #fff;
+  color: #211a17;
+  font-weight: 700;
+  text-decoration: none;
+}
+.forms-flow-actions > button { background: #211a17; color: #fff; border-color: #211a17; }
+.waiver-admin button.forms-flow-text {
+  display: block;
+  padding: 0;
+  margin: 8px 0 0;
+  color: #514174;
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+}
+.forms-start { max-width: 840px; margin: auto; }
+.forms-start label { display: grid; gap: 8px; margin: 14px 0; font-weight: 600; }
+.forms-start textarea { width: 100%; padding: 12px; border: 1px solid #bfb6ad; border-radius: 9px; }
+.forms-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.forms-choice-grid > * {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 16px;
+  text-align: left;
+  border: 1px solid #d8cfc6;
+  background: #fff;
+  color: #211a17;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.forms-choice-grid > :hover:not(:disabled) { border-color: #80513e; background: #fcf5ef; }
+.forms-choice-grid span { font-size: 14px; font-weight: 400; color: #56514d; line-height: 1.5; }
+.forms-flow-dialog {
+  width: min(760px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(14px, 3vw, 28px);
+  border: 1px solid #d8cfc6;
+  border-radius: 16px;
+  background: #fff;
+  color: #211a17;
+}
+.forms-flow-dialog::backdrop { background: #211a1766; }
+.forms-preview-dialog { width: min(960px, calc(100% - 24px)); }
+.forms-device-switch { display: flex; justify-content: center; gap: 6px; margin-bottom: 14px; }
+.forms-device-switch button { background: #fff; color: #211a17; border: 1px solid #d8cfc6; border-radius: 8px; padding: 8px 18px; }
+.forms-device-switch button[aria-pressed="true"] { background: #211a17; color: #fff; }
+.forms-preview-stage { padding: clamp(8px, 2vw, 18px); background: #f6efe8; border-radius: 12px; }
+.forms-preview-sheet {
+  width: min(100%, 680px);
+  margin: auto;
+  padding: clamp(12px, 3vw, 28px);
+  border: 1px solid #e0d5ca;
+  border-radius: 10px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.forms-preview-mobile { width: min(100%, 350px); border-radius: 22px; }
+.forms-preview-sheet > img { max-width: 140px; max-height: 84px; object-fit: contain; }
+.forms-preview-sheet > p { white-space: pre-wrap; line-height: 1.6; }
+.forms-preview-sheet input, .forms-preview-sheet textarea, .forms-preview-sheet select { max-width: 100%; }
+.forms-delivery { max-width: 560px; padding: 16px 0; }
+.forms-delivery > label.check, .forms-preview-sheet .live-agreement { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.forms-delivery > label.check input, .forms-preview-sheet .live-agreement input { width: auto; }
+
+@media (max-width: 640px) {
+  .forms-welcome, .forms-choice-grid { grid-template-columns: minmax(0, 1fr); }
+  .forms-welcome > img { max-height: 210px; object-fit: cover; }
+}

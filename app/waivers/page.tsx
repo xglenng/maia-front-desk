@@ -2,6 +2,8 @@
 import {usePlanFeatures} from "@/components/plan-features";
 
 import { FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import FormsWelcome from "./forms-welcome";
+import {useSession} from "@/components/session-gate";
 import FormNotificationSettings from "./form-notification-settings";
 import UiIcon from "@/components/ui-icon";
 import type {SavedRequestForm} from "./native-editor";
@@ -21,6 +23,7 @@ async function readJson<T>(response: Response) {
 
 export default function WaiversPage() {
  const features=usePlanFeatures();
+  const user = useSession();
   const settingsDialog=useRef<HTMLDialogElement>(null);
   const [library,setLibrary]=useState<'YOUR'|'SENT'>('YOUR');
   const [search,setSearch]=useState('');
@@ -41,6 +44,7 @@ export default function WaiversPage() {
   const [region, setRegion] = useState("STANDARD");
   const [provider, setProvider] = useState("LINK");
   const [custom, setCustom] = useState({ name: "", formUrl: "", category: "GENERAL", audience: "ANY", artistId:"" });
+  const importDialog = useRef<HTMLDialogElement>(null);
   const customDialog = useRef<HTMLDialogElement>(null);
   const [customError,setCustomError]=useState<{field?:string;message:string}|null>(null);
   const [jotFeedback,setJotFeedback]=useState("");
@@ -185,7 +189,8 @@ export default function WaiversPage() {
   }
 
   return <main className="waiver-admin forms-library-page">
-    <header><a href="/settings">← Settings</a><div className="forms-title-row"><h1>Forms</h1><button type="button" className="forms-settings" aria-label="Form notification settings" onClick={()=>settingsDialog.current?.showModal()}><UiIcon name="settings"/></button></div><p>Manage consent forms and client request forms.</p><div className="consent-page-actions"><a className="consent-create-link" href="/waivers/new" aria-label="Create new form"><span className="create-form-plus" aria-hidden="true">+</span><span className="create-form-text">Create new form</span></a>{features?.consentForms&&<button type="button" className="consent-add-link" disabled={busy||customSaving} onClick={()=>{setCustomError(null);setJotFeedback("");setProvider("LINK");customDialog.current?.showModal();}}>Attach URL</button>}<a className="consent-archive-link" href="/waivers/archive"><UiIcon name="document"/>View signed forms</a><a className="consent-archive-link" href="/requests"><UiIcon name="inbox"/>View submitted requests</a></div></header>
+    <header><a href="/settings">← Settings</a><div className="forms-title-row"><h1>Forms</h1><button type="button" className="forms-settings" aria-label="Form notification settings" onClick={()=>settingsDialog.current?.showModal()}><UiIcon name="settings"/></button></div><p>Manage consent forms and client request forms.</p><div className="consent-page-actions"><a className="consent-create-link" href="/waivers/new" aria-label="Create new form"><span className="create-form-plus" aria-hidden="true">+</span><span className="create-form-text">Create new form</span></a><button type="button" className="consent-add-link" onClick={()=>importDialog.current?.showModal()}>Import forms</button><a className="consent-archive-link" href="/waivers/archive"><UiIcon name="document"/>View signed forms</a><a className="consent-archive-link" href="/requests"><UiIcon name="inbox"/>View submitted requests</a></div></header>
+    <FormsWelcome ownerKey={user ? user.organization_id + ':' + user.id : ''} onImport={() => importDialog.current?.showModal()} />
     {message && <div className={`waiver-notice${message.created ? " success" : ""}`} role="status">{message.text}</div>}
 
     <div className="forms-library-tabs" role="group" aria-label="Form library"><button aria-pressed={library==='SENT'} onClick={()=>setLibrary('SENT')}>Sent forms</button><button aria-pressed={library==='YOUR'} onClick={()=>setLibrary('YOUR')}>Your forms</button></div>
@@ -219,6 +224,13 @@ export default function WaiversPage() {
     <section id="issued-consent-forms" className="waiver-section" hidden={library!=='SENT'}><div className="section-heading"><div><h2>Sent forms & upcoming appointments</h2><p>Auto-select applies the routing rules above. Choose a form manually when needed.</p></div><strong>{!appointmentsLoading && appointments.length > 0 ? appointments.length : (appointmentsLoading ? "-" : "0")} appointments</strong></div><div className="appointment-list">{appointmentsLoading ? <div className="loading">Loading…</div> : appointmentsError ? <div className="error-state"><p role="alert">Couldn't load appointments. {appointmentsError}</p><button type="button" onClick={() => refreshAppointments()}>Retry</button></div> : appointments.length === 0 ? <div className="empty">No upcoming appointments.</div> : appointments.map(row => <AppointmentWaivers key={row.appointment.id} row={row} formLink={formLinks[row.appointment.id]} notice={appointmentMessages[row.appointment.id]} forms={setup.forms.filter(f=>!f.artistId||f.artistId===row.appointment.artistId)} busy={busy} onSend={sendWaiver} onCreateLink={createLink} onAction={assignmentAction} />)}</div></section>
 
     <dialog ref={settingsDialog} className="routing-dialog forms-settings-dialog" aria-labelledby="forms-settings-title"><div className="routing-dialog-heading"><h2 id="forms-settings-title">Form settings</h2><button aria-label="Close form settings" onClick={()=>settingsDialog.current?.close()}>×</button></div><FormNotificationSettings/></dialog>
+    <dialog ref={importDialog} className="forms-flow-dialog" aria-labelledby="forms-import-title">
+      <div className="forms-flow-heading"><h2 id="forms-import-title">Import a form</h2><button type="button" onClick={() => importDialog.current?.close()}>Close</button></div>
+      <div className="forms-choice-grid">
+        <a href="/waivers/new?start=import">Import text<span>Open a text file or paste your existing form into a draft.</span></a>
+        {features?.consentForms&&<button type="button" onClick={() => { importDialog.current?.close(); setCustomError(null); setJotFeedback(''); setProvider('LINK'); customDialog.current?.showModal(); }}>Connect an existing form<span>Use a hosted form link or connect Jotform.</span></button>}
+      </div>
+    </dialog>
     <dialog ref={customDialog} className="routing-dialog" aria-labelledby="custom-form-title" onCancel={event => { if (customSaving || busy) event.preventDefault(); }}>
       <div className="routing-dialog-heading"><h2 id="custom-form-title">Connect to existing form</h2><button type="button" className="routing-edit" aria-label="Close dialog" disabled={customSaving || busy} onClick={() => customDialog.current?.close()}>×</button></div>
       
