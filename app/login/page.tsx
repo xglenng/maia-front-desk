@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, FormEvent } from 'react';
+import styles from './login.module.css';
 import PasswordInput from '@/components/password-input';
 import { setupReturnPath } from '@/packages/auth/setup-return';
 import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
@@ -54,6 +55,7 @@ export default function Login() {
 
   return (
     <main
+      className={styles.page}
       style={{
         maxWidth: 420,
         margin: '70px auto',
@@ -97,15 +99,15 @@ export default function Login() {
 
         <button
           disabled={busy}
-          style={{ padding: 12 }}
+          className={styles.primary}
         >
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
 
-        <p role="alert">{error}</p>
+        {error && <p className={styles.error} role="alert">{error}</p>}
       </form>
 
-      <button type="button" disabled={busy} onClick={signInWithPasskey} style={{ padding: 12, width: '100%', marginTop: 16 }}>
+      <button type="button" disabled={busy} onClick={signInWithPasskey} className={styles.secondary}>
         Sign in with a passkey
       </button>
 
