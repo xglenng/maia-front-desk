@@ -93,3 +93,24 @@ test('Wednesday and Friday can fit a two-hour quote after an off-grid booking', 
   assert.deepEqual(getAvailableSlots(rules, busy, { ...options, slotIntervalMinutes: 1 }).map(slot => slot.startsAt.toISOString()),
     ['2026-12-16T17:15:00.000Z', '2026-12-18T17:15:00.000Z']);
 });
+
+for (const [season, from, to, first, last] of [
+  ['winter', '2027-01-04T07:00:00Z', '2027-01-11T07:00:00Z', '2027-01-04T16:00:00.000Z', '2027-01-08T23:00:00.000Z'],
+  ['summer', '2027-07-05T06:00:00Z', '2027-07-12T06:00:00Z', '2027-07-05T15:00:00.000Z', '2027-07-09T22:00:00.000Z'],
+] as const) {
+  test(`Denver weekday 9–5 hours exclude weekends in ${season}`, () => {
+    const rules = [1,2,3,4,5].map(dayOfWeek => ({ dayOfWeek, startMinute:540, endMinute:1020, active:true }));
+    const slots = getAvailableSlots(rules, [], { from:new Date(from), to:new Date(to), durationMinutes:60, slotIntervalMinutes:60, timeZone:'America/Denver' });
+    assert.equal(slots.length,40);
+    assert.equal(slots[0].startsAt.toISOString(),first);
+    assert.equal(slots.at(-1)!.startsAt.toISOString(),last);
+    const format = new Intl.DateTimeFormat('en-US',{timeZone:'America/Denver',weekday:'short',hour:'numeric',hourCycle:'h23'});
+    for (const slot of slots) {
+      const parts = Object.fromEntries(format.formatToParts(slot.startsAt).map(p=>[p.type,p.value]));
+      assert.ok(!['Sat','Sun'].includes(parts.weekday));
+      assert.ok(Number(parts.hour)>=9 && Number(parts.hour)<=16);
+      assert.equal(slot.endsAt.getTime()-slot.startsAt.getTime(),3600000);
+    }
+    assert.equal(getAvailableSlots(rules,[slots[0]],{from:new Date(from),to:new Date(to),durationMinutes:60,slotIntervalMinutes:60,timeZone:'America/Denver'}).length,39);
+  });
+}

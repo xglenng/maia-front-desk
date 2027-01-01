@@ -61,3 +61,10 @@ html[data-theme=dark] .native-dialog:modal{filter:invert(1) hue-rotate(180deg)}
 @media(max-width:700px){.native-calendar{padding:12px 12px 24px}.native-calendar-title{width:100%;font-size:20px}.native-compact-toolbar{gap:8px}.native-compact-toolbar>.native-actions{width:100%;justify-content:flex-start}.native-compact-toolbar>label{flex:1;max-width:none}.native-period{width:100%}.native-period .native-date{order:initial;width:auto;flex:1}.native-calendar .native-period input{max-width:none;width:100%}.native-grid-scroll{max-height:calc(100dvh - 360px)}.native-calendar-settings>div{right:0;left:auto}}
 /* Keep hour labels visible while moving across a week on smaller screens. */
 .native-times{position:sticky;left:0;z-index:2;background:#fff}.native-time-heading{left:0;z-index:4}
+
+/* Readable controls and supporting details in both appearance modes. */
+.native-calendar :is(button,summary,label,select,input),.native-dialog :is(button,label,select,input){font-weight:600}
+.native-day-heading{font-weight:700}
+.native-times span{font-size:12px;font-weight:600;color:#555}
+.native-calendar-context,.native-dialog p,.native-dialog small,.native-event small{font-weight:500;color:#555}
+.native-dialog h2,.native-event strong{font-weight:700}
