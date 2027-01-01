@@ -37,6 +37,18 @@ type Rule = { id?: string; artistId: string; category: string; rule: string; vis
 type Faq = { id?: string; locationId: string | null; category: string | null; question: string; answer: string; active: boolean; sortOrder: number };
 type Aftercare = { id?: string; locationId: string | null; serviceType: string | null; category: string | null; title: string; instructions: string; active: boolean; sortOrder: number };
 type ArtistSettings = { artistId: string; displayName: string; bio: string | null; bookingEnabled: boolean; requiresSupervisorApproval: boolean; receptionistEnabled: boolean; receptionistTone: Tone; receptionistGreeting: string | null; receptionistInstructions: string | null; responseLength: ResponseLength };
+const replyVoicePresets = {
+  'First person': 'Reply in first person using “I” for how you can help and “we” for studio services and policies. Avoid referring to the studio as a separate third party. Never claim to be the artist or promise to perform a service yourself.',
+  'Shop assistant': 'Reply as Maia, the studio’s shop assistant. Use “I” for help you can provide and “our team” for actions that need a staff member. Never claim to be the artist or promise a staff action you cannot confirm.',
+} as const;
+
+function withReplyVoice(instructions: string | null, voice: keyof typeof replyVoicePresets) {
+  const otherInstructions = (instructions ?? '').split('\n')
+    .filter(line => !Object.values(replyVoicePresets).some(preset => preset === line.trim()))
+    .join('\n').trim();
+  return [otherInstructions, replyVoicePresets[voice]].filter(Boolean).join('\n\n');
+}
+
 function withReceptionistStarters(artist: ArtistSettings, aiReplies: boolean) {
   return {
     ...artist,
@@ -445,6 +457,19 @@ export default function StudioSettings({embeddedTask,onSaved,onSavingChange}:{em
             {features?.aiReplies&&<label style={label}>Response length<select value={activeArtist.responseLength} onChange={event => updateArtist({ responseLength: event.target.value as ResponseLength })} style={field}><option value="SHORT">Short</option><option value="STANDARD">Standard</option><option value="DETAILED">Detailed</option></select></label>}
             {features?.aiReplies&&<label style={label}>Tone<select value={activeArtist.receptionistTone} onChange={event => updateArtist({ receptionistTone: event.target.value as Tone })} style={field}><option value="WARM">Warm</option><option value="PROFESSIONAL">Professional</option><option value="FRIENDLY">Friendly</option></select></label>}
             {features?.aiReplies&&<label style={{ ...label, gridColumn: '1 / -1' }}>{guidedReceptionist ? 'How Maia says hello' : 'Greeting guidance'}<textarea maxLength={240} rows={2} value={activeArtist.receptionistGreeting || ''} onChange={event => updateArtist({ receptionistGreeting: event.target.value })} style={field} /></label>}
+            {features?.aiReplies && <fieldset style={{ gridColumn: '1 / -1' }}>
+              <legend>Reply voice presets</legend>
+              <p>Apply a preset to the instructions below, then save your settings.</p>
+              {(Object.keys(replyVoicePresets) as Array<keyof typeof replyVoicePresets>).map(voice => {
+                const instructions = withReplyVoice(activeArtist.receptionistInstructions, voice);
+                return <button key={voice} type="button" style={button}
+                  disabled={instructions.length > 1200}
+                  title={instructions.length > 1200 ? 'Shorten the existing instructions before applying a preset' : undefined}
+                  onClick={() => updateArtist({ receptionistInstructions: instructions })}>
+                  {voice}
+                </button>;
+              })}
+            </fieldset>}
             {features?.aiReplies&&<label style={{ ...label, gridColumn: '1 / -1' }}>{guidedReceptionist ? 'What Maia should keep in mind' : 'Additional instructions'}<textarea maxLength={1200} rows={4} value={activeArtist.receptionistInstructions || ''} onChange={event => updateArtist({ receptionistInstructions: event.target.value })} style={field} />{!guidedReceptionist && <small>Used as bounded configuration data. It cannot override safety, tenant, compliance, or confirmation requirements.</small>}</label>}
           </div>
         </>}
