@@ -88,7 +88,6 @@ export default function InboxPage() {
   const session = useSession();
   const features=usePlanFeatures();
   const [items, setItems] = useState<InboxItem[]>([]);
-  const [counts, setCounts] = useState({ total: 0, unread: 0, human: 0, quotes: 0 });
   const [mobileConversationOpen, setMobileConversationOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const requestedConversationHandled = useRef(false);
@@ -157,9 +156,8 @@ export default function InboxPage() {
 
   const loadList = useCallback(async () => {
     try {
-      const data = await json<{ conversations: InboxItem[]; counts: typeof counts }>(await fetch("/api/inbox", { cache: "no-store" }));
+      const data = await json<{ conversations: InboxItem[] }>(await fetch("/api/inbox", { cache: "no-store" }));
       setItems(data.conversations);
-      setCounts(data.counts);
       const requested = !requestedConversationHandled.current ? data.conversations.find(item=>item.id===new URLSearchParams(window.location.search).get('conversationId')) : undefined;
       if (requested) { requestedConversationHandled.current=true; setSelectedId(requested.id); setMobileConversationOpen(true); }
       else setSelectedId(current => current ?? (window.matchMedia("(max-width: 900px)").matches ? null : data.conversations[0]?.id ?? null));
@@ -428,12 +426,6 @@ export default function InboxPage() {
         <a href="/" className="back-link">← Dashboard</a>
         <h1>Conversations</h1>
         <p>One inbox for website requests, SMS, Instagram, and Facebook conversations.</p>
-      </div>
-      <div className="inbox-stats">
-        <span><strong>{counts.quotes}</strong> awaiting quote</span>
-        <span><strong>{counts.unread}</strong> unread</span>
-        <span><strong>{counts.human}</strong> human</span>
-        <span><strong>{counts.total}</strong> total</span>
       </div>
     </header>
 
