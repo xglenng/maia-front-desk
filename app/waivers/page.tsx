@@ -184,12 +184,23 @@ export default function WaiversPage() {
     return customError?.field===field?<span id="existing-form-error" className="existing-field-error" role="alert">{customError.message}</span>:null;
   }
 
-  return <main className="waiver-admin">
-    <header><a href="/settings">← Settings</a><h1>Forms</h1><button className="forms-settings" aria-label="Form notification settings" onClick={()=>settingsDialog.current?.showModal()}><UiIcon name="settings"/></button><p>Manage consent forms and client request forms.</p><div className="consent-page-actions"><a className="consent-create-link" href="/waivers/new" aria-label="Create form"><span className="create-form-plus" aria-hidden="true">+</span><span className="create-form-text">Create new</span></a>{features?.consentForms&&<button type="button" className="consent-add-link" disabled={busy||customSaving} onClick={()=>{setCustomError(null);setJotFeedback("");setProvider("LINK");customDialog.current?.showModal();}}>Attach URL</button>}<a className="consent-archive-link" href="/waivers/archive"><UiIcon name="document"/>View signed forms</a><a className="consent-archive-link" href="/requests"><UiIcon name="inbox"/>View submitted requests</a></div></header>
+  return <main className="waiver-admin forms-library-page">
+    <header><a href="/settings">← Settings</a><div className="forms-title-row"><h1>Forms</h1><button type="button" className="forms-settings" aria-label="Form notification settings" onClick={()=>settingsDialog.current?.showModal()}><UiIcon name="settings"/></button></div><p>Manage consent forms and client request forms.</p><div className="consent-page-actions"><a className="consent-create-link" href="/waivers/new" aria-label="Create new form"><span className="create-form-plus" aria-hidden="true">+</span><span className="create-form-text">Create new form</span></a>{features?.consentForms&&<button type="button" className="consent-add-link" disabled={busy||customSaving} onClick={()=>{setCustomError(null);setJotFeedback("");setProvider("LINK");customDialog.current?.showModal();}}>Attach URL</button>}<a className="consent-archive-link" href="/waivers/archive"><UiIcon name="document"/>View signed forms</a><a className="consent-archive-link" href="/requests"><UiIcon name="inbox"/>View submitted requests</a></div></header>
     {message && <div className={`waiver-notice${message.created ? " success" : ""}`} role="status">{message.text}</div>}
 
     <div className="forms-library-tabs" role="group" aria-label="Form library"><button aria-pressed={library==='SENT'} onClick={()=>setLibrary('SENT')}>Sent forms</button><button aria-pressed={library==='YOUR'} onClick={()=>setLibrary('YOUR')}>Your forms</button></div>
-    {library==='YOUR'&&<label className="forms-search">Search forms<input type="search" placeholder="Search forms" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
+    {library==='YOUR'&&<div className="forms-toolbar">
+      <label className="forms-search">Search forms
+        <input type="search" placeholder="Search by name" value={search} onChange={e=>setSearch(e.target.value)}/>
+      </label>
+      <label className="forms-status-filter">Status
+        <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
+          <option value="ALL">All statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="INACTIVE">Inactive</option>
+        </select>
+      </label>
+    </div>}
     <div className="form-library-filters" hidden={library==='SENT'} role="group" aria-label="Form type">
       {([
         { value: 'ALL', label: 'All forms' },
@@ -198,11 +209,10 @@ export default function WaiversPage() {
       ] as const).filter(filter=>filter.value!=='CONSENT'||features?.consentForms).map(filter => <button key={filter.value} type="button" aria-pressed={formType === filter.value}
         onClick={() => setFormType(filter.value)}>{filter.label}</button>)}
     </div>
-    {library==='YOUR'&&<label className="forms-status-filter">Status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>}
 
     {features?.consentForms&&<section className="waiver-section" hidden={library!=='YOUR'||formType === 'REQUEST'}><div className="section-heading"><div><h2>Consent forms</h2><p>Edit consent wording, preview a form, or manage when it is used. Publishing changes creates a new version.</p></div><strong>{!setupLoading && setup.forms.length > 0 ? setup.forms.length : (setupLoading ? "-" : "0")} forms</strong></div>{setupLoading ? <div className="loading">Loading…</div> : setupError ? <div className="error-state"><p role="alert">Couldn't load forms. {setupError}</p><button type="button" onClick={() => refreshSetup()}>Retry</button></div> : setup.forms.length === 0 ? <div className="empty">No forms yet. Create a Maia form or add an existing form link.</div> : <div className="form-list">{setup.forms.filter(form=>matchesForm(form.name,form.active)).map(form => <FormEditor key={form.id} form={form} setup={setup} busy={busy} onSaved={refresh} onDeleted={text=>setMessage({text})} />)}</div>}</section>}
 
-    <section className="waiver-section" hidden={library!=='YOUR'||formType === 'CONSENT'}><div className="section-heading"><div><h2>Request forms</h2><p>Share reusable inquiry links. Requests do not book appointments or collect deposits.</p></div><strong>{requestLoading?'–':requestForms.length} forms</strong></div>
+    <section className="waiver-section" hidden={library!=='YOUR'||formType === 'CONSENT'}><div className="section-heading"><div><h2>Request forms</h2><p>Share reusable inquiry links. Requests do not book appointments or collect deposits.</p></div><strong>{requestLoading?'–':requestForms.length} {requestForms.length===1?'form':'forms'}</strong></div>
       {requestLoading?<div className="loading">Loading…</div>:requestError?<div className="error-state"><p role="alert">{requestError}</p><button type="button" onClick={()=>void refreshRequests()}>Retry</button></div>:!requestForms.length?<div className="empty">No request forms yet.</div>:<div className="form-list">{requestForms.filter(form=>matchesForm(form.name,form.active)).map(form=><article key={form.id} className="routing-rule request-form-row"><div className="routing-summary"><strong>{form.name}</strong><span>{requestTypeLabel(form.requestType)}</span></div><span className={`form-state ${form.active?'active':'inactive'}`}>{form.active?'Active':'Inactive'}</span><div className="request-form-actions"><a className="request-row-action form-icon-action" href={`/waivers/requests/${form.id}`} aria-label={`Edit ${form.name}`} title="Edit form"><UiIcon name="edit"/></a>{form.active&&<FormLink url={form.url} reusable/>}</div></article>)}</div>}
     </section>
 
