@@ -30,7 +30,8 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
  const [fields,setFields]=useState<RequestField[]>(initialRequest?.definition.fields||[]),[brand,setBrand]=useState('');
  const [requestKind,setRequestKind]=useState<RequestStarterKind|null>(initialRequest?.requestType||null);
  const [specialties,setSpecialties]=useState<{industries:Industry[];consentFormsEnabled:boolean;requestFormsEnabled:boolean}|null>(null);
- const [stage,setStage]=useState<'start'|'blank'|'import'|'build'|'delivery'>(guided?(importText?'import':'start'):'build');
+ const [selectedPurpose,setSelectedPurpose]=useState<'CONSENT'|'REQUEST'|null>(null);
+ const [stage,setStage]=useState<'start'|'import'|'build'|'delivery'>(guided?(importText?'import':'start'):'build');
  const [importedText,setImportedText]=useState('');
  const [importError,setImportError]=useState('');
  const [serviceId,setServiceId]=useState('');
@@ -188,35 +189,45 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
 
  if(!guided&&!features.consentForms&&!requestKind&&currentArtist)return <section className="waiver-card"><h2>Create a client request form</h2><p>Consent forms require Professional or Premium. Client request forms are included with your website.</p><TemplatePicker purpose="REQUEST" specialties={{industries:specialties?.industries||[],consentFormsEnabled:false,requestFormsEnabled:specialties?.requestFormsEnabled??false}} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={false} onApply={loadStarter} onClose={()=>window.location.assign(draftRequest?websiteSetupHref:'/waivers')}/></section>;
  if(!currentArtist)return <div className="waiver-card" role="alert"><h2>Artist profile needed</h2><p>{artistProfileCount>1?'More than one artist profile is linked to your sign-in. Ask the studio owner to resolve the profile before saving a form.':'No artist profile is linked to your sign-in in this studio. Ask the studio owner to create an artist profile and link it to your user before saving a consent form.'}</p></div>;
- if(guided&&(stage==='start'||stage==='blank'||stage==='import')) {
+ if(guided&&(stage==='start'||stage==='import')) {
   const consentEnabled=features.consentForms && specialties?.consentFormsEnabled && initialPurpose!=='REQUEST';
   const requestEnabled=specialties?.requestFormsEnabled && initialPurpose!=='CONSENT';
+  const formTypes: {value:'CONSENT'|'REQUEST'; label:string; description:string}[] = [];
+  if(consentEnabled)formTypes.push({value:'CONSENT',label:'Consent form',description:'Collect a client’s acknowledgment and signature.'});
+  if(requestEnabled)formTypes.push({value:'REQUEST',label:'Request form',description:'Collect service inquiries through a shareable link.'});
+  const purpose=formTypes.find(type=>type.value===selectedPurpose)?.value ?? formTypes[0]?.value;
+
   return <section className="forms-start" aria-labelledby="forms-start-title">
-   <h2 id="forms-start-title">{stage==='start'?'How would you like to start?':stage==='import'?'Import form text':'Choose a form type'}</h2>
+   <h2 id="forms-start-title">{stage==='start'?'Choose a form type':'Import form text'}</h2>
    {initialPurpose!=='REQUEST'&&(!features.consentForms
     ? <ConsentPlanNotice/>
-    : !specialties?.consentFormsEnabled&&<p>Consent forms are turned off in business settings.</p>)}
-   {stage==='start' ? <div className="forms-choice-grid forms-start-options">
-    <button type="button" disabled={!consentEnabled&&!requestEnabled} onClick={()=>setStage('blank')}>Start from scratch<span>Build a form one question at a time.</span></button>
-    <button type="button" disabled={!consentEnabled&&!requestEnabled} onClick={()=>setPickerOpen(true)}>Use a template<span>Choose an editable starter for your industry.</span></button>
-    <button type="button" onClick={()=>setStage('import')}>Import text<span>Bring in wording from an existing form.</span></button>
-   </div> : <>
-    {stage==='import'&&<>
-     <p>Paste the wording from an existing form or open a .txt file. Review the text and add any fields clients need to complete.</p>
-     <label>Choose a text file<input type="file" accept=".txt,text/plain" onChange={event=>void readImport(event.target.files?.[0])}/></label>
-     <label>Form text<textarea rows={8} maxLength={30000} value={importedText} onChange={event=>setImportedText(event.target.value)}/></label>
-     {importError&&<p role="alert">{importError}</p>}
-     <h3>Choose a form type</h3>
-    </>}
+    : !specialties?.consentFormsEnabled&&<p>Consent forms are turned off in <a href="/settings/studio">business settings</a>.</p>)}
+   {formTypes.length>0 ? <fieldset className="forms-purpose-choice">
+    <legend>Form type</legend>
     <div className="forms-choice-grid">
-     {consentEnabled&&<button type="button" disabled={stage==='import'&&!importedText.trim()} onClick={()=>{if(stage==='import')setBody(importedText);startBlank('CONSENT');}}>Consent form<span>Collect a client’s acknowledgment and signature.</span></button>}
-     {requestEnabled&&<button type="button" disabled={stage==='import'&&!importedText.trim()} onClick={()=>{if(stage==='import')setBody(importedText);startBlank('REQUEST');}}>Request form<span>Collect service inquiries through a shareable link.</span></button>}
-     {!requestEnabled&&!consentEnabled&&<p>No form types are enabled for this workflow.</p>}
+     {formTypes.map(type=><label key={type.value}>
+      <input type="radio" name="form-purpose" value={type.value} checked={purpose===type.value} onChange={()=>setSelectedPurpose(type.value)} />
+      <span><strong>{type.label}</strong><small>{type.description}</small></span>
+     </label>)}
     </div>
+   </fieldset> : <p>No form types are enabled for this workflow.</p>}
+   {stage==='start' ? <>
+    <h3>How would you like to start?</h3>
+    <div className="forms-choice-grid forms-start-options">
+     <button type="button" disabled={!purpose} onClick={()=>{if(purpose)startBlank(purpose);}}>Start from scratch<span>Build a form one question at a time.</span></button>
+     <button type="button" disabled={!purpose} onClick={()=>setPickerOpen(true)}>Use a template<span>Choose an editable starter for your industry.</span></button>
+     <button type="button" disabled={!purpose} onClick={()=>setStage('import')}>Import text<span>Bring in wording from an existing form.</span></button>
+    </div>
+   </> : <>
+    <p>Paste the wording from an existing form or open a .txt file. Review the text and add any fields clients need to complete.</p>
+    <label>Choose a text file<input type="file" accept=".txt,text/plain" onChange={event=>void readImport(event.target.files?.[0])}/></label>
+    <label>Form text<textarea rows={8} maxLength={30000} value={importedText} onChange={event=>setImportedText(event.target.value)}/></label>
+    {importError&&<p role="alert">{importError}</p>}
+    <button type="button" disabled={!purpose||!importedText.trim()} onClick={()=>{if(purpose){setBody(importedText);startBlank(purpose);}}}>Continue to editor</button>
     <button type="button" className="forms-flow-text" onClick={()=>setStage('start')}>Back to start</button>
    </>}
    {message&&<p role="status">{message}</p>}
-   {pickerOpen&&specialties&&<TemplatePicker purpose={features.consentForms?initialPurpose:'REQUEST'} specialties={specialties} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={false} onApply={loadStarter} onClose={()=>setPickerOpen(false)}/>}
+   {pickerOpen&&specialties&&purpose&&<TemplatePicker purpose={purpose} specialties={specialties} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={false} onApply={loadStarter} onClose={()=>setPickerOpen(false)}/>}
   </section>;
  }
  return <form className="waiver-card forms-editor" onSubmit={save}>
@@ -262,7 +273,7 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
    {previewUrl&&<iframe title="Consent form draft PDF preview" src={previewUrl}/>}
    {previewUrl&&<p><a href={previewUrl} target="_blank" rel="noopener noreferrer">Open PDF in a new tab</a></p>}
   </dialog>
-  {pickerOpen&&specialties&&<TemplatePicker purpose={features.consentForms?initialPurpose:'REQUEST'} specialties={specialties} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={Boolean(name||body||fields.length||logoSelected)} onApply={loadStarter} onClose={()=>setPickerOpen(false)}/>}
+  {pickerOpen&&specialties&&<TemplatePicker purpose={guided?(requestKind?'REQUEST':'CONSENT'):features.consentForms?initialPurpose:'REQUEST'} specialties={specialties} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={Boolean(name||body||fields.length||logoSelected)} onApply={loadStarter} onClose={()=>setPickerOpen(false)}/>}
   {draftRequest&&!initialRequest&&requestKind&&<p>This saves an unpublished draft. Review it, then explicitly publish it to show it on your website.</p>}
   {initialRequest&&<label className="check"><input type="checkbox" checked={requestActive} onChange={event=>setRequestActive(event.target.checked)}/> Publish public request link</label>}
   </div>

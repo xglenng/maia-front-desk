@@ -745,3 +745,19 @@
   color: #44327b;
   font-weight: 700;
 }
+
+.forms-purpose-choice { margin:18px 0 20px; padding:0; border:0; min-width:0; }
+.forms-purpose-choice legend { font-size:14px; font-weight:700; }
+.forms-purpose-choice .forms-choice-grid { margin:8px 0 0; }
+.forms-purpose-choice .forms-choice-grid > label {
+  display:grid;
+  grid-template-columns:auto minmax(0, 1fr);
+  align-items:start;
+  gap:10px;
+  margin:0;
+  cursor:pointer;
+}
+.forms-purpose-choice label:has(input:checked) { border-color:#80513e; background:#fcf5ef; }
+.forms-purpose-choice input { margin:3px 0 0; accent-color:#80513e; }
+.forms-purpose-choice strong { display:block; font-size:16px; color:#211a17; }
+.forms-purpose-choice small { display:block; margin-top:4px; font-size:14px; }
