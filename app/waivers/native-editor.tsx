@@ -273,7 +273,7 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
    {previewUrl&&<iframe title="Consent form draft PDF preview" src={previewUrl}/>}
    {previewUrl&&<p><a href={previewUrl} target="_blank" rel="noopener noreferrer">Open PDF in a new tab</a></p>}
   </dialog>
-  {pickerOpen&&specialties&&<TemplatePicker purpose={guided?(requestKind?'REQUEST':'CONSENT'):features.consentForms?initialPurpose:'REQUEST'} specialties={specialties} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={Boolean(name||body||fields.length||logoSelected)} onApply={loadStarter} onClose={()=>setPickerOpen(false)}/>}
+  {pickerOpen&&specialties&&<TemplatePicker purpose={requestKind||!features.consentForms||(!guided&&initialPurpose==='REQUEST')?'REQUEST':'CONSENT'} specialties={specialties} audience={audience} brand={brand} artistName={currentArtist.name} hasEdits={Boolean(name||body||fields.length||logoSelected)} onApply={loadStarter} onClose={()=>setPickerOpen(false)}/>}
   {draftRequest&&!initialRequest&&requestKind&&<p>This saves an unpublished draft. Review it, then explicitly publish it to show it on your website.</p>}
   {initialRequest&&<label className="check"><input type="checkbox" checked={requestActive} onChange={event=>setRequestActive(event.target.checked)}/> Publish public request link</label>}
   </div>
@@ -281,7 +281,7 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
  </form>;
 }
 
-function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,onClose,purpose}:{purpose?:'CONSENT'|'REQUEST';specialties:{industries:Industry[];consentFormsEnabled:boolean;requestFormsEnabled:boolean};audience:WaiverAudience;brand:string;artistName:string|undefined;hasEdits:boolean;onApply:(kind:FormStarterKind,brand:string)=>string|undefined;onClose:()=>void}){
+function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,onClose,purpose}:{purpose:'CONSENT'|'REQUEST';specialties:{industries:Industry[];consentFormsEnabled:boolean;requestFormsEnabled:boolean};audience:WaiverAudience;brand:string;artistName:string|undefined;hasEdits:boolean;onApply:(kind:FormStarterKind,brand:string)=>string|undefined;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
  const [draftBrand,setDraftBrand]=useState(brand),[pending,setPending]=useState<FormStarterKind|null>(null),[error,setError]=useState('');
  useEffect(()=>{dialog.current?.showModal();},[]);
@@ -299,8 +299,9 @@ function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,
   ...suggestions.requests,
   ...requestStarterMetadata.filter(item=>!suggestions.requests.some(suggestion=>suggestion.kind===item.kind)),
  ];
- return <dialog ref={dialog} className="template-picker" aria-labelledby="template-picker-title" onCancel={event=>{event.preventDefault();dismiss();}} onKeyDown={event=>{if(event.key==='Escape'&&!event.nativeEvent.isComposing){event.preventDefault();dismiss();}}}>
-  <div className="template-picker-header"><h3 id="template-picker-title">Use a template</h3><button type="button" aria-label="Close template picker" onClick={dismiss}>✕</button></div>
+ return <dialog ref={dialog} className="template-picker template-picker-catalog" aria-labelledby="template-picker-title" onCancel={event=>{event.preventDefault();dismiss();}} onKeyDown={event=>{if(event.key==='Escape'&&!event.nativeEvent.isComposing){event.preventDefault();dismiss();}}}>
+  <div className="template-picker-header"><h3 id="template-picker-title">{purpose==='CONSENT'?'Consent form templates':'Request form templates'}</h3><button type="button" aria-label="Close template picker" onClick={dismiss}>✕</button></div>
+  <div className="template-picker-body">
   {error&&<p role="alert">{error}</p>}
   {pending?<div className="template-picker-confirm"><p>Replace your current unsaved draft with “{title(pending)}”?</p><div><button type="button" className="template-picker-primary" onClick={()=>apply(pending)}>Replace draft</button><button type="button" autoFocus onClick={dismiss}>Keep editing</button></div></div>:<>
    {available.length||requests.length||intakeTemplates.length?<><p>{purpose==='REQUEST'?'Request templates collect inquiries for staff review.':audience==='ADULT'?'Adult starters use your studio and artist’s names.':audience==='MINOR'?'Minor starters identify the parent or legal guardian as the signer.':'Choosing a consent template sets its audience to match its wording.'} Each is an editable starting point for review before saving.</p>
@@ -308,7 +309,7 @@ function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,
    {!artistName&&<p role="status">Your artist profile must be linked before applying a template.</p>}
    {available.length>0&&!draftBrand.trim()&&<p role="status">Enter a brand or studio name to apply a template.</p>}
    <div className="template-picker-options">
-    {intakeTemplates.map(item=><button type="button" key={item.kind} disabled={!artistName} onClick={()=>choose(item.kind)}><strong>{item.title}</strong><span>Collect client preferences before the visit.</span></button>)}
+    {intakeTemplates.map(item=><button type="button" key={item.kind} disabled={!artistName} onClick={()=>choose(item.kind)}><strong>{item.title}</strong><span>Collect client preferences and a signature before the visit.</span></button>)}
     {requests.length>0&&<button type="button" disabled={!artistName} onClick={()=>choose('LASHES_REQUEST_STARTER')}><strong>Lashes &amp; Brows Request Form</strong><span>Collect service inquiries for staff review.</span></button>}
     {requests.map(item=><button type="button" key={item.kind} disabled={!artistName} onClick={()=>choose(item.kind)}><strong>{item.name}</strong><span>Inquiry for staff review, without a signature or booking.</span></button>)}
     {available.includes('TATTOO')&&<button type="button" disabled={!artistName||!draftBrand.trim()} onClick={()=>choose('TATTOO')}><strong>Tattoo consent · adult</strong><span>Adult tattoo procedure details, risks, aftercare, and consent.</span></button>}
@@ -317,7 +318,8 @@ function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,
     {available.includes('MINOR_PIERCING')&&<button type="button" disabled={!artistName||!draftBrand.trim()} onClick={()=>choose('MINOR_PIERCING')}><strong>Minor Piercing Consent</strong><span>Editable starting point for studio review, including the minor’s details and parent or legal guardian consent and signature.</span></button>}
    </div>
    {available.length>0&&<details><summary>About these consent starters</summary><p>These editable examples cover procedure details, risk acknowledgment, voluntary consent, questions, aftercare, and optional photo or apprentice permission. Review them for your services and local requirements before use. They include an optional photo ID element; select it to require an upload if your studio needs it. They do not include medical questionnaires or staff-only records.</p><p>Reference examples:</p><ul>{consentStarterReferences.map(reference=><li key={reference.url}><a href={reference.url} target="_blank" rel="noreferrer">{reference.name}</a></li>)}</ul></details>}
-   </>:<p>No templates are available for the selected audience. Build a custom form and review its wording before saving.</p>}
+   </>:<p>No {purpose==='CONSENT'?'consent':'request'} templates are available for this selection. You can start from scratch instead.</p>}
   </>}
+  </div>
  </dialog>;
 }

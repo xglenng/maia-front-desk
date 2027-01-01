@@ -215,6 +215,27 @@
 .waiver-admin .template-picker-header {display:flex;align-items:center;justify-content:space-between;gap:12px;}
 .waiver-admin .template-picker-header h3 {margin:0;font-size:20px;}
 .waiver-admin .template-picker-header button {min-width:44px;padding:8px;}
+.waiver-admin .template-picker-catalog[open] {
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  padding:0;
+}
+.waiver-admin .template-picker-catalog .template-picker-header {
+  flex:none;
+  padding:12px clamp(14px, 4vw, 24px);
+  border-bottom:1px solid var(--line);
+}
+.waiver-admin .template-picker-catalog .template-picker-header button {
+  flex:none;
+}
+.waiver-admin .template-picker-catalog .template-picker-body {
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:8px clamp(14px, 4vw, 24px) 24px;
+}
+
 .waiver-admin .template-picker p,.waiver-admin .template-picker details {font-size:13px;line-height:1.6;color:#706b66;}
 .waiver-admin .template-picker [role="alert"] {color:#9b2f20;}
 .waiver-admin .template-picker-options {display:grid;gap:8px;}
