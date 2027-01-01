@@ -225,3 +225,31 @@ html[data-theme=dark] .reply-modal:modal{filter:invert(1) hue-rotate(180deg)}
   text-decoration: none;
 }
 .inbox-topbar .inbox-assistant-settings:hover { background: var(--canvas); }
+
+.conversation-options > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.quick-reply-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.quick-reply-modes button {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.quick-reply-modes button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.quick-reply-modes button:disabled { opacity: .45; }

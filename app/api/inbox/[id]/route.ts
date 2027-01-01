@@ -1,3 +1,4 @@
+import { studioFeatures } from '@/packages/billing/features.server';
 import {websiteRequestConversationSource} from '@/packages/waivers/request-inbox-source.server';
 import { conversationBookingSuggestion } from '@/packages/inbox/booking-selection-policy';
 import { getEstimateProgress } from '@/packages/inbox/estimate-progress.server';
@@ -19,7 +20,7 @@ import { organizations, artists, automationJobs, conversationEvents, conversatio
 import { cancelUndeliveredAiResponses } from "@/packages/automations/queue.server";
 
 type Context = { params: Promise<{ id: string }> };
-const actionSchema = z.object({ action: z.enum(["TAKE_OVER", "RETURN_TO_AI", "MARK_READ", "CLOSE", "REOPEN", "SET_REPLY_MODE", "ASSIGN_SHARED_SMS"]), artistId: z.string().uuid().optional(), aiMode: z.enum(['DRAFT', 'ASSISTED', 'DEFAULT']).optional() });
+const actionSchema = z.object({ action: z.enum(["TAKE_OVER", "RETURN_TO_AI", "MARK_READ", "CLOSE", "REOPEN", "SET_REPLY_MODE", "ASSIGN_SHARED_SMS"]), artistId: z.string().uuid().optional(), aiMode: z.enum(['DRAFT', 'ASSISTED', 'DEFAULT']).optional(), enableAi: z.literal(true).optional() });
 
 async function handleGET(request: NextRequest, { params }: Context) {
   const { id } = await params;
@@ -101,15 +102,31 @@ async function handlePATCH(request: NextRequest, { params }: Context) {
     return NextResponse.json({error:'Assign the shared SMS conversation before enabling Maia replies.'},{status:409});
   }
   if (parsed.data.action === 'SET_REPLY_MODE') {
-    const aiMode = parsed.data.aiMode;
+    const { aiMode, enableAi } = parsed.data;
+    if (enableAi) {
+      if (!(await studioFeatures(access.user.organization_id)).aiReplies) return NextResponse.json({ error: 'Reply settings require Maia AI.' }, { status: 403 });
+      if (access.row.conversation.externalParticipantId === 'studio-sms-review') return NextResponse.json({ error: 'Assign the shared SMS conversation before enabling Maia replies.' }, { status: 409 });
+    }
     if (access.row.artist.requiresSupervisorApproval && aiMode !== 'DRAFT' && aiMode !== 'DEFAULT') return NextResponse.json({ error: 'Owner approval is required; automatic replies are disabled for this artist.' }, { status: 403 });
     if (access.row.conversation.channel === 'WEBSITE' && aiMode !== 'DRAFT') return NextResponse.json({error:'Website requests remain in Draft mode.'},{status:409});
     if (!aiMode) return NextResponse.json({ error: 'Choose a reply mode.' }, { status: 400 });
-    await db.transaction(async tx => {
-      await tx.update(conversations).set({ aiReplyMode: aiMode === 'DEFAULT' ? null : aiMode, inboundVersion: sql`${conversations.inboundVersion} + 1`, updatedAt: new Date() }).where(and(eq(conversations.id, id), eq(conversations.organizationId, access.user.organization_id)));
+    const changed = await db.transaction(async tx => {
+      const [updated] = await tx.update(conversations).set({
+        aiReplyMode: aiMode === 'DEFAULT' ? null : aiMode,
+        inboundVersion: sql`${conversations.inboundVersion} + 1`,
+        updatedAt: new Date(),
+        ...(enableAi ? { aiEnabled: true, humanTakeoverAt: null, humanTakeoverByUserId: null } : {}),
+      }).where(and(
+        eq(conversations.id, id),
+        eq(conversations.organizationId, access.user.organization_id),
+        ...(enableAi ? [sql`${conversations.status} <> 'CLOSED'`] : []),
+      )).returning({ id: conversations.id });
+      if (!updated) return false;
       await tx.update(automationJobs).set({ status: 'CANCELLED', completedAt: new Date(), lastErrorCode: 'REPLY_MODE_CHANGED' }).where(and(eq(automationJobs.organizationId, access.user.organization_id), eq(automationJobs.conversationId, id), eq(automationJobs.type, 'AI_RESPONSE'), inArray(automationJobs.status, ['PENDING', 'RETRY', 'PROCESSING'])));
-      await tx.insert(conversationEvents).values({ organizationId: access.user.organization_id, conversationId: id, userId: access.user.id, action: 'AI_REPLY_MODE_CHANGED', details: { aiMode, scope: 'conversation' } });
+      await tx.insert(conversationEvents).values({ organizationId: access.user.organization_id, conversationId: id, userId: access.user.id, action: 'AI_REPLY_MODE_CHANGED', details: { aiMode, scope: 'conversation', ...(enableAi ? { aiEnabled: true } : {}) } });
+      return true;
     });
+    if (!changed) return NextResponse.json({ error: 'Reopen the conversation before choosing a reply mode.' }, { status: 409 });
     return NextResponse.json({ aiMode });
   }
   const before = access.row.conversation;

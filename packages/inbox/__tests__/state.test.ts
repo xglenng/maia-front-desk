@@ -58,7 +58,8 @@ test("human replies remain available with AI on and invalidate stale automation"
   assert.match(source, /inboundVersion: sql/);
   assert.doesNotMatch(source, /aiEnabled: false/);
   const page = readFileSync("app/inbox/page.tsx", "utf8");
-  assert.match(page, /role="switch" aria-checked/);
+  assert.match(page, /aria-label="Reply mode for this conversation"/);
+  assert.match(page, /aria-pressed=\{current === mode\}/);
   assert.doesNotMatch(page, /Take over to send a manual reply/);
 });
 

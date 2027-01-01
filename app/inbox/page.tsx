@@ -273,11 +273,11 @@ export default function InboxPage() {
 
   useEffect(() => { setQuoteService(""); setQuotePrice(""); setQuoteDuration(""); setSquareBookingId(""); setSchedulingNotice(null); setError(null); setDraftNotice(''); setInlineDraft(null); }, [selectedId]);
 
-  async function changeReplyMode(aiMode: string) {
+  async function changeReplyMode(aiMode: "DRAFT" | "ASSISTED" | "DEFAULT") {
     if (!selectedId || working) return;
     setWorking(true);
     try {
-      await json(await fetch(`/api/inbox/${selectedId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'SET_REPLY_MODE', aiMode }) }));
+      await json(await fetch(`/api/inbox/${selectedId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'SET_REPLY_MODE', aiMode, enableAi: true }) }));
       setDraft(''); setInlineDraft(null);
       await Promise.all([loadDetail(selectedId, false), loadList()]); setError(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to change reply mode'); }
@@ -510,12 +510,39 @@ export default function InboxPage() {
             <div className="chat-person" style={{borderLeft:`4px solid ${artistColor(detail.artist.id,detail.artist.calendarColor)}`,paddingLeft:12}}><span className="thread-avatar large">{initials(detail.client.name)}</span><div><h2>{detail.client.name}</h2><p>{detail.conversation.channel === "SMS" ? detail.client.phone ?? "No phone" : detail.conversation.channel === 'WEBSITE' ? 'Website request' : `${detail.conversation.channel} · ${detail.conversation.externalParticipantId ?? "Unknown sender"}`} · {detail.artist.displayName}</p></div></div>
             <div className="chat-actions">
               <span className={`mode-badge ${detail.conversation.mode.toLowerCase()}`}>{detail.conversation.status === "BOOKING_LINKED" ? "Booked" : detail.conversation.status === "QUOTE_APPROVED" ? "Estimate approved" : detail.conversation.status === "AWAITING_QUOTE" ? "Awaiting quote" : detail.conversation.mode === "AI" ? !features?.aiReplies ? "Studio reply" : detail.conversation.replyMode === 'DRAFT' ? 'AI drafting' : "AI responding" : detail.conversation.mode === "HUMAN" ? "AI off" : "Closed"}</span>
-              <details className="conversation-options" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}><summary aria-label="Conversation settings" title="Conversation settings"><UiIcon name="settings" /></summary><div className="conversation-options-panel">              {features?.aiReplies&&detail.conversation.mode !== "CLOSED" && <button role="switch" aria-checked={detail.conversation.aiEnabled} aria-label="AI assistance for this conversation" disabled={working} onClick={() => action(detail.conversation.aiEnabled ? "TAKE_OVER" : "RETURN_TO_AI")} className="ai-assistance-toggle"><span>AI assistance</span><span className="ai-assistance-toggle-track" aria-hidden="true"><span /></span><span className="reply-sr-only">{detail.conversation.aiEnabled ? 'On' : 'Off'}</span></button>}{features?.aiReplies ? (
-                <p className="draft-mode-note">{detail.conversation.aiEnabled ? 'AI assistance is enabled.' : 'AI assistance is paused. You can still generate a draft manually.'}</p>
-              ) : (
-                <p className="draft-mode-note">{features ? <>Draft and automatic replies require Maia AI. <a href="/settings/billing">View plans</a></> : 'Checking Maia AI availability…'}</p>
-              )}
-              {features?.aiReplies&&<label className="reply-mode-label">When AI assistance is enabled<select aria-label="Conversation reply mode" value={detail.conversation.aiReplyMode || 'DEFAULT'} disabled={working || detail.artist.requiresSupervisorApproval || detail.conversation.channel === 'WEBSITE'} onChange={event => changeReplyMode(event.target.value)}><option value="DEFAULT">Use artist default</option><option value="ASSISTED">Send automatically</option><option value="DRAFT">Draft only · review before sending</option></select></label>}
+              <details className="conversation-options" onKeyDown={event => {
+                if (event.key === 'Escape') {
+                  event.currentTarget.open = false;
+                  event.currentTarget.querySelector('summary')?.focus();
+                }
+              }}>
+                <summary aria-label="Conversation reply mode and actions">Reply mode <span aria-hidden="true">⌄</span></summary>
+                <div className="conversation-options-panel">
+                  {features?.aiReplies && detail.conversation.mode !== 'CLOSED' ? (
+                    <div className="quick-reply-modes" role="group" aria-label="Reply mode for this conversation">
+                      {([
+                        { mode: 'DRAFT', label: 'Draft' },
+                        { mode: 'ASSISTED', label: 'Auto' },
+                        { mode: 'OFF', label: 'Off' },
+                      ] as const).map(({ mode, label }) => {
+                        const current = !detail.conversation.aiEnabled ? 'OFF' : detail.conversation.replyMode === 'DRAFT' ? 'DRAFT' : 'ASSISTED';
+                        const cannotEnable = detail.conversation.externalParticipantId === 'studio-sms-review';
+                        const cannotAuto = detail.artist.requiresSupervisorApproval || detail.conversation.channel === 'WEBSITE';
+                        return <button key={mode} type="button" aria-pressed={current === mode}
+                          disabled={working || (mode !== 'OFF' && cannotEnable) || (mode === 'ASSISTED' && cannotAuto)}
+                          onClick={() => {
+                            if (current === mode) return;
+                            if (mode === 'OFF') void action('TAKE_OVER');
+                            else void changeReplyMode(mode);
+                          }}>{label}</button>;
+                      })}
+                    </div>
+                  ) : !features?.aiReplies && (
+                    <p className="draft-mode-note">{features ? <>Draft and automatic replies require Maia AI. <a href="/settings/billing">View plans</a></> : 'Checking Maia AI availability…'}</p>
+                  )}
+                  {features?.aiReplies && detail.conversation.aiEnabled && detail.conversation.mode !== 'CLOSED' && detail.conversation.channel !== 'WEBSITE' && detail.conversation.externalParticipantId !== 'studio-sms-review' && detail.conversation.aiReplyMode && (
+                    <button type="button" className="plain-btn" disabled={working} onClick={() => void changeReplyMode('DEFAULT')}>Use artist default</button>
+                  )}
               {detail.quote?.action === "QUOTE_AI_SCHEDULING" && <button disabled={working} className="plain-btn" onClick={() => quoteScheduling("MANUAL_SCHEDULE")}>Book manually</button>}
                 {features?.aiReplies && <p className="draft-mode-note">{detail.artist.requiresSupervisorApproval ? 'Owner approval required. Automatic replies are disabled.' : 'Applies only to this conversation.'} Artist default: {detail.artist.aiMode === 'DRAFT' ? 'Draft only · review before sending' : 'Send automatically'}.</p>}
               {detail.conversation.mode === "CLOSED" ? <button disabled={working} onClick={() => action("REOPEN")} className="plain-btn">Reopen</button> : <button disabled={working} onClick={() => action("CLOSE")} className="plain-btn">Close conversation</button>}
