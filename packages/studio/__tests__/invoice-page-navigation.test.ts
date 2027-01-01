@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {hasStudioSidebar} from '../../../components/studio-sidebar-paths';
+import {hasStudioSidebar,isStudioMorePage} from '../../../components/studio-sidebar-paths';
 // Next supplies the automatic JSX runtime and CSS handling; mirror those boundaries for server-render regression checks.
 (globalThis as typeof globalThis & {React:typeof React}).React=React;
 const cssLoader=require.extensions['.css'];
@@ -33,4 +33,23 @@ test('confirmed invoice setup keeps the shared app chrome visible',()=>{
  const html=renderToStaticMarkup(React.createElement(InvoicePaymentIntro,{loading:false,error:'',retry:()=>{}}));
  assert.match(html,/Set up payments/);
  assert.doesNotMatch(html,/class="flow-surface"/);
+});
+
+for(const path of ['/checkout','/inbox','/items','/transactions']) {
+ test(`${path} retains shared navigation and highlights its current link`,()=>{
+  assert.equal(hasStudioSidebar(path),true);
+  assert.equal(hasStudioSidebar(path+'/details'),true);
+  assert.equal(hasStudioSidebar(path+'-public'),false);
+  const html=renderToStaticMarkup(React.createElement(StudioSidebar,{owner:true,artistId:'synthetic',artist:{displayName:'Synthetic',aiMode:'DRAFT'},organizationName:'Synthetic Studio',artists:[],loading:false,aiReplies:true,path,onArtistChange:()=>{}}));
+  const links=Array.from(html.matchAll(/<a [^>]+>/g),match=>match[0]);
+  const active=links.filter(link=>link.includes('aria-current="page"'));
+  assert.equal(active.length,1);
+  assert.ok(active[0].includes(`href="${path}`));
+  assert.match(html,/Draft mode/);
+ });
+}
+
+test('primary mobile destinations do not also highlight More',()=>{
+ for(const path of ['/checkout','/checkout/details','/inbox','/inbox/details'])assert.equal(isStudioMorePage(path),false,path);
+ for(const path of ['/items','/transactions','/invoices','/settings/payments'])assert.equal(isStudioMorePage(path),true,path);
 });

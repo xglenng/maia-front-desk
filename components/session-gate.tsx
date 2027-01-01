@@ -3,7 +3,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import { usePathname } from 'next/navigation';
 import {studioAccessMessage,readOnlyStudioPage,setupPage,type StudioAccess} from '@/packages/billing/access-policy';
 import UiIcon from './ui-icon';
-import { hasStudioSidebar } from './studio-sidebar-paths';
+import { hasStudioSidebar, isStudioMorePage } from './studio-sidebar-paths';
 import {setupLoginHref} from '@/packages/auth/setup-return';
 import SetupReturn from './setup-return';
 import './session-gate.css';
@@ -252,7 +252,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       <a href="/checkout" aria-current={path==='/checkout'?'page':undefined}><UiIcon name="checkout"/>Checkout</a>
       <a href="/inbox" aria-current={path==='/inbox'?'page':undefined}><UiIcon name="inbox"/>Inbox</a>
       <a href="/?view=Clients" aria-current={path==='/'&&dashboardView==='Clients'?'page':undefined}><UiIcon name="clients"/>Clients</a>
-      <a href="/more" aria-current={path==='/more'||path==='/help'||path==='/items'||hasStudioSidebar(path)?'page':undefined}><UiIcon name="more"/>More</a>
+      <a href="/more" aria-current={path==='/more'||path==='/help'||isStudioMorePage(path)?'page':undefined}><UiIcon name="more"/>More</a>
     </nav>
     <Fragment key={pageRefresh.generation}>{children}</Fragment>
     <SetupReturn path={path} user={user} />

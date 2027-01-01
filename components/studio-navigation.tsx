@@ -71,14 +71,16 @@ export function StudioSidebar({
             return <button type="button" key={label} aria-label={label} title={label} aria-current={view === label ? 'page' : undefined} className={view === label ? 'nav-item active' : 'nav-item'} onClick={() => onViewChange(label)}>{content}</button>;
           }
           const target = label !== 'Inbox' && artistId ? `${href}${href.includes('?') ? '&' : '?'}artistId=${encodeURIComponent(artistId)}` : href;
-          return <a key={label} href={target} className="nav-item" aria-label={label} title={label}>
+          const active = path === href.split('?')[0] && (label !== 'Calendar' || view === 'Calendar');
+          return <a key={label} href={target} className={active ? 'nav-item active' : 'nav-item'} aria-current={active ? 'page' : undefined} aria-label={label} title={label}>
             {content}{label === 'Inbox' && unread > 0 && <span className="nav-badge">{unread}</span>}
           </a>;
         })}
       </nav>
       <div className="sidebar-bottom">
         {studioUtilityLinks(owner, artistId).map(({ label, icon, href }) => {
-          const active = (href === '/settings' || href === '/waivers' || href === '/invoices') && (path === href || path.startsWith(href + '/'));
+          const base = href.split('?')[0];
+          const active = path === base || path.startsWith(base + '/');
           return <a key={href} href={href} aria-label={label} title={label} aria-current={active ? 'page' : undefined} className={active ? 'nav-item active' : 'nav-item'}>
             <span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{label}</span>
           </a>;

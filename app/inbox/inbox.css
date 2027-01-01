@@ -48,7 +48,7 @@
 /* Shared white workspace and quiet controls. */
 .inbox-page{background:#fff}.inbox-page h1{font-family:Arial,sans-serif!important;letter-spacing:-.04em}.search-box{border-radius:999px!important;background:#fff!important}.thread-artist{display:flex;align-items:center;gap:6px}.thread-button{border-radius:0}.thread-artist .artist-dot{width:8px;height:8px}.message-stream{background:#fff!important}
 @media(max-width:700px){.inbox-grid{height:calc(100dvh - 260px)!important;min-height:360px}.inbox-page{padding-bottom:12px!important}.inbox-page h1{font-size:32px!important}}
-@media(max-width:700px){body:has(.conversation-open) .mobile-nav{display:none}body:has(.conversation-open){padding-bottom:0}.conversation-open .inbox-grid{height:auto!important;min-height:0}.conversation-open{padding-bottom:env(safe-area-inset-bottom)!important}}
+@media(max-width:700px){.conversation-open .inbox-grid{height:auto!important;min-height:0}.conversation-open{padding-bottom:env(safe-area-inset-bottom)!important}}
 
 /* Setup notices must never consume the conversation's flexible height. */
 .inbox-page > .inbox-setup-shortcut, .inbox-page > .inbox-setup-shortcuts { flex: 0 0 auto; }
@@ -174,3 +174,7 @@ html[data-theme=dark] .reply-modal:modal{filter:invert(1) hue-rotate(180deg)}
 @keyframes reply-draft-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.reply-draft-spinner{animation:none}}
 .reply-options-menu{max-height:min(60dvh,360px);overflow-y:auto;box-sizing:border-box}
+
+/* Keep shared navigation reachable without covering the mobile conversation composer. */
+@media(max-width:700px){.conversation-open{bottom:calc(67px + max(8px,env(safe-area-inset-bottom,0px)));height:auto;padding-bottom:0!important}}
+@media(min-width:701px) and (max-width:900px){.studio-sidebar-content .conversation-open{left:64px}}
