@@ -19,7 +19,6 @@ export default function More() {
     ...studioLinks.filter(link => !firstRoutes.includes(link.href) && link.href !== '/onboarding'),
     { label: 'My services & pricing', href: '/settings/services', icon: 'services' },
     ...(owner ? [
-      { label: 'Banking', href: '/banking', icon: 'bank' } as const,
       { label: 'Team & invitations', href: '/settings/team', icon: 'clients' } as const,
     ] : []),
     { label: 'Help & support', href: '/help', icon: 'help' },

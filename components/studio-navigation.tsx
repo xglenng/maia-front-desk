@@ -13,6 +13,7 @@ export function studioUtilityLinks(owner: boolean, artistId?: string): { label: 
   const artist = artistId === undefined ? '' : `?artistId=${encodeURIComponent(artistId)}`;
   const links: { label: string; icon: IconName; href: string }[] = [
     { label: 'Transactions', icon: 'card', href: '/transactions' },
+    ...(owner ? [{ label: 'Banking', icon: 'bank', href: '/banking' } as const] : []),
     { label: 'Invoices', icon: 'document', href: '/invoices' },
     { label: 'Checkout', icon: 'checkout', href: `/checkout${artist}` },
     { label: 'Items & services', icon: 'more', href: `/items${artist}` },
