@@ -27,6 +27,18 @@ export default function AssistantSettings() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [backToInbox, setBackToInbox] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('from') !== 'inbox') return;
+    const returnParams = new URLSearchParams({ restore: 'assistant' });
+    const conversationId = params.get('conversationId');
+    if (conversationId && /^[0-9a-f-]{36}$/i.test(conversationId)) returnParams.set('conversationId', conversationId);
+    const filter = params.get('filter');
+    if (filter) returnParams.set('filter', filter);
+    setBackToInbox(`/inbox?${returnParams}`);
+  }, []);
 
   useEffect(() => {
     if (!owner) return;
@@ -72,7 +84,7 @@ export default function AssistantSettings() {
 
   return (
     <main className={styles.page}>
-      <a href="/settings">← Settings</a>
+      <a href={backToInbox ?? "/settings"}>← {backToInbox ? "Inbox" : "Settings"}</a>
       <h1>AI assistant</h1>
       <p>Choose how Maia replies and how it sounds when helping your clients.</p>
       {!owner && user && <p>Only studio owners can change these settings.</p>}

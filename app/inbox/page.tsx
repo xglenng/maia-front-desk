@@ -102,6 +102,15 @@ export default function InboxPage() {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
+  const inboxSearchKey = `maia:assistant-return-search:${session?.organization_id ?? ''}`;
+  useEffect(() => {
+    if (!session?.organization_id) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('restore') !== 'assistant') return;
+    const savedFilter = conversationFilters.find(option => option.value === params.get('filter'));
+    if (savedFilter) setFilter(savedFilter.value);
+    try { setSearch(window.sessionStorage.getItem(inboxSearchKey) ?? ''); } catch {}
+  }, [inboxSearchKey, session?.organization_id]);
   const [draft, setDraft] = useState("");
   const [inlineDraft, setInlineDraft] = useState<{ id: string; body: string } | null>(null);
   useEffect(() => {
@@ -435,7 +444,13 @@ export default function InboxPage() {
         <p>One inbox for website requests, SMS, Instagram, and Facebook conversations.</p>
       </div>
       {session?.role === 'OWNER' && (
-        <a href="/settings/assistant" className="inbox-assistant-settings">
+        <a href={`/settings/assistant?${new URLSearchParams({
+          from: 'inbox',
+          filter,
+          ...(selectedId ? { conversationId: selectedId } : {}),
+        })}`} className="inbox-assistant-settings" onClick={() => {
+          try { window.sessionStorage.setItem(inboxSearchKey, search); } catch {}
+        }}>
           <UiIcon name="settings" /> AI assistant settings
         </a>
       )}
