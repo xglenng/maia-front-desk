@@ -176,7 +176,7 @@ export default function A2pRegistrationPage({embedded=false,includeBusinessSetup
     if (res.ok) await load();
   }
 
-  return <Container style={{ maxWidth: 900, margin: "0 auto", padding: embedded ? "0" : "40px 20px 80px", fontFamily: "Arial, sans-serif", color: "#181716" }}>
+  return <Container style={{ maxWidth: 900, margin: "0 auto", padding: embedded ? "0" : "40px 20px 80px", fontFamily: "var(--maia-app-font, Arial, sans-serif)", color: "#181716" }}>
     {!embedded&&<><a href="/settings/sms" style={{ color: "#8f2f22" }}>← SMS setup</a> · </>}<a href="/compliance" style={{ color: "#8f2f22" }}>Legal-page setup</a>
     <Heading style={{ marginBottom: 6 }}>A2P campaign registration</Heading>
     <p style={{ color: "#77736e", lineHeight: 1.5 }}>Prepare each studio&apos;s SMS campaign for carrier review. Complete legal-page setup before submitting this form.</p>

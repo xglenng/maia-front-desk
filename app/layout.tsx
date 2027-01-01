@@ -30,7 +30,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             href={startupImage(screen, orientation)} media={startupMedia(screen, orientation)} />
         ))}
       </head>
-      <body style={{ margin: 0, fontFamily: "Arial, sans-serif", background: "transparent" }}>
+      <body style={{ margin: 0, fontFamily: "var(--maia-app-font, Arial, sans-serif)", background: "transparent" }}>
         <ThemeSync />
         <SessionGate><PlanFeatures><StudioPageNavigation>{children}</StudioPageNavigation></PlanFeatures></SessionGate>
       </body>

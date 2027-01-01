@@ -105,7 +105,7 @@ export default function TwilioSetupPage({embedded=false,onArtistChange}:{embedde
     if (res.ok) { await loadPorts(artistId); await status(artistId); }
   }
 
-  return <Container style={{ maxWidth: 920, margin: "0 auto", padding: embedded ? "0" : "40px 20px 80px", fontFamily: "Arial, sans-serif", color: "#181716" }}>
+  return <Container style={{ maxWidth: 920, margin: "0 auto", padding: embedded ? "0" : "40px 20px 80px", fontFamily: "var(--maia-app-font, Arial, sans-serif)", color: "#181716" }}>
     {!embedded&&<p><a href="/settings/sms">← SMS setup</a></p>}
     <Heading>Twilio phone setup</Heading>
     <p>New artists start with a toll-free business number. Local number purchase will be available later. Existing numbers stay unchanged.</p>

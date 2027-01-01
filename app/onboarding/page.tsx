@@ -91,7 +91,7 @@ export default function OnboardingPage() {
 
   if(websiteMode===null)return <p role="status">Loading studio setup…</p>;
   if(websiteMode&&user.role==='OWNER')return <WebsiteSetup/>;
-  return <main className={styles.page} style={{ maxWidth: 980, margin: "0 auto", padding: "38px 20px 80px", color: "#181716", fontFamily: "Arial, sans-serif" }}>
+  return <main className={styles.page} style={{ maxWidth: 980, margin: "0 auto", padding: "38px 20px 80px", color: "#181716", fontFamily: "var(--maia-app-font, Arial, sans-serif)" }}>
     <p><a href="/settings" style={{ color: "#8f2f22" }}>← Settings</a></p>
     <div className={styles.intro} style={{ display: "flex", justifyContent: "space-between", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
       <div><p style={{ margin: 0, color: "#8f2f22", fontWeight: 700, fontSize: 12, textTransform: "uppercase", letterSpacing: 1 }}>Studio setup</p><h1 style={{ margin: "7px 0" }}>Get Maia ready</h1><p style={{ maxWidth: 650, color: "#6f6b66", lineHeight: 1.55 }}>Follow the guided steps to set up your studio. Set up your calendar, connect the channels you need, and review what’s ready. You can return to any step later.</p></div>

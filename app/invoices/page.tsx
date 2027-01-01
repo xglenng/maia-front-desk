@@ -534,7 +534,8 @@ export default function Invoices() {
       }
     }
   }
-  if(!selected&&!creating&&!paymentsReady&&!rows.length)return <InvoicePaymentIntro loading={loading} error={error} retry={()=>void load().catch(e=>setError(e.message))}/>;
+  if(!selected&&!creating&&loading&&!rows.length)return <main className="checkout-page invoice-page" aria-busy="true"><h1>Invoices</h1><p role="status">Loading invoices…</p></main>;
+  if(!selected&&!creating&&paymentsReady===false&&!rows.length&&!error)return <InvoicePaymentIntro loading={loading} error={error} retry={()=>void load().catch(e=>setError(e.message))}/>;
   return (
     <main
       className={`checkout-page invoice-page ${creating ? "invoice-editing" : ""}`}

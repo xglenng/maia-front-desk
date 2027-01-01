@@ -3,7 +3,7 @@
 .native-preview{margin:16px 0;padding:20px;background:#f7f5f2;border-radius:12px;overflow-wrap:anywhere;}
 
 /* Keep the consent workspace consistent with the studio settings interface. */
-.waiver-admin { font-family:Arial,Helvetica,sans-serif; }
+.waiver-admin { font-family:var(--maia-app-font,Arial,Helvetica,sans-serif); }
 .waiver-admin *, .waiver-admin *::before, .waiver-admin *::after { box-sizing:border-box; }
 .waiver-admin header>a { color:var(--ink); }
 .waiver-admin h1 { letter-spacing:-1.2px; margin:24px 0 12px; }

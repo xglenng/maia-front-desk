@@ -1,5 +1,5 @@
 /* Shared Maia interface: bold typography, white surfaces and touch-sized controls. */
-:root{--maia-ink:#111;--maia-muted:#64686b;--maia-line:#e4e5e6;--maia-soft:#f3f3f3}
+:root{--maia-ui-font:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--maia-ink:#111;--maia-muted:#64686b;--maia-line:#e4e5e6;--maia-soft:#f3f3f3}
 /* Appearance: the dark theme inverts the rendered light UI so every surface, form control, dialog and badge
    keeps its tested contrast. Media is flipped back so photos and artist colours look natural. */
 html{background:#fff}
@@ -27,6 +27,7 @@ button{cursor:pointer}button:disabled{cursor:default;opacity:.5}a{color:inherit}
 @media(max-width:700px){.catalog-settings input,.catalog-settings select,.catalog-settings textarea{font-size:16px!important}.catalog-settings form>div{max-width:100%;flex-wrap:wrap}.catalog-settings h1{overflow-wrap:anywhere}}
 
 /* Stronger hierarchy for signed-in app controls; public studio designs keep their own typography. */
-body:has(.session-bar){font-weight:500}
-body:has(.session-bar) :is(button,summary,label,th){font-weight:600}
-body:has(.session-bar) :is(input,select,textarea){font-weight:500}
+body:has(.session-bar){--maia-app-font:var(--maia-ui-font);font-weight:500}
+body:has(.session-bar) :is(button,summary,label,th){font-family:var(--maia-ui-font);font-weight:600;letter-spacing:-.015em}
+body:has(.session-bar) :is(input,select,textarea){font-family:var(--maia-ui-font);font-weight:600}
+body:has(.session-bar) :is(nav a,.sidebar a){font-weight:600}

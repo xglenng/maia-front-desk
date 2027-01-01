@@ -50,7 +50,7 @@ export default function CompliancePage() {
   const hosted = Boolean(profile && profile.websiteUrl.replace(/\/$/, "") === hostedWebsiteUrl);
   const legalReady = Boolean(profile?.privacyPolicyUrl && profile?.termsUrl);
 
-  return <main style={{ minHeight: "100vh", background: "#f7f5f2", color: "#181716", padding: "44px 20px", fontFamily: "Arial, sans-serif" }}><div style={{ maxWidth: 980, margin: "0 auto" }}>
+  return <main style={{ minHeight: "100vh", background: "#f7f5f2", color: "#181716", padding: "44px 20px", fontFamily: "var(--maia-app-font, Arial, sans-serif)" }}><div style={{ maxWidth: 980, margin: "0 auto" }}>
     <p style={{ margin: 0, color: "#8f2f22", fontSize: 12, fontWeight: 800, letterSpacing: 1.2, textTransform: "uppercase" }}>Maia compliance</p>
     <h1 style={{ fontSize: 38, margin: "8px 0" }}>SMS Compliance Setup</h1>
     <p style={{ color: "#6f6a64", lineHeight: 1.6 }}>Create the business identity, legal pages, and verifiable SMS opt-in surface used for A2P registration.</p>
@@ -104,7 +104,7 @@ export default function CompliancePage() {
     </section>}
 
     {message && <div style={{ ...card, borderColor: "#cfc8c1" }}>{message}</div>}
-    {preview && <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", padding: 24, zIndex: 50, overflow: "auto" }} onClick={()=>setPreview(null)}><article onClick={e=>e.stopPropagation()} style={{ maxWidth: 820, margin: "30px auto", background: "white", borderRadius: 16, padding: 32 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 20, alignItems: "center" }}><h2 style={{ margin: 0 }}>{preview.title} preview</h2><button onClick={()=>setPreview(null)} style={secondary}>Close</button></div><pre style={{ whiteSpace: "pre-wrap", fontFamily: "Arial, sans-serif", lineHeight: 1.65, marginTop: 24 }}>{preview.content}</pre></article></div>}
+    {preview && <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", padding: 24, zIndex: 50, overflow: "auto" }} onClick={()=>setPreview(null)}><article onClick={e=>e.stopPropagation()} style={{ maxWidth: 820, margin: "30px auto", background: "white", borderRadius: 16, padding: 32 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 20, alignItems: "center" }}><h2 style={{ margin: 0 }}>{preview.title} preview</h2><button onClick={()=>setPreview(null)} style={secondary}>Close</button></div><pre style={{ whiteSpace: "pre-wrap", fontFamily: "var(--maia-app-font, Arial, sans-serif)", lineHeight: 1.65, marginTop: 24 }}>{preview.content}</pre></article></div>}
   </div></main>;
 }
 
