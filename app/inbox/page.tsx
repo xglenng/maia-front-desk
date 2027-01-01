@@ -394,7 +394,18 @@ export default function InboxPage() {
 
   const reviewingDraft = Boolean(detail?.conversation.replyMode === 'DRAFT' && detail.draft && !manualComposerOpen);
   const replyBody = reviewingDraft ? inlineDraft?.id === detail?.draft?.id ? inlineDraft!.body : detail?.draft?.body || '' : draft;
-  useEffect(()=>{const editor=manualReplyRef.current;if(!editor)return;const resize=()=>{editor.style.height='auto';editor.style.height=Math.min(Math.max(editor.scrollHeight,120),Math.max(140,Math.min(320,window.innerHeight*.32)))+'px';};resize();window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize);},[replyBody,selectedId,reviewingDraft]);
+  useEffect(() => {
+    const editor = manualReplyRef.current;
+    if (!editor) return;
+    const resize = () => {
+      editor.style.height = 'auto';
+      const { minHeight, maxHeight } = window.getComputedStyle(editor);
+      editor.style.height = `${Math.min(Math.max(editor.scrollHeight + 2, parseFloat(minHeight)), parseFloat(maxHeight))}px`;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [replyBody, selectedId, reviewingDraft]);
   const hasUnbookedEstimate = Boolean(detail?.quote && ['QUOTE_APPROVED', 'QUOTE_AI_SCHEDULING'].includes(detail.quote.action));
   const estimateLabel = detail?.booking?.status==='CONFIRMED' ? 'Confirmed' : detail?.booking?.status==='PAYMENT_PENDING' ? 'Awaiting deposit' : !hasUnbookedEstimate ? 'Appointment linked' : detail?.estimateProgress.status === 'ACCEPTED' ? 'Accepted' : detail?.estimateProgress.status === 'AWAITING_ACCEPTANCE' ? 'Awaiting acceptance' : 'Not sent';
   const datesBlockReason = requiresReview ? 'A studio owner must review scheduling.' : detail?.conversation.replyMode !== 'DRAFT' ? 'Select draft mode to prepare dates.' : !hasUnbookedEstimate ? detail?.booking ? 'This request already has an appointment.' : 'Save and send an estimate first.' : detail?.estimateProgress.status !== 'ACCEPTED' ? 'The client must accept the sent estimate before dates can be offered.' : null;
@@ -530,7 +541,7 @@ export default function InboxPage() {
                     <span>Saving an estimate does not send a message.</span>
                   </div></details>
                   <div className="reply-input-shell">
-                  <textarea id="reply-editor" ref={manualReplyRef} aria-label={reviewingDraft ? 'Edit Maia draft' : 'Reply as the studio'} value={replyBody} onChange={event => { if (reviewingDraft && detail.draft) setInlineDraft({ id: detail.draft.id, body: event.target.value }); else { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); } }} rows={5} placeholder={requiresReview ? 'Generate a draft to submit for owner review…' : 'Reply as the studio…'} maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason) || (requiresReview && !reviewingDraft)} />
+                  <textarea id="reply-editor" ref={manualReplyRef} aria-label={reviewingDraft ? 'Edit Maia draft' : 'Reply as the studio'} value={replyBody} onChange={event => { if (reviewingDraft && detail.draft) setInlineDraft({ id: detail.draft.id, body: event.target.value }); else { setDraft(event.target.value); if (!event.target.value.trim()) setEstimateRevisionId(null); } }} rows={1} placeholder={requiresReview ? 'Generate a draft to submit for owner review…' : 'Reply as the studio…'} maxLength={1600} disabled={working || Boolean(detail.smsReplyBlockReason) || (requiresReview && !reviewingDraft)} />
                     <div className="reply-inline-actions">{features?.aiReplies&&detail.conversation.replyMode === 'DRAFT' && <button aria-busy={draftAction==='generate'} className="reply-draft-icon" aria-label={draftAction === 'generate' ? 'Preparing draft' : reviewingDraft ? 'Regenerate draft' : 'Draft reply'} type="button" disabled={working} title="Draft a reply to the latest unanswered client message" onClick={() => manageDraft()}>{draftAction==='generate'&&<span className="reply-draft-spinner" aria-hidden="true"/>}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 12-12 4 4L8 24M13 11l4 4M5 3v4M3 5h4M18 1v4M16 3h4M21 17v4M19 19h4" transform="translate(0 -2)"/></svg></button>}<button type="submit" className="reply-send-icon" aria-label={working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`} title={working && !draftAction ? 'Saving…' : requiresReview ? 'Save for review' : `Send ${detail.conversation.channel === 'SMS' ? 'SMS' : 'reply'}`} disabled={detail.conversation.channel === 'WEBSITE' || working || !replyBody.trim() || Boolean(detail.smsReplyBlockReason) || (requiresReview && (!reviewingDraft || inlineDraft?.id !== detail.draft?.id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div>
                   </div>
                   <p className="reply-character-count">{detail.smsReplyBlockReason ?? `${replyBody.length}/1600`}</p>
