@@ -2,6 +2,7 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import {studioAccessMessage,readOnlyStudioPage,setupPage,type StudioAccess} from '@/packages/billing/access-policy';
+import Link from 'next/link';
 import UiIcon from './ui-icon';
 import { hasStudioSidebar } from './studio-sidebar-paths';
 import {setupLoginHref} from '@/packages/auth/setup-return';
@@ -201,9 +202,9 @@ export default function SessionGate({ children }: { children: ReactNode }) {
   if(access&&access.state!=='ready'&&!(access.readOnly&&readOnlyStudioPage(path)))return <SessionContext.Provider value={user}><main className="trial-setup-shell"><header className="trial-setup-header"><a href="/settings/billing" className="trial-setup-brand">Maia</a><div className="trial-setup-account"><span>{user.email}</span><button className="trial-signout" disabled={signingOut} onClick={()=>void signOut()}><UiIcon name="logout" />{signingOut?'Signing out…':'Sign out'}</button></div></header>{signOutError&&<p role="alert">{signOutError}</p>}<p role="status">{studioAccessMessage(access.state)}</p>{children}</main></SessionContext.Provider>;
   return <SessionContext.Provider value={user}><RefreshContext.Provider value={pageRefresh.registry}>
     <header className="session-bar">
-      <a href="/" className="session-brand" aria-label="Maia home"><img src={`${BRAND_ASSET_ROOT}/icon-48.png`} width={32} height={32} alt="" /> Maia</a>
+      <Link prefetch={false} href="/" className="session-brand" aria-label="Maia home"><img src={`${BRAND_ASSET_ROOT}/icon-48.png`} width={32} height={32} alt="" /> Maia</Link>
       <nav className="session-nav" aria-label="Quick navigation">
-        <a href="/" className="session-icon" aria-label="Dashboard" title="Dashboard"><UiIcon name="dashboard" /></a>
+        <Link prefetch={false} href="/" className="session-icon" aria-label="Dashboard" title="Dashboard"><UiIcon name="dashboard" /></Link>
         <details ref={notificationsRef} className="session-notifications" onKeyDown={closeOnEscape} onToggle={event=>{if(event.currentTarget.open){if(accountRef.current)accountRef.current.open=false;void loadNotifications();}}}>
           <summary className="session-icon" aria-label={`Notifications${unread?`, ${unread} unread`:''}`} title="Notifications"><UiIcon name="bell" />{unread>0&&<span className="session-notification-badge">{unread>99?'99+':unread}</span>}</summary>
           <section className="session-notifications-panel" aria-label="Notifications"><h2>Notifications</h2>
@@ -248,11 +249,11 @@ export default function SessionGate({ children }: { children: ReactNode }) {
     <div className="session-refresh-status" role="status" aria-live="polite">{pageRefresh.refreshing ? 'Refreshing page…' : ''}</div>
     {pageRefresh.error && <div className="session-refresh-error" role="alert"><span>{pageRefresh.error}</span><button type="button" onClick={() => void pageRefresh.refresh()}>Try again</button><button type="button" aria-label="Dismiss refresh error" onClick={pageRefresh.clearError}>✕</button></div>}
     <nav className="mobile-nav" aria-label="Main navigation">
-      <a href="/?view=Calendar" aria-current={path==='/'&&dashboardView==='Calendar'?'page':undefined}><UiIcon name="calendar"/>Calendar</a>
-      <a href="/checkout" aria-current={path==='/checkout'?'page':undefined}><UiIcon name="checkout"/>Checkout</a>
-      <a href="/inbox" aria-current={path==='/inbox'?'page':undefined}><UiIcon name="inbox"/>Inbox</a>
-      <a href="/?view=Clients" aria-current={path==='/'&&dashboardView==='Clients'?'page':undefined}><UiIcon name="clients"/>Clients</a>
-      <a href="/more" aria-current={path==='/more'||path==='/help'||(path!=='/checkout'&&hasStudioSidebar(path))?'page':undefined}><UiIcon name="more"/>More</a>
+      <Link prefetch={false} href="/?view=Calendar" aria-current={path==='/'&&dashboardView==='Calendar'?'page':undefined}><UiIcon name="calendar"/>Calendar</Link>
+      <Link prefetch={false} href="/checkout" aria-current={path==='/checkout'?'page':undefined}><UiIcon name="checkout"/>Checkout</Link>
+      <Link prefetch={false} href="/inbox" aria-current={path==='/inbox'?'page':undefined}><UiIcon name="inbox"/>Inbox</Link>
+      <Link prefetch={false} href="/?view=Clients" aria-current={path==='/'&&dashboardView==='Clients'?'page':undefined}><UiIcon name="clients"/>Clients</Link>
+      <Link prefetch={false} href="/more" aria-current={path==='/more'||path==='/help'||(path!=='/checkout'&&path!=='/inbox'&&hasStudioSidebar(path))?'page':undefined}><UiIcon name="more"/>More</Link>
     </nav>
     <Fragment key={pageRefresh.generation}>{children}</Fragment>
     <SetupReturn path={path} user={user} />

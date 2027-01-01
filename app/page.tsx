@@ -1,6 +1,7 @@
 "use client";
 
-import { CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from 'next/navigation';
 import {usePlanFeatures} from '@/components/plan-features';
 import { useSession } from "@/components/session-gate";
 import "./dashboard.css";
@@ -27,14 +28,19 @@ function formatDate(value: string) { return new Date(/^\d{4}-\d{2}-\d{2}$/.test(
 
 
 export default function Home() {
+  return <Suspense><HomeContent /></Suspense>;
+}
+
+function HomeContent() {
+  const searchParams = useSearchParams();
   const user = useSession();
   const [view, setCurrentView] = useState<"Overview" | "Calendar" | "Inbox" | "Clients">("Overview");
   function setView(next: "Overview" | "Calendar" | "Inbox" | "Clients") {
     setCurrentView(next); const url=new URL(window.location.href); if(next==='Overview')url.searchParams.delete('view');else url.searchParams.set('view',next); window.history.replaceState(null,'',url.pathname+url.search); window.dispatchEvent(new Event('maia-view'));
   }
-  useEffect(()=>{const next=new URLSearchParams(window.location.search).get('view');if(next==='Calendar'||next==='Clients')setCurrentView(next);},[]);
+  useEffect(()=>{const next=searchParams.get('view');setCurrentView(next==='Calendar'||next==='Clients'?next:'Overview');window.dispatchEvent(new Event('maia-view'));},[searchParams]);
   const [selectedArtistId, setSelectedArtistId] = useState('');
-  useEffect(()=>{const id=new URLSearchParams(window.location.search).get('artistId');if(id)setSelectedArtistId(id);},[]);
+  useEffect(()=>{const id=searchParams.get('artistId');if(id)setSelectedArtistId(id);},[searchParams]);
   useEffect(()=>{if(!selectedArtistId)return;const url=new URL(window.location.href);url.searchParams.set('artistId',selectedArtistId);window.history.replaceState(null,'',url.pathname+url.search);},[selectedArtistId]);
   const [artistOptions, setArtistOptions] = useState<DashboardData['artists']>([]);
   const [selectedDay, setSelectedDay] = useState(() => {
