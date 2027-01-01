@@ -97,7 +97,13 @@
  display:inline-block;width:18px;height:18px;min-height:18px;max-width:18px;
  padding:0;margin:0 8px 0 0;vertical-align:middle;accent-color:#111;flex-shrink:0;
 }
-.waiver-admin .live-workspace {display:grid;grid-template-columns:180px minmax(0,1fr) 210px;gap:16px;align-items:start;}
+.waiver-admin .live-builder { container-type:inline-size; }
+.waiver-admin .live-workspace {
+  display:grid;
+  grid-template-columns:minmax(170px, .8fr) minmax(0, 2.7fr) minmax(190px, .9fr);
+  gap:14px;
+  align-items:start;
+}
 .waiver-admin .live-workspace>* {min-width:0;}
 .waiver-admin .live-form.native-preview {margin:0;padding:24px;background:#fff;border:1px solid #ddd;border-radius:12px;min-width:0;}
 .waiver-admin .live-form-label {font-size:11px;color:#706b66;letter-spacing:.3px;margin-bottom:20px;}
@@ -122,9 +128,68 @@
 .waiver-admin .live-fixed-label {font-size:11px;color:#706b66;}
 .waiver-admin .live-signature .live-agreement {font-size:12px;font-weight:400;line-height:1.6;display:block;}
 .waiver-admin .live-submit {display:inline-block;background:#111;color:#fff;border-radius:999px;padding:12px 20px;font-size:14px;}
-@media(max-width:900px){.waiver-admin .live-workspace {grid-template-columns:180px minmax(0,1fr);}.waiver-admin .element-inspector {grid-column:2;position:static;}.waiver-admin .live-builder .element-palette {grid-row:1/3;}}
-@media(max-width:700px){.waiver-admin .live-workspace {grid-template-columns:minmax(0,1fr);}.waiver-admin .live-builder .element-palette {grid-row:auto;}.waiver-admin .element-inspector {grid-column:1;}.waiver-admin .live-form.native-preview {padding:16px;}.waiver-admin .live-builder .element-options {max-height:220px;}}
-.waiver-admin .element-options button {flex-shrink:0;min-height:62px;}
+@container (max-width: 950px) {
+  .waiver-admin .live-workspace { grid-template-columns:minmax(160px, 200px) minmax(0, 1fr); }
+  .waiver-admin .live-builder .element-palette { grid-row:1 / 3; }
+  .waiver-admin .element-inspector { grid-column:2; position:static; }
+}
+
+@container (max-width: 620px) {
+  .waiver-admin .live-workspace { grid-template-columns:minmax(0, 1fr); }
+  .waiver-admin .live-builder .element-palette { grid-row:auto; position:static; }
+  .waiver-admin .element-inspector { grid-column:1; }
+}
+
+.waiver-admin .live-builder .element-palette,
+.waiver-admin .live-builder .element-inspector { padding:14px; }
+.waiver-admin .live-builder .element-options { gap:4px; max-height:330px; padding:2px; }
+.waiver-admin .live-builder .element-options button {
+  display:grid;
+  grid-template-columns:26px minmax(0, 1fr) auto;
+  gap:7px;
+  flex-shrink:0;
+  min-height:44px;
+  padding:6px;
+}
+.waiver-admin .live-builder .element-icon { width:26px; height:26px; font-size:15px; }
+.waiver-admin .live-builder .element-options strong { overflow-wrap:anywhere; }
+.waiver-admin .live-builder .element-add { color:#59467c; }
+.waiver-admin .live-builder .element-no-results { padding:0 4px; font-size:13px; color:#56514d; }
+.waiver-admin .live-builder .live-form.native-preview { padding:clamp(12px, 2.4vw, 24px); }
+.waiver-admin .live-builder .live-form-label { margin-bottom:10px; font-size:12px; }
+.waiver-admin .live-builder .live-element { margin:6px -6px; padding:8px 6px; }
+.waiver-admin .live-builder .live-element-edit { right:9px; top:8px; }
+.waiver-admin .builder-branding { border-top:1px solid var(--line); margin-top:12px; padding-top:8px; }
+.waiver-admin .builder-branding summary { cursor:pointer; font-size:14px; font-weight:700; padding:8px 0; }
+.waiver-admin .builder-branding p { font-size:13px; line-height:1.5; color:#56514d; overflow-wrap:anywhere; }
+.waiver-admin .builder-branding .builder-logo-upload { padding:0; }
+.waiver-admin .builder-branding .builder-logo-file {
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:44px;
+  padding:8px;
+  border:1px solid #d8d1ca;
+  border-radius:8px;
+  background:#fff;
+  cursor:pointer;
+}
+.waiver-admin .builder-branding .builder-logo-file:focus-within { outline:2px solid #6750a4; outline-offset:2px; }
+.waiver-admin .builder-branding .builder-logo-file:has(input:disabled) { opacity:.5; cursor:default; }
+.waiver-admin .builder-branding .builder-logo-file input[type=file] {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  margin:0;
+  opacity:0;
+  cursor:inherit;
+}
+@container (max-width: 620px) {
+  .waiver-admin .live-builder .element-options { max-height:195px; }
+}
+.waiver-admin .builder-branding .builder-logo-upload button { width:100%; }
 .waiver-admin .live-form .native-question-list fieldset label {flex-direction:row;justify-content:flex-start;font-weight:400;}
 .waiver-admin .live-form .native-question-list fieldset input {flex-shrink:0;}
 .waiver-admin .builder-heading-actions {display:flex;align-items:center;gap:12px;flex-wrap:wrap;}

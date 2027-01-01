@@ -6,6 +6,7 @@ export default function NativeFields({
   answers,
   onChange,
   disabled = false,
+  compact = false,
   onPhotoIdChange,
   onImageChange,
   maxDobToday = '',
@@ -16,12 +17,14 @@ export default function NativeFields({
   answers: NativeAnswers;
   onChange: (answers: NativeAnswers) => void;
   disabled?: boolean;
+  compact?: boolean;
   onPhotoIdChange?: (file: File | null) => void;
   onImageChange?: (fieldId: string, file: File | null) => void;
   maxDobToday?: string;
   fieldError?: string;
   onFieldErrorClear?: () => void;
 }) {
+  const fieldMargin = compact ? '0' : '24px 0';
   const isDobField = (fieldId: string) => fieldId.endsWith('date_of_birth');
   const isDobError = fieldError.includes('Date of birth') || fieldError.includes('date');
 
@@ -30,7 +33,7 @@ export default function NativeFields({
       {fields.map((field) => {
         if (field.type === 'HEADING')
           return (
-            <h2 key={field.id} style={{ fontSize: 22, margin: '28px 0 12px' }}>
+            <h2 key={field.id} style={{ fontSize: 22, margin: compact ? 0 : '28px 0 12px' }}>
               {field.label}
             </h2>
           );
@@ -47,13 +50,13 @@ export default function NativeFields({
               style={{
                 border: 0,
                 borderTop: '1px solid #e2e2e2',
-                margin: '28px 0',
+                margin: compact ? '8px 0' : '28px 0',
               }}
             />
           );
         if (field.type === 'IMAGE')
           return (
-            <label key={field.id} style={{display:'block',margin:'24px 0'}}>
+            <label key={field.id} style={{display:'block',margin:fieldMargin}}>
               {field.label}{field.required ? ' *' : ''}
               <input type="file" accept="image/jpeg,image/png" required={field.required} disabled={disabled}
                 onChange={event => onImageChange?.(field.id,event.target.files?.[0] || null)} style={control}/>
@@ -64,7 +67,7 @@ export default function NativeFields({
           return (
             <label
               key={field.id}
-              style={{ display: 'block', margin: '24px 0' }}
+              style={{ display: 'block', margin: fieldMargin }}
             >
               {field.label}
               {field.required ? ' *' : ''}
@@ -98,7 +101,7 @@ export default function NativeFields({
           return (
             <fieldset
               key={field.id}
-              style={{ border: 0, padding: 0, margin: '24px 0' }}
+              style={{ border: 0, padding: 0, margin: fieldMargin }}
             >
               <legend style={{ fontSize: 14, marginBottom: 10 }}>
                 {field.label}
@@ -156,7 +159,7 @@ export default function NativeFields({
             className={field.type === 'ACKNOWLEDGMENT' ? 'native-choice' : undefined}
             style={{
               display: 'block',
-              margin: '20px 0',
+              margin: compact ? 0 : '20px 0',
               fontSize: 14,
               lineHeight: 1.5,
             }}
@@ -199,7 +202,7 @@ export default function NativeFields({
                     disabled={disabled}
                     required={field.required}
                     maxLength={5000}
-                    rows={field.type === 'ADDRESS' ? 3 : 4}
+                    rows={compact ? 2 : field.type === 'ADDRESS' ? 3 : 4}
                     autoComplete={
                       field.type === 'ADDRESS' ? 'street-address' : undefined
                     }
