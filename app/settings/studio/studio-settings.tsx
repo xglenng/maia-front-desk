@@ -1,4 +1,5 @@
 'use client';
+import { replyVoicePresets, withReplyVoice } from '@/packages/studio/reply-voice';
 import {usePlanFeatures} from '@/components/plan-features';
 import KnowledgeSuggestions from '@/components/studio-knowledge-suggestions';
 
@@ -37,18 +38,6 @@ type Rule = { id?: string; artistId: string; category: string; rule: string; vis
 type Faq = { id?: string; locationId: string | null; category: string | null; question: string; answer: string; active: boolean; sortOrder: number };
 type Aftercare = { id?: string; locationId: string | null; serviceType: string | null; category: string | null; title: string; instructions: string; active: boolean; sortOrder: number };
 type ArtistSettings = { artistId: string; displayName: string; bio: string | null; bookingEnabled: boolean; requiresSupervisorApproval: boolean; receptionistEnabled: boolean; receptionistTone: Tone; receptionistGreeting: string | null; receptionistInstructions: string | null; responseLength: ResponseLength };
-const replyVoicePresets = {
-  'First person': 'Reply in first person using “I” for how you can help and “we” for studio services and policies. Avoid referring to the studio as a separate third party. Never claim to be the artist or promise to perform a service yourself.',
-  'Shop assistant': 'Reply as Maia, the studio’s shop assistant. Use “I” for help you can provide and “our team” for actions that need a staff member. Never claim to be the artist or promise a staff action you cannot confirm.',
-} as const;
-
-function withReplyVoice(instructions: string | null, voice: keyof typeof replyVoicePresets) {
-  const otherInstructions = (instructions ?? '').split('\n')
-    .filter(line => !Object.values(replyVoicePresets).some(preset => preset === line.trim()))
-    .join('\n').trim();
-  return [otherInstructions, replyVoicePresets[voice]].filter(Boolean).join('\n\n');
-}
-
 function withReceptionistStarters(artist: ArtistSettings, aiReplies: boolean) {
   return {
     ...artist,

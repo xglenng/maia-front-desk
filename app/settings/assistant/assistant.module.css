@@ -1,0 +1,42 @@
+.page {
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 28px 20px 104px;
+}
+
+.page h1 { margin: 16px 0 6px; }
+.page p { color: var(--maia-muted); line-height: 1.5; }
+.section {
+  display: grid;
+  gap: 8px;
+  margin: 26px 0 0;
+  padding: 0 0 16px;
+  min-width: 0;
+  border: 0;
+  border-bottom: 1px solid var(--maia-line);
+}
+.section legend { padding: 0 0 10px; font-weight: 700; font-size: 1.2rem; }
+.section p { margin: 2px 0 0; }
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--maia-line);
+  border-radius: 12px;
+}
+.option:has(:checked) { border-color: currentColor; background: var(--maia-soft); }
+.option:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; }
+.option input { margin: 3px 0 0; accent-color: #282523; }
+.option small { display: block; margin-top: 4px; color: var(--maia-muted); font-size: .9rem; line-height: 1.4; }
+.save {
+  min-height: 44px;
+  padding-inline: 20px;
+  border: 0;
+  border-radius: 10px;
+  background: #282523;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+.save:disabled { opacity: .45; }
