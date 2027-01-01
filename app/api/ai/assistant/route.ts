@@ -8,6 +8,7 @@ import { studioFeatures } from '@/packages/billing/features.server';
 import { replyVoice, withReplyVoice } from '@/packages/studio/reply-voice';
 
 const settingsSchema = z.object({
+  organizationId: z.string().uuid(),
   mode: z.enum(['DRAFT', 'ASSISTED']),
   voice: z.enum(['First person', 'Shop assistant']),
 }).strict();
