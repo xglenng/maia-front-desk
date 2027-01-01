@@ -653,3 +653,30 @@
   .forms-welcome, .forms-choice-grid { grid-template-columns: minmax(0, 1fr); }
   .forms-welcome > img { max-height: 210px; object-fit: cover; }
 }
+
+.forms-plan-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  margin: 16px 0;
+  border: 1px solid #e3d6ca;
+  border-radius: 12px;
+  background: #fbf8f4;
+  color: #211a17;
+}
+
+.forms-plan-notice p, .forms-start .forms-plan-notice p { margin: 4px 0 0; color: #56514d; }
+.forms-plan-notice a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #bfb6ad;
+  border-radius: 8px;
+  background: #fff;
+  color: #44327b;
+  font-weight: 700;
+}

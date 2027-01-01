@@ -2,6 +2,7 @@
 import {websiteSetupHref} from '@/packages/onboarding/website-setup-policy';
 import {usePlanFeatures} from '@/components/plan-features';
 import {useEffect,useRef,useState} from 'react';
+import ConsentPlanNotice from './consent-plan-notice';
 import ClientFormPreview from './client-form-preview';
 import FormNotificationSettings from './form-notification-settings';
 import {buildIndustryIntake,industryIntakeTemplates,type IntakeStarterKind} from '@/packages/waivers/industry-intake';
@@ -190,14 +191,11 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
  if(guided&&(stage==='start'||stage==='blank'||stage==='import')) {
   const consentEnabled=features.consentForms && specialties?.consentFormsEnabled && initialPurpose!=='REQUEST';
   const requestEnabled=specialties?.requestFormsEnabled && initialPurpose!=='CONSENT';
-  const consentUnavailable = !features.consentForms
-   ? 'Consent forms are included with Professional and Premium.'
-   : !specialties?.consentFormsEnabled
-    ? 'Consent forms are turned off in business settings.'
-    : '';
   return <section className="forms-start" aria-labelledby="forms-start-title">
    <h2 id="forms-start-title">{stage==='start'?'How would you like to start?':stage==='import'?'Import form text':'Choose a form type'}</h2>
-   {consentUnavailable&&initialPurpose!=='REQUEST'&&<p>{consentUnavailable} {requestEnabled&&'You can still create request forms.'}</p>}
+   {initialPurpose!=='REQUEST'&&(!features.consentForms
+    ? <ConsentPlanNotice/>
+    : !specialties?.consentFormsEnabled&&<p>Consent forms are turned off in business settings.</p>)}
    {stage==='start' ? <div className="forms-choice-grid forms-start-options">
     <button type="button" disabled={!consentEnabled&&!requestEnabled} onClick={()=>setStage('blank')}>Start from scratch<span>Build a form one question at a time.</span></button>
     <button type="button" disabled={!consentEnabled&&!requestEnabled} onClick={()=>setPickerOpen(true)}>Use a template<span>Choose an editable starter for your industry.</span></button>

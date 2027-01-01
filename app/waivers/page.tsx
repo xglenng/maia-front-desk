@@ -2,6 +2,7 @@
 import {usePlanFeatures} from "@/components/plan-features";
 
 import { FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import ConsentPlanNotice from "./consent-plan-notice";
 import FormsWelcome from "./forms-welcome";
 import {useSession} from "@/components/session-gate";
 import FormNotificationSettings from "./form-notification-settings";
@@ -215,6 +216,7 @@ export default function WaiversPage() {
         onClick={() => setFormType(filter.value)}>{filter.label}</button>)}
     </div>
 
+    {library==='YOUR'&&formType==='ALL'&&features&&!features.consentForms&&<ConsentPlanNotice/>}
     {features?.consentForms&&<section className="waiver-section" hidden={library!=='YOUR'||formType === 'REQUEST'}><div className="section-heading"><div><h2>Consent forms</h2><p>Edit consent wording, preview a form, or manage when it is used. Publishing changes creates a new version.</p></div><strong>{!setupLoading && setup.forms.length > 0 ? setup.forms.length : (setupLoading ? "-" : "0")} forms</strong></div>{setupLoading ? <div className="loading">Loading…</div> : setupError ? <div className="error-state"><p role="alert">Couldn't load forms. {setupError}</p><button type="button" onClick={() => refreshSetup()}>Retry</button></div> : setup.forms.length === 0 ? <div className="empty">No forms yet. Create a Maia form or add an existing form link.</div> : <div className="form-list">{setup.forms.filter(form=>matchesForm(form.name,form.active)).map(form => <FormEditor key={form.id} form={form} setup={setup} busy={busy} onSaved={refresh} onDeleted={text=>setMessage({text})} />)}</div>}</section>}
 
     <section className="waiver-section" hidden={library!=='YOUR'||formType === 'CONSENT'}><div className="section-heading"><div><h2>Request forms</h2><p>Share reusable inquiry links. Requests do not book appointments or collect deposits.</p></div><strong>{requestLoading?'–':requestForms.length} {requestForms.length===1?'form':'forms'}</strong></div>
