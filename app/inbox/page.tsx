@@ -434,6 +434,11 @@ export default function InboxPage() {
         <h1>Conversations</h1>
         <p>One inbox for website requests, SMS, Instagram, and Facebook conversations.</p>
       </div>
+      {session?.role === 'OWNER' && (
+        <a href="/settings/assistant" className="inbox-assistant-settings">
+          <UiIcon name="settings" /> AI assistant settings
+        </a>
+      )}
     </header>
 
     {schedulingNotice && !error && <div className="inbox-alert inbox-toast" role="status">{schedulingNotice}<button aria-label="Dismiss notice" onClick={() => setSchedulingNotice(null)}>×</button></div>}
