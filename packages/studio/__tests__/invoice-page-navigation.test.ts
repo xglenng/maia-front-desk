@@ -13,3 +13,7 @@ test('Banking uses the shared studio navigation', () => {
   assert.equal(hasStudioSidebar('/banking'), true);
   assert.equal(hasStudioSidebar('/banking-preview'), false);
 });
+
+test('Inbox uses the shared studio navigation', () => {
+  assert.equal(hasStudioSidebar('/inbox'), true);
+});

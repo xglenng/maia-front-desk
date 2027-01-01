@@ -423,7 +423,6 @@ export default function InboxPage() {
   return <main className={`inbox-page ${mobileConversationOpen ? "conversation-open" : ""}`}>
     <header className="inbox-topbar">
       <div>
-        <a href="/" className="back-link">← Dashboard</a>
         <h1>Conversations</h1>
         <p>One inbox for website requests, SMS, Instagram, and Facebook conversations.</p>
       </div>

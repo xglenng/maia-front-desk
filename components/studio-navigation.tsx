@@ -72,7 +72,8 @@ export function StudioSidebar({
             return <button type="button" key={label} aria-label={label} title={label} aria-current={view === label ? 'page' : undefined} className={view === label ? 'nav-item active' : 'nav-item'} onClick={() => onViewChange(label)}>{content}</button>;
           }
           const target = label !== 'Inbox' && artistId ? `${href}${href.includes('?') ? '&' : '?'}artistId=${encodeURIComponent(artistId)}` : href;
-          return <a key={label} href={target} className="nav-item" aria-label={label} title={label}>
+          const active = label === 'Inbox' && path === href;
+          return <a key={label} href={target} className={active ? 'nav-item active' : 'nav-item'} aria-current={active ? 'page' : undefined} aria-label={label} title={label}>
             {content}{label === 'Inbox' && unread > 0 && <span className="nav-badge">{unread}</span>}
           </a>;
         })}
