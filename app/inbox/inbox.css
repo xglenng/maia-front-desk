@@ -194,12 +194,18 @@ html[data-theme=dark] .reply-modal:modal{filter:invert(1) hue-rotate(180deg)}
 }
 
 @media (min-width: 901px) and (min-height: 620px) {
-  body:has(> .inbox-page) {
+  body:has(.inbox-page) {
     display: flex;
     flex-direction: column;
     height: 100dvh;
   }
-  body:has(> .inbox-page) > .session-bar { flex-shrink: 0; }
+  body:has(.inbox-page) > .session-bar { flex-shrink: 0; }
+  .studio-sidebar-content:has(> .inbox-page) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 0;
+    min-height: 0;
+  }
   .inbox-page { flex: 1 0 0; min-height: 0; }
   .inbox-grid { flex: 1 0 0; height: auto; min-height: 300px; }
 }
