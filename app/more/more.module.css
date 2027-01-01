@@ -1,0 +1,83 @@
+.page {
+  max-width: 42rem;
+  margin-inline: auto;
+  padding: 1.5rem 1rem calc(6.5rem + env(safe-area-inset-bottom, 0px));
+  color: var(--maia-ink);
+}
+
+.page h1 {
+  margin: 0 0 1.5rem;
+  font-size: 2rem;
+  line-height: 1.15;
+}
+
+.group + .group {
+  margin-top: 1.5rem;
+}
+
+.group h2 {
+  margin: 0 0 .5rem;
+  font-size: .875rem;
+  color: var(--maia-muted);
+}
+
+.group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--maia-line);
+  border-radius: 14px;
+}
+
+.group li + li {
+  border-top: 1px solid var(--maia-line);
+}
+
+.link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  min-height: 56px;
+  padding: .625rem .875rem;
+  box-sizing: border-box;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+  border-radius: 8px;
+}
+
+.link:active,
+.link:hover {
+  background: var(--maia-soft);
+  border-radius: 12px;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--maia-muted);
+}
+
+.chevron {
+  width: 7px;
+  height: 7px;
+  margin-inline-end: .25rem;
+  border-right: 2px solid currentColor;
+  border-top: 2px solid currentColor;
+  transform: rotate(45deg);
+  color: var(--maia-muted);
+}
+
+.identity {
+  margin-top: 1.25rem;
+  font-size: .875rem;
+  color: var(--maia-muted);
+}
