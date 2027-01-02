@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { useSession } from '@/components/session-gate';
 import { studioUtilityLinks } from '@/components/studio-navigation';
 import UiIcon, { type IconName } from '@/components/ui-icon';
@@ -43,11 +45,11 @@ function MenuGroup({ label, links }: { label: string; links: MenuLink[] }) {
       <ul>
         {links.map(({ label, href, icon }) => (
           <li key={href}>
-            <a href={href} className={styles.link}>
+            <Link prefetch={false} href={href} className={styles.link}>
               <span className={styles.icon}><UiIcon name={icon} /></span>
               <span>{label}</span>
               <span className={styles.chevron} aria-hidden="true" />
-            </a>
+            </Link>
           </li>
         ))}
       </ul>

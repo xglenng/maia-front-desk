@@ -1,3 +1,5 @@
+
+import Link from 'next/link';
 import UiIcon, { type IconName } from './ui-icon';
 import { useEffect, useState } from 'react';
 import './studio-sidebar.css';
@@ -92,18 +94,18 @@ export function StudioSidebar({
           }
           const target = label !== 'Inbox' && artistId ? `${href}${href.includes('?') ? '&' : '?'}artistId=${encodeURIComponent(artistId)}` : href;
           const active = label === 'Inbox' && path === href;
-          return <a key={label} href={target} className={active ? 'nav-item active' : 'nav-item'} aria-current={active ? 'page' : undefined} aria-label={label} title={label}>
+          return <Link prefetch={false} key={label} href={target} className={active ? 'nav-item active' : 'nav-item'} aria-current={active ? 'page' : undefined} aria-label={label} title={label}>
             {content}{label === 'Inbox' && unread > 0 && <span className="nav-badge">{unread}</span>}
-          </a>;
+          </Link>;
         })}
       </nav>
       <div className="sidebar-bottom">
         {studioUtilityLinks(owner, artistId).map(({ label, icon, href }) => {
           const route = href.split('?')[0];
           const active = path === route || ((route === '/settings' || route === '/waivers') && path.startsWith(route + '/'));
-          return <a key={href} href={href} aria-label={label} title={label} aria-current={active ? 'page' : undefined} className={active ? 'nav-item active' : 'nav-item'}>
+          return <Link prefetch={false} key={href} href={href} aria-label={label} title={label} aria-current={active ? 'page' : undefined} className={active ? 'nav-item active' : 'nav-item'}>
             <span className="nav-icon"><UiIcon name={icon} /></span><span className="nav-label">{label}</span>
-          </a>;
+          </Link>;
         })}
         {aiReplies && <div className="ai-status">
           <span className={aiEnabled ? 'status-dot' : 'status-dot off'} />
