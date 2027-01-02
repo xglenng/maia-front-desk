@@ -40,8 +40,8 @@ Both features share the same onboarding state and respond consistently to setup 
 - **Starter Chips:** Four quick-start actions
   - "Walk me through setup" - Guides through setup steps
   - "This week's bookings" - Shows appointments for the current week
-  - "Unpaid invoices" - Lists outstanding invoices (placeholder)
-  - "Monthly revenue" - Shows this month's revenue from confirmed appointments
+  - "Unpaid invoices" - Lists the ten most recent open invoices and their original amounts
+  - "Monthly revenue" - Totals saved prices for confirmed appointments scheduled this month
 
 ## API Endpoint
 
@@ -64,15 +64,12 @@ Both features share the same onboarding state and respond consistently to setup 
 ```
 
 **Behavior:**
-1. Fetches the user's organization and authorized artists
-2. Gathers business context:
-   - **This week's bookings:** Appointments from Monday to next Sunday
-   - **Monthly revenue:** Confirmed appointments in the current calendar month
-   - **Unpaid invoices:** Placeholder (feature not yet implemented)
-   - **Onboarding progress:** Current setup status and next required step
-3. Constructs a system prompt with all context
-4. Calls the configured language model (uses `configuredLanguageModel()`)
-5. Returns the assistant's reply
+The four shortcuts use authenticated database results directly. Only free-form questions outside these handlers use the language model.
+
+- **This week's bookings** lists appointments from Monday through Sunday in the studio timezone, including their recorded statuses.
+- **Monthly revenue** totals confirmed appointment prices in the studio's calendar month. It flags missing prices and includes future bookings. Use transaction history to check payments collected.
+- **Unpaid invoices** counts invoices recorded as open in Maia. Original amounts may differ from outstanding balances. Refresh the provider status on the Invoices page.
+- **Walk me through setup** uses the setup wizard's readiness checks and returns an additional `action` containing a label and a local wizard link.
 
 **Access Control:**
 - Enforces organization isolation (only reads data for the user's organization)
@@ -190,7 +187,7 @@ Tests the component rendering and interaction:
 4. **API Failure:** Chat endpoint returns error response; UI shows "Sorry, I encountered an error"
 5. **Empty Bookings/Revenue:** Chat endpoint provides "No appointments scheduled" context
 6. **Mobile Keyboard:** Composer stays visible above keyboard thanks to `position: fixed`
-7. **Studio Timezone:** Monthly revenue calculations work with the studio's timezone (TBD in full implementation)
+7. **Studio Timezone:** Weekly and monthly reports use the studio's timezone.
 
 ## Future Enhancements
 

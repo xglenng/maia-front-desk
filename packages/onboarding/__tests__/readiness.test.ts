@@ -1,3 +1,4 @@
+import { setupGuidance } from '../setup-guidance';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildOnboardingReadiness, type OnboardingFacts } from '../readiness';
@@ -226,4 +227,25 @@ test('website setup requires a usable service and availability for a provider of
   assert.deepEqual(buildOnboardingReadiness({...tenantB,availabilityRules:[{artistId:artistA,active:true}]}).websiteSetup, {hasServices:true,hasAvailability:false});
   assert.deepEqual(buildOnboardingReadiness({...tenantB,availabilityRules}).websiteSetup, {hasServices:true,hasAvailability:true});
   assert.deepEqual(buildOnboardingReadiness(tenantA).websiteSetup, {hasServices:true,hasAvailability:true});
+});
+
+test('receptionist uses saved studio checks and links to the matching wizard screen', () => {
+  const partial = buildOnboardingReadiness({ ...tenantA, locations: [] });
+  const guidance = setupGuidance(partial.steps);
+  assert.match(guidance.reply, /[1-9]\d* of \d+ setup checks complete/);
+  assert.match(guidance.reply, /Add a studio location/);
+  assert.equal(guidance.action.href, '/onboarding?step=studio&item=studio_profile');
+  const withoutArtists = buildOnboardingReadiness({ ...tenantA, artists: [], services: [] });
+  assert.equal(setupGuidance(withoutArtists.steps).action.href, '/onboarding?step=calendar&item=artist');
+  const complete = setupGuidance(buildOnboardingReadiness(tenantA).steps);
+  assert.match(complete.reply, /checks are complete/);
+  assert.equal(complete.action.href, '/onboarding?step=review&item=go_live');
+});
+
+test('missing readiness never implies a new studio or a completed setup', () => {
+  for (const steps of [undefined, []]) {
+    const guidance = setupGuidance(steps);
+    assert.match(guidance.reply, /couldn’t check/);
+    assert.equal(guidance.action.href, '/onboarding?step=review&item=go_live');
+  }
 });

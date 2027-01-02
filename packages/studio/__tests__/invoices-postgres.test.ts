@@ -552,12 +552,47 @@ test('invoice migration and routes isolate tenants/artists, deduplicate drafts, 
   await local.query("UPDATE studio_invoices SET status='PAID' WHERE organization_id=$1 AND status='OPEN'",[other]);
   assert.match(await ask('d','  UNPAID INVOICES?  '),/No invoices are currently recorded as open/);
   assert.equal((await businessChat(request('/api/business-manager/chat','b',{message:' '}),undefined)).status,400);
+  // March starts on Monday. Both reports must use Denver midnight, including after DST.
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-03-02T18:00:00Z')});
+  try {
+   await local.query("UPDATE organizations SET timezone='America/Denver' WHERE id IN ($1,$2)",[org,other]);
+   const week = "This week's bookings", month = 'Monthly revenue';
+   assert.match(await ask('b',week),/No appointments scheduled/);
+   assert.match(await ask('b',month),/0 confirmed appointments.*\$0\.00/);
+   for (const [tenant,profile,name,start,status,price] of [
+    [org,artist,'Before midnight','2027-03-01 06:59','CONFIRMED',90000],
+    [org,artist,'Own booking','2027-03-01 07:00','CONFIRMED',12500],
+    [org,artist,'Pending booking','2027-03-08 06:59','TENTATIVE',45000],
+    [org,artist,'Next week','2027-03-08 07:00','CONFIRMED',null],
+    [org,artist,'Last minute','2027-04-01 05:59','CONFIRMED',2500],
+    [org,artist,'Next month','2027-04-01 06:00','CONFIRMED',70000],
+    [org,peer,'Peer booking','2027-03-03 12:00','CONFIRMED',5000],
+    [other,foreign,'Foreign booking','2027-03-03 12:00','CONFIRMED',88000],
+   ] as const) {
+    const client=randomUUID();
+    await local.query('INSERT INTO clients(id,organization_id,first_name) VALUES($1,$2,$3)',[client,tenant,name]);
+    await local.query(`INSERT INTO appointments(organization_id,artist_id,client_id,starts_at,ends_at,status,price_cents)
+      VALUES($1,$2,$3,$4::timestamp,$4::timestamp + interval '1 minute',$5,$6)`,[tenant,profile,client,start,status,price]);
+   }
+   const personal=await ask('b',week),studio=await ask('a',week);
+   assert.match(personal,/Own booking.*CONFIRMED/);
+   assert.match(personal,/Pending booking.*TENTATIVE/);
+   assert.doesNotMatch(personal,/Before midnight|Next week|Peer booking|Foreign booking/);
+   assert.match(studio,/Own booking/);assert.match(studio,/Peer booking/);assert.doesNotMatch(studio,/Foreign booking/);
+   assert.match(await ask('d',week),/Foreign booking/);
+   assert.match(await ask('b',month),/3 confirmed appointments.*\$150\.00.*1 without a saved price/);
+   assert.match(await ask('a',month),/4 confirmed appointments.*\$200\.00/);
+   assert.match(await ask('d',month),/1 confirmed appointment.*\$880\.00/);
+   for(const message of [week,month,'Unpaid invoices']){
+    assert.equal((await businessChat(request('/api/business-manager/chat','b',{message,organizationId:other}),undefined)).status,403);
+    assert.equal((await businessChat(request('/api/business-manager/chat','x',{message}),undefined)).status,401);
+   }
+  } finally { t.mock.timers.reset(); }
   const previousFetch=globalThis.fetch,previousKey=process.env.OPENAI_API_KEY,previousModel=process.env.OPENAI_MODEL;
   let modelCalls=0;
   process.env.OPENAI_API_KEY='synthetic-key';process.env.OPENAI_MODEL='gpt-4o-mini';
   globalThis.fetch=async(input,init)=>{
    const url=String(input);
-   if(url==='http://localhost:3000/api/onboarding/readiness')return Response.json({readiness:{steps:[]}});
    assert.equal(url,'https://api.openai.com/v1/chat/completions');
    const body=JSON.parse(String(init?.body));
    assert.equal(body.model,'gpt-4o-mini');

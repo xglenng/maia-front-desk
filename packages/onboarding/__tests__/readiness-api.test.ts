@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const readinessRoute = readFileSync('app/api/onboarding/readiness/route.ts', 'utf8');
+const readinessRoute = readFileSync('app/api/onboarding/readiness/route.ts', 'utf8') + readFileSync('packages/onboarding/readiness.server.ts', 'utf8');
 const artistRoute = readFileSync('app/api/studio/artists/route.ts', 'utf8');
 const dashboardRoute = readFileSync('app/api/dashboard/route.ts', 'utf8');
 const inboxRoute = readFileSync('app/api/inbox/route.ts', 'utf8');

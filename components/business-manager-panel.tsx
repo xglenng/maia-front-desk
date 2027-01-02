@@ -7,7 +7,19 @@ type Message = {
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+  action?: { label: string; href: string };
 };
+
+function MessageContent({ message }: { message: Message }) {
+  return <>
+    {message.content}
+    {message.action && (
+      <a href={message.action.href} style={{ display: 'block', marginTop: 10, color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>
+        {message.action.label} →
+      </a>
+    )}
+  </>;
+}
 
 type BusinessManagerPanelProps = {
   firstName?: string;
@@ -23,6 +35,7 @@ export function BusinessManagerPanel({ firstName = 'there', onOpenChange, launch
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const mobilePanelRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messageIdRef = useRef(0);
@@ -45,7 +58,8 @@ export function BusinessManagerPanel({ firstName = 'there', onOpenChange, launch
 
   // Auto-scroll messages
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const list = messagesEndRef.current?.parentElement;
+    list?.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
   }, [messages]);
 
   // Detect mobile
@@ -55,6 +69,34 @@ export function BusinessManagerPanel({ firstName = 'there', onOpenChange, launch
     window.addEventListener('resize', checkMobile);
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
+
+  // On iOS the keyboard shrinks and pans the visual viewport only.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const panel = mobilePanelRef.current;
+    if (!displayIsOpen || !isMobile || !panel) return;
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    root.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    const fitPanel = () => {
+      if (!viewport) return;
+      panel.style.left = `${viewport.offsetLeft}px`;
+      panel.style.width = `${viewport.width}px`;
+      panel.style.top = `${viewport.offsetTop}px`;
+      panel.style.height = `${viewport.height}px`;
+    };
+    fitPanel();
+    viewport?.addEventListener('resize', fitPanel);
+    viewport?.addEventListener('scroll', fitPanel);
+    return () => {
+      root.style.overflow = previousOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+      viewport?.removeEventListener('resize', fitPanel);
+      viewport?.removeEventListener('scroll', fitPanel);
+    };
+  }, [displayIsOpen, isMobile]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,6 +127,7 @@ export function BusinessManagerPanel({ firstName = 'there', onOpenChange, launch
         id: `message-${++messageIdRef.current}`,
         role: 'assistant',
         content: data.reply,
+        action: data.action,
         timestamp: new Date(),
       };
 
@@ -104,21 +147,25 @@ export function BusinessManagerPanel({ firstName = 'there', onOpenChange, launch
 
   const handleStarterChip = (action: string) => {
     setInput(action);
-    inputRef.current?.focus();
+    // Let mobile users send a preset without opening the keyboard or zooming the page.
+    if (!isMobile) inputRef.current?.focus({ preventScroll: true });
   };
 
   if (isMobile && displayIsOpen) {
     // Mobile full-screen view
     return (
       <div
+        ref={mobilePanelRef}
         style={{
           position: 'fixed',
           inset: 0,
+          overscrollBehavior: 'none',
+          touchAction: 'pan-y pinch-zoom',
           zIndex: 9999,
           background: '#fff',
           display: 'flex',
           flexDirection: 'column',
-          bottom: 0,
+          overflow: 'hidden',
         }}
       >
         {/* Mobile Header */}
@@ -158,7 +205,11 @@ export function BusinessManagerPanel({ firstName = 'there', onOpenChange, launch
         <div
           style={{
             flex: 1,
+            minHeight: 0,
+            overflowX: 'hidden',
             overflowY: 'auto',
+            overscrollBehavior: 'contain',
+            overflowWrap: 'anywhere',
             padding: '16px 20px',
             display: 'flex',
             flexDirection: 'column',
@@ -187,7 +238,7 @@ export function BusinessManagerPanel({ firstName = 'there', onOpenChange, launch
                   whiteSpace: 'pre-wrap',
                 }}
               >
-                {msg.content}
+                <MessageContent message={msg} />
               </div>
             </div>
           ))}
@@ -259,22 +310,25 @@ export function BusinessManagerPanel({ firstName = 'there', onOpenChange, launch
         <div
           style={{
             borderTop: '1px solid #e4e5e6',
-            padding: '12px 16px',
+            padding: '12px 16px calc(12px + env(safe-area-inset-bottom))',
+            flexShrink: 0,
             background: '#fff',
           }}
         >
-          <form onSubmit={handleSendMessage} style={{ display: 'flex', gap: 8 }}>
+          <form onSubmit={handleSendMessage} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8 }}>
             <textarea
               ref={inputRef}
               value={input}
               onChange={e => setInput(e.target.value)}
               placeholder="Ask about setup, bookings, invoices..."
               style={{
-                flex: 1,
+                width: '100%',
+                boxSizing: 'border-box',
+                minWidth: 0,
                 border: '1px solid #e4e5e6',
                 borderRadius: 8,
                 padding: '10px 12px',
-                fontSize: 13,
+                fontSize: 16,
                 fontFamily: 'inherit',
                 resize: 'none',
                 minHeight: 40,
@@ -295,6 +349,7 @@ export function BusinessManagerPanel({ firstName = 'there', onOpenChange, launch
                 fontSize: 13,
                 fontWeight: 600,
                 minWidth: 44,
+                minHeight: 44,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -440,7 +495,7 @@ export function BusinessManagerPanel({ firstName = 'there', onOpenChange, launch
                 whiteSpace: 'pre-wrap',
               }}
             >
-              {msg.content}
+              <MessageContent message={msg} />
             </div>
           </div>
         ))}

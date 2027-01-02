@@ -28,3 +28,22 @@ test('studio week keeps Sunday in its current week and respects Denver midnight'
     assert.equal(localDateString(start, 'America/Denver'), expectedMonday);
   }
 });
+
+test('setup uses authenticated studio readiness before artist lookup or model generation', () => {
+  const setup = route.slice(route.indexOf('const { message }'), route.indexOf('// Get the user'));
+  assert.match(setup, /walk me through/);
+  assert.match(setup, /canManageStudioSettings\(user.role\)/);
+  assert.match(setup, /loadOnboardingReadiness\(user.organization_id\)/);
+  assert.match(setup, /return NextResponse.json\(setupGuidance\(readiness\?\.steps\)\)/);
+  assert.doesNotMatch(route, /localhost:3000|Maia configuration screen/i);
+});
+
+test('mobile shortcuts leave the keyboard closed and fit the visible viewport', () => {
+  const panel = readFileSync(new URL('../../../components/business-manager-panel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /if \(!isMobile\) inputRef\.current\?\.focus/);
+  assert.match(panel, /panel\.style\.width = .*viewport\.width/);
+  assert.match(panel, /panel\.style\.left = .*viewport\.offsetLeft/);
+  assert.match(panel, /gridTemplateColumns: 'minmax\(0, 1fr\) auto'/);
+  assert.match(panel, /touchAction: 'pan-y pinch-zoom'/);
+  assert.doesNotMatch(panel, /scrollIntoView/);
+});

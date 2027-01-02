@@ -1,6 +1,9 @@
+import { canManageStudioSettings } from '@/packages/auth/settings-policy';
+import { loadOnboardingReadiness } from '@/packages/onboarding/readiness.server';
+import { setupGuidance } from '@/packages/onboarding/setup-guidance';
 import { identity, protectedRoute } from '@/packages/auth/server';
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db, pool } from '@db/index';
 import { appointments, artists, clients, organizations, services } from '@db/schema';
 import { generateText } from 'ai';
@@ -18,6 +21,14 @@ async function handlePOST(request: NextRequest) {
     if (!parsed.success) return NextResponse.json({ error: 'Enter a question of up to 1000 characters.' }, { status: 400 });
     const { message } = parsed.data;
 
+    if (/^(?:please )?(?:walk me through (?:the )?setup|help me (?:with setup|set up)|(?:my )?setup(?: progress| status)?|what(?:['’]s| is) next (?:in|for) setup)[?.!]*$/i.test(message)) {
+      if (!canManageStudioSettings(user.role)) {
+        return NextResponse.json({ error: 'Studio settings access required.' }, { status: 403 });
+      }
+      const readiness = await loadOnboardingReadiness(user.organization_id).catch(() => null);
+      return NextResponse.json(setupGuidance(readiness?.steps));
+    }
+
     if (/^(?:what are (?:my |the )?|show (?:me )?(?:my |the )?)?unpaid invoices[?.!]*$/i.test(message)) {
       const result = await pool.query<{ client_name: string; total_cents: number; total_count: string }>(
         `SELECT i.client_name, i.total_cents, count(*) OVER() AS total_count
@@ -32,8 +43,8 @@ async function handlePOST(request: NextRequest) {
         `• ${row.client_name}: ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(row.total_cents / 100)} original amount`
       ).join('\n');
       const reply = count
-        ? `${count} ${count === 1 ? 'invoice is' : 'invoices are'} recorded as open in Maia.${count > result.rows.length ? ` Showing the ${result.rows.length} most recent.` : ''}\n${invoices}\n\nAmounts are original invoice totals, not necessarily balances due. Refresh payment status on the Invoices page to check Stripe for current payment status.`
-        : 'No invoices are currently recorded as open in Maia. Refresh payment status on the Invoices page to check Stripe for current payment status.';
+        ? `${count} ${count === 1 ? 'invoice is' : 'invoices are'} recorded as open in Maia.${count > result.rows.length ? ` Showing the ${result.rows.length} most recent.` : ''}\n${invoices}\n\nAmounts are original invoice totals, not necessarily balances due. Refresh payment status on the Invoices page to check the payment provider for updates.`
+        : 'No invoices are currently recorded as open in Maia. Refresh payment status on the Invoices page to check the payment provider for updates.';
       return NextResponse.json({ reply });
     }
 
@@ -53,11 +64,14 @@ async function handlePOST(request: NextRequest) {
       .where(
         and(
           eq(artists.organizationId, org.id),
-          user.role === 'ARTIST' ? eq(artists.userId, user.id) : undefined
+          user.role === 'OWNER' ? undefined : eq(artists.userId, user.id)
         )
       );
 
+    const weekly = /^this week['’]s bookings[?.!]*$/i.test(message);
+    const monthly = /^monthly revenue[?.!]*$/i.test(message);
     if (availableArtists.length === 0) {
+      if (weekly || monthly) return NextResponse.json({ reply: 'No artist profiles are available for your account yet.' });
       return NextResponse.json({ error: 'No artists configured.' }, { status: 404 });
     }
 
@@ -77,7 +91,7 @@ async function handlePOST(request: NextRequest) {
     const dateTime = (value: Date) => value.toLocaleString('en-US', { timeZone: timezone, dateStyle: 'full', timeStyle: 'short' });
     businessContext += `Current studio date and time: ${dateTime(now)} (${timezone}).`;
 
-    try {
+    if (!weekly && !monthly) try {
       const upcoming = await db.select({
         startsAt: appointments.startsAt,
         clientFirstName: clients.firstName,
@@ -104,7 +118,7 @@ async function handlePOST(request: NextRequest) {
       businessContext += '\n\nUpcoming confirmed appointments: Unable to load.';
     }
 
-    try {
+    if (!monthly) try {
       const thisWeekBookings = await db
         .select({
           id: appointments.id,
@@ -125,30 +139,33 @@ async function handlePOST(request: NextRequest) {
             lt(appointments.startsAt, weekEnd)
           )
         )
-        .orderBy(appointments.startsAt);
+        .orderBy(appointments.startsAt, appointments.id);
 
-      if (thisWeekBookings.length > 0) {
-        businessContext += `\n\nThis week's bookings (${localDateString(weekStart, timezone)} to ${localDateString(weekEnd, timezone)} exclusive; includes past bookings):`;
-        thisWeekBookings.forEach(b => {
-          const date = dateTime(b.startsAt);
-          const clientName = `${b.clientFirstName} ${b.clientLastName || ''}`.trim();
-          businessContext += `\n- ${clientName} - ${b.serviceName || 'Service'} on ${date} (${b.status}; ${b.startsAt < now ? 'past' : 'upcoming'})`;
-        });
-      } else {
-        businessContext += `\n\nThis week's bookings: No appointments scheduled.`;
-      }
-    } catch (e) {
+      const sunday = addLocalDays(weekStart, 6, timezone);
+      const range = `${localDateString(weekStart, timezone)} through ${localDateString(sunday, timezone)} (${timezone})`;
+      const lines = thisWeekBookings.map(b => {
+        const name = [b.clientFirstName, b.clientLastName].filter(Boolean).join(' ');
+        return `• ${dateTime(b.startsAt)} — ${name} — ${b.serviceName || 'Service'} (${b.status}; ${b.startsAt < now ? 'past' : 'upcoming'})`;
+      });
+      const reply = `This week's bookings · ${range}\n${lines.length ? lines.join('\n') : 'No appointments scheduled.'}`;
+      if (weekly) return NextResponse.json({ reply });
+      businessContext += `\n\n${reply}`;
+    } catch {
+      if (weekly) return NextResponse.json({ reply: 'I couldn’t load this week’s bookings. Please try again.' });
       businessContext += `\n\nThis week's bookings: Unable to load.`;
     }
 
     // Get monthly revenue
     try {
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      const [year, month] = localToday.split('-').map(Number);
+      const monthStart = localDateTimeToUtc(localToday.slice(0, 7) + '-01', timezone);
+      const monthEnd = localDateTimeToUtc(localDateString(new Date(Date.UTC(year, month, 1)), 'UTC'), timezone);
 
       const monthlyRevenue = await db
         .select({
-          total: sql<number>`COALESCE(SUM(${appointments.priceCents}), 0)`,
+          confirmed: sql<number>`count(*)::int`,
+          unpriced: sql<number>`count(*) filter (where ${appointments.priceCents} is null)::int`,
+          total: sql<string>`COALESCE(SUM(${appointments.priceCents}), 0)`,
         })
         .from(appointments)
         .where(
@@ -161,37 +178,26 @@ async function handlePOST(request: NextRequest) {
           )
         );
 
-      const monthlyTotal = (monthlyRevenue[0]?.total || 0) / 100;
-      businessContext += `\n\nMonthly revenue (${monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}): $${monthlyTotal.toFixed(2)} from confirmed appointments.`;
-    } catch (e) {
+      const { confirmed, unpriced, total } = monthlyRevenue[0];
+      const period = now.toLocaleDateString('en-US', { timeZone: timezone, month: 'long', year: 'numeric' });
+      const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(total) / 100);
+      const reply = `${period} · ${timezone}\n${confirmed} confirmed appointment${confirmed === 1 ? '' : 's'}. ` +
+        (confirmed && confirmed === unpriced ? 'Booking value unavailable.' : `Confirmed booking value: ${amount}.`) +
+        (unpriced ? ` ${unpriced} without a saved price.` : '') +
+        '\nThis counts scheduled prices, including future bookings. Payments collected are tracked separately.';
+      if (monthly) return NextResponse.json({ reply });
+      businessContext += `\n\nMonthly revenue: ${reply}`;
+    } catch {
+      if (monthly) return NextResponse.json({ reply: 'I couldn’t load monthly revenue. Please try again.' });
       businessContext += `\n\nMonthly revenue: Unable to load.`;
     }
 
     businessContext += `\n\nInvoice details are not included in this response. For open invoices, ask "Unpaid invoices" or open the Invoices page.`;
 
-    // Get onboarding readiness
-    const readinessResponse = await fetch('http://localhost:3000/api/onboarding/readiness', {
-      headers: { cookie: request.headers.get('cookie') || '' },
-    }).catch(() => null);
-
-    let onboardingContext = '';
-    if (readinessResponse?.ok) {
-      const readinessData = await readinessResponse.json();
-      const readiness = readinessData.readiness;
-      const nextIncompleteStep = readiness.steps.find(
-        (s: any) => s.status !== 'COMPLETE' && s.status !== 'OPTIONAL'
-      );
-      if (nextIncompleteStep) {
-        onboardingContext = `\n\nSetup progress: The studio is not fully set up. The next step is "${nextIncompleteStep.title}". `;
-      } else {
-        onboardingContext = `\n\nSetup progress: The studio is fully set up and ready to go.`;
-      }
-    }
-
     // Generate response using the configured model
     const systemPrompt = `You are the Maia Receptionist, an AI assistant for tattoo and piercing studios. You help studio owners understand their business performance and guide them through setup.
 
-You have access to the following data for ${org.name}:${businessContext}${onboardingContext}
+You have access to the following data for ${org.name}:${businessContext}
 
 When users ask about their business:
 - Provide accurate information based on the data provided
@@ -201,10 +207,7 @@ When users ask about their business:
 - Distinguish between paid and unpaid invoices
 - When data is missing, clearly explain what's not available
 
-When users ask to be walked through setup:
-- Explain one setup step at a time
-- Link them to the relevant Maia configuration screen
-- Show their current progress
+The user is already signed in. Setup progress is unavailable in this context. For setup guidance, ask them to send "Walk me through setup". Never invent progress, screens or links.
 
 Keep responses concise and professional. For complex requests, ask clarifying questions.`;
 
