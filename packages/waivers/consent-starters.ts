@@ -23,16 +23,12 @@ export function isConsentStarter(kind:string):kind is ConsentStarterKind {
 export function consentStarterKindsForAudience(audience:WaiverAudience):ConsentStarterKind[]{
  return consentStarterKinds.filter(kind=>audience==='ANY'||(audience==='ADULT'?!kind.startsWith('MINOR_'):kind.startsWith('MINOR_')));
 }
-export const consentStarterReferences = [
- {name:'Association of Professional Piercers: consent and documentation',url:'https://safepiercing.org/wp-content/uploads/2020/10/APP_Procedures_2013_A_Web.pdf'},
- {name:'Southwest Utah Public Health: body art requirements',url:'https://swuhealth.gov/body-art/'},
-] as const;
-
 // These are editable starters, not jurisdiction-specific approved forms.
 // Brand and artist names are resolved when the artist loads a draft; saved evidence is immutable.
 export function buildConsentStarter(kind:ConsentStarterKind,brandName:string,artistName:string):{name:string;audience:'ADULT'|'MINOR';definition:NativeDefinition}{
  const brand=brandName.trim(),artist=artistName.trim();
- if(!brand||!artist||brand.length>160||artist.length>200)throw Error('Choose an artist and enter a brand name of 160 characters or fewer.');
+ if(!brand||brand.length>160)throw Error('Set a public studio name of 160 characters or fewer in studio settings before using a template.');
+ if(!artist||artist.length>200)throw Error('Check the name on your linked provider profile before using a template.');
  const template=consentStarterMetadata.find(item=>item.kind===kind);
  if(!template)throw Error('Choose a consent template.');
  const minor=kind.startsWith('MINOR_');

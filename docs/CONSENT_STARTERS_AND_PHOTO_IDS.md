@@ -2,7 +2,7 @@
 
 ## Manual service templates
 
-Massage therapy and esthetics each have an adult and a parent or guardian template. Studios should review the service description, risks, care instructions and eligibility rules before use. The client intake section collects preferences separately.
+Massage therapy and esthetics each have an adult and a parent or guardian template. Studios should review the service description, risks, care instructions and eligibility rules before use.
 
 Choose **Use a template**, edit the wording, then select one matching service under **Manual assignment**. Without a selection the form saves as inactive. Staff can link it later in form settings. The service type must match the template’s specialty, either `MASSAGE` or `ESTHETICS`.
 
@@ -12,7 +12,7 @@ The form stores its specialty in `metadata.manualIndustry` and uses the existing
 
 ## Body art templates
 
-Artists can load an editable adult tattoo or piercing starter using **Use a template** beside **Build your form** on `/waivers/new`. The brand defaults to the authenticated organization's public name (falling back to its internal name) and can be changed in the picker. Closing the picker leaves the draft unchanged; replacing a draft requires confirmation. The selected artist's display name and brand are materialized in the draft, not looked up dynamically when a client signs. Changing the artist requires reloading the starter before saving, so old branding is not silently carried to another artist. Existing saved forms are never replaced automatically.
+Artists can load an editable adult tattoo or piercing starter using **Use a template** beside **Build your form** on `/waivers/new`. Templates use the signed-in studio’s public name automatically, falling back to its internal name. Closing the picker leaves the draft unchanged; replacing a draft requires confirmation. The selected artist's display name and brand are materialized in the draft, not looked up dynamically when a client signs. Changing the artist requires reloading the starter before saving, so old branding is not silently carried to another artist. Existing saved forms are never replaced automatically.
 
 The wording is an original editable starter informed by the artist's supplied Jotform structure, the Association of Professional Piercers' consent/documentation guidance, and public health examples. It is not a certified jurisdiction-specific form. Refund rules, blanket liability releases, medical questionnaires, minors/guardian signatures, and staff inventory records are not copied into the starters. Optional photography and apprentice-observation questions permit a decline. The full-name, drawing-signature, and agreement controls remain in the existing signing workflow.
 

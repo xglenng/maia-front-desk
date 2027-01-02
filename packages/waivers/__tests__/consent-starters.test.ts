@@ -53,7 +53,8 @@ test('starters require identity and informed agreement but make photography opti
  assert.equal(validateNativeAnswers(definition,{...answers,voluntary:false}).success,false);
 });
 test('template generation requires explicit branding and does not share mutable definitions',()=>{
- assert.throws(()=>buildConsentStarter('TATTOO',' ','Artist'));
+ assert.throws(()=>buildConsentStarter('TATTOO',' ','Artist'),/studio settings/);
+ assert.throws(()=>buildConsentStarter('TATTOO','x'.repeat(161),'Artist'),/studio settings/);
  assert.throws(()=>buildConsentStarter('PIERCING','Studio',''));
  const first=buildConsentStarter('TATTOO','One','First');first.definition.fields![0].label='Changed';
  const second=buildConsentStarter('PIERCING','Two','Second');assert.notEqual(second.definition.fields![0].label,'Changed');
