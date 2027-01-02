@@ -1,5 +1,17 @@
 # Consent starters and private photo IDs
 
+## Manual service templates
+
+Massage therapy and esthetics each have an adult and a parent or guardian template. Studios should review the service description, risks, care instructions and eligibility rules before use. The client intake section collects preferences separately.
+
+Choose **Use a template**, edit the wording, then select one matching service under **Manual assignment**. Without a selection the form saves as inactive. Staff can link it later in form settings. The service type must match the template’s specialty, either `MASSAGE` or `ESTHETICS`.
+
+In **Sent forms & upcoming appointments**, choose the form explicitly for the matching provider and service. Known client ages must match the audience. If the birth date is missing, verify the audience before choosing. These forms do not participate in automatic selection, scheduled sends or reminders. Manual SMS still requires client opt-in.
+
+The form stores its specialty in `metadata.manualIndustry` and uses the existing service ID. No migration is needed. Before reverting to a release without manual routing support, deactivate these forms and retain their issued links and signed records.
+
+## Body art templates
+
 Artists can load an editable adult tattoo or piercing starter using **Use a template** beside **Build your form** on `/waivers/new`. The brand defaults to the authenticated organization's public name (falling back to its internal name) and can be changed in the picker. Closing the picker leaves the draft unchanged; replacing a draft requires confirmation. The selected artist's display name and brand are materialized in the draft, not looked up dynamically when a client signs. Changing the artist requires reloading the starter before saving, so old branding is not silently carried to another artist. Existing saved forms are never replaced automatically.
 
 The wording is an original editable starter informed by the artist's supplied Jotform structure, the Association of Professional Piercers' consent/documentation guidance, and public health examples. It is not a certified jurisdiction-specific form. Refund rules, blanket liability releases, medical questionnaires, minors/guardian signatures, and staff inventory records are not copied into the starters. Optional photography and apprentice-observation questions permit a decline. The full-name, drawing-signature, and agreement controls remain in the existing signing workflow.

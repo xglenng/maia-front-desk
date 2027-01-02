@@ -8,11 +8,12 @@ import FormNotificationSettings from './form-notification-settings';
 import {buildIndustryIntake,industryIntakeTemplates,type IntakeStarterKind} from '@/packages/waivers/industry-intake';
 import QuestionBuilder from './question-builder';
 import {nativeDefinition} from '@/packages/waivers/forms';
-import {buildConsentStarter,consentStarterReferences,type ConsentStarterKind} from '@/packages/waivers/consent-starters';
+import {buildConsentStarter,consentStarterMetadata,consentStarterReferences,isConsentStarter,type ConsentStarterKind} from '@/packages/waivers/consent-starters';
 import {buildRequestStarter,requestStarterMetadata,type RequestStarterKind} from '@/packages/waivers/request-starters';
 import {consentCatalog,suggestedStarters} from '@/packages/waivers/starter-catalog';
 import type {Industry} from '@/packages/onboarding/industry';
 import {requestDefinition,type RequestDefinition,type RequestField} from '@/packages/waivers/request-forms';
+import {manualIndustrySchema,matchesManualService,type ManualIndustry} from '@/packages/waivers/manual-consent';
 import {isConsentService} from '@/packages/waivers/selection';
 import type {WaiverAudience} from '@/packages/waivers/selection';
 
@@ -48,7 +49,7 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
  const previewDialog=useRef<HTMLDialogElement>(null);
  const audienceDialog=useRef<HTMLDialogElement>(null);
  const [pendingAudience,setPendingAudience]=useState<WaiverAudience|null>(null);
- const [preparedFor,setPreparedFor]=useState<{artistId:string;artistName:string;brand:string}|null>(null);
+ const [preparedFor,setPreparedFor]=useState<{artistId:string;artistName:string;brand:string;manualIndustry?:ManualIndustry}|null>(null);
  useEffect(()=>{setBrand(current=>current||studioBrand);},[studioBrand]);
  useEffect(()=>{const controller=new AbortController();fetch('/api/studio/industry',{cache:'no-store',signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to load template preferences.');setSpecialties(data.settings);}).catch(error=>{if(!controller.signal.aborted)setMessage(error instanceof Error?error.message:'Unable to load template preferences.');});return()=>controller.abort();},[]);
  async function uploadLogo(){
@@ -68,6 +69,7 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
   }catch(error){setLogoError(error instanceof Error?error.message:'Unable to upload the logo. Try again.');}
   finally{setLogoProgress(null);}
  }
+ const manualIndustry=preparedFor?.manualIndustry;
  const bindingChanged=Boolean(preparedFor&&(!currentArtist||preparedFor.artistId!==currentArtist.id||preparedFor.brand!==brand.trim()));
  useEffect(()=>{if(previewUrl)previewDialog.current?.showModal();},[previewUrl]);
  useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl);},[previewUrl]);
@@ -107,19 +109,23 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
    const intake=industryIntakeTemplates.find(item=>item.kind===kind);
    if(intake){
     const draft=buildIndustryIntake(intake.industry);
+    if(manualIndustry){setServiceId('');setConsentActive(true);}
     setRequestKind(null);setName(intake.title);setBody(draft.body);setFields(draft.fields);
     setLogoSelected(Boolean(currentLogoId));setPreparedFor(null);setNameError(false);
     setPickerOpen(false);setStage('build');
     setMessage('Intake template loaded. Review the questions for your studio before saving.');
     return;
    }
-   if(!['TATTOO','PIERCING','MINOR_TATTOO','MINOR_PIERCING'].includes(kind))throw Error('Unknown template.');
-   const draft=buildConsentStarter(kind as ConsentStarterKind,starterBrand,currentArtist.name);
+   if(!isConsentStarter(kind))throw Error('Unknown template.');
+   const draft=buildConsentStarter(kind,starterBrand,currentArtist.name);
    if(audience!=='ANY'&&draft.audience!==audience)throw Error('Choose a template that matches the selected audience.');
    if(audience==='ANY')setAudience(draft.audience);
    setRequestKind(null);setName(draft.name);setBody(draft.definition.body);setFields(draft.definition.fields||[]);
    setNameError(false);
-   setBrand(starterBrand.trim());setPreparedFor({artistId:currentArtist.id,artistName:currentArtist.name,brand:starterBrand.trim()});setPickerOpen(false);setStage('build');
+   const industry=manualIndustrySchema.safeParse(consentStarterMetadata.find(item=>item.kind===kind)?.industry).data;
+   setServiceId('');
+   setConsentActive(!industry);
+   setBrand(starterBrand.trim());setPreparedFor({manualIndustry:industry,artistId:currentArtist.id,artistName:currentArtist.name,brand:starterBrand.trim()});setPickerOpen(false);setStage('build');
    setMessage(audience==='ANY'?`Editable template loaded. Audience set to ${draft.audience==='ADULT'?'Adult':'Minor / guardian'}. Review it for your studio and services before saving.`:'Editable template loaded. Review it for your studio and services before saving.');
   } catch(error) {return error instanceof Error?error.message:'Unable to load template.';}
  }
@@ -134,11 +140,12 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
    const parsed=requestKind?requestDefinition.safeParse({body,fields,...(logoSelected&&currentLogoId?{logoAssetId:currentLogoId}:{})}):nativeDefinition.safeParse({body,fields,...(logoSelected&&currentLogoId?{logoAssetId:currentLogoId}:{})});
    if(!parsed.success)throw Error(parsed.error.issues[0]?.message||'Check your questions.');
    if(guided&&stage==='build'){setStage('delivery');return;}
-   const payload=requestKind?(initialRequest?{action:'UPDATE',formId:initialRequest.id,name,definition:parsed.data,version:initialRequest.version,active:requestActive}:{action:'CREATE',name,definition:parsed.data,artistId:currentArtist.id,requestType:requestKind,active:draftRequest?false:requestActive}):{action:'ADD_NATIVE_FORM',name,definition:parsed.data,artistId:currentArtist.id,audience,serviceId:serviceId||null,active:consentActive};
+   if(manualIndustry && consentActive && !serviceId)throw Error('Choose a matching service or save the form as inactive.');
+   const payload=requestKind?(initialRequest?{action:'UPDATE',formId:initialRequest.id,name,definition:parsed.data,version:initialRequest.version,active:requestActive}:{action:'CREATE',name,definition:parsed.data,artistId:currentArtist.id,requestType:requestKind,active:draftRequest?false:requestActive}):{action:'ADD_NATIVE_FORM',manualIndustry,name,definition:parsed.data,artistId:currentArtist.id,audience,serviceId:serviceId||null,active:consentActive};
    const response=await fetch(requestKind?'/api/request-forms':'/api/waiver-integrations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
    const data=await response.json();
    if(!response.ok)throw Error(typeof data.error==='string'?data.error:'Check the form details.');
-   setMessage(requestKind?'Request form saved.':'Maia form created. It is ready to assign to appointments.');
+   setMessage(requestKind?'Request form saved.':consentActive?'Maia form created. It is ready to assign to appointments.':'Inactive form saved.');
    setName('');setBody('');setFields([]);setLogoSelected(false);setPreparedFor(null);await onSaved(requestKind?'REQUEST':'CONSENT');
   } catch(error) {setMessage(error instanceof Error?error.message:'Unable to save.');}
   finally {setSaving(false);}
@@ -175,6 +182,7 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
  }
  function confirmAudienceChange(){
   if(!pendingAudience)return;
+  if(manualIndustry){setServiceId('');setConsentActive(true);}
   setAudience(pendingAudience);setName('');setBody('');setFields([]);setLogoSelected(false);
   setPreparedFor(null);setNameError(false);setMessage('');setPreviewError('');
   audienceDialog.current?.close();
@@ -239,7 +247,16 @@ export default function NativeEditor({currentArtist,artistProfileCount,studioBra
    <div className="forms-flow-heading"><h2 id="client-preview-title">Client preview</h2><button type="button" onClick={()=>clientPreview.current?.close()}>Close preview</button></div>
    <ClientFormPreview name={name} body={body} fields={fields} logoUrl={logoSelected&&currentLogoId?`/api/public/studio-logo/${currentLogoId}`:null} request={Boolean(requestKind)} minor={audience==='MINOR'}/>
   </dialog>
-  {stage==='delivery'&&<section className="forms-delivery">
+  {manualIndustry&&(!guided||stage==='delivery')&&<section className="forms-delivery">
+   <h3>Manual assignment</h3>
+   <p>Choose one matching service to make this form available to staff. Maia won’t send it automatically.</p>
+   <label>Use with<select value={serviceId} onChange={event=>{setServiceId(event.target.value);setConsentActive(Boolean(event.target.value));}}>
+    <option value="">Save as inactive</option>
+    {services.filter(service=>service.artistId===currentArtist.id&&matchesManualService(manualIndustry,service.serviceType)).map(service=><option key={service.id} value={service.id}>{service.name}</option>)}
+   </select></label>
+   {guided&&<button type="button" className="forms-flow-text" onClick={()=>setStage('build')}>Back to editor</button>}
+  </section>}
+  {!manualIndustry&&stage==='delivery'&&<section className="forms-delivery">
    <h3>{name}</h3>
    {requestKind ? <><p>Clients can open this form whenever you share its link.</p><label className="check"><input type="checkbox" checked={requestActive} onChange={event=>setRequestActive(event.target.checked)}/> Activate public link</label></> : <>
     <label className="check"><input type="checkbox" checked={consentActive} onChange={event=>setConsentActive(event.target.checked)}/> Available for appointments</label>
@@ -288,7 +305,7 @@ function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,
  function dismiss(){dialog.current?.close();onClose();}
  function apply(kind:FormStarterKind){const failure=onApply(kind,draftBrand);if(failure)setError(failure);else dialog.current?.close();}
  function choose(kind:FormStarterKind){if(hasEdits)setPending(kind);else apply(kind);}
- const title=(kind:FormStarterKind)=>kind==='LASHES_REQUEST_STARTER'?'Lashes & Brows Request Form':industryIntakeTemplates.find(item=>item.kind===kind)?.title||requestStarterMetadata.find(item=>item.kind===kind)?.name|| (kind==='TATTOO'?'Tattoo consent · adult':kind==='PIERCING'?'Piercing consent · adult':kind==='MINOR_TATTOO'?'Minor Tattoo Consent':'Minor Piercing Consent');
+ const title=(kind:FormStarterKind)=>kind==='LASHES_REQUEST_STARTER'?'Lashes & Brows Request Form':industryIntakeTemplates.find(item=>item.kind===kind)?.title||requestStarterMetadata.find(item=>item.kind===kind)?.name||consentStarterMetadata.find(item=>item.kind===kind)?.title||'Form template';
  const suggestions=suggestedStarters(specialties,audience);
  const available=purpose==='REQUEST'?[]:consentCatalog(specialties,audience);
  const intakeTemplates=purpose==='REQUEST'||!specialties.consentFormsEnabled?[]:[
@@ -304,7 +321,7 @@ function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,
   <div className="template-picker-body">
   {error&&<p role="alert">{error}</p>}
   {pending?<div className="template-picker-confirm"><p>Replace your current unsaved draft with “{title(pending)}”?</p><div><button type="button" className="template-picker-primary" onClick={()=>apply(pending)}>Replace draft</button><button type="button" autoFocus onClick={dismiss}>Keep editing</button></div></div>:<>
-   {available.length||requests.length||intakeTemplates.length?<><p>{purpose==='REQUEST'?'Request templates collect inquiries for staff review.':audience==='ADULT'?'Adult starters use your studio and artist’s names.':audience==='MINOR'?'Minor starters identify the parent or legal guardian as the signer.':'Choosing a consent template sets its audience to match its wording.'} Each is an editable starting point for review before saving.</p>
+   {available.length||requests.length||intakeTemplates.length?<><p>{purpose==='REQUEST'?'Request templates collect inquiries for staff review.':audience==='ADULT'?'Adult templates use your studio and provider names.':audience==='MINOR'?'Minor starters identify the parent or legal guardian as the signer.':'Choosing a consent template sets its audience to match its wording.'} Each is an editable starting point for review before saving.</p>
    {available.length>0&&<label>Brand or studio name<input maxLength={160} value={draftBrand} onChange={event=>setDraftBrand(event.target.value)} placeholder="Your brand name"/></label>}
    {!artistName&&<p role="status">Your artist profile must be linked before applying a template.</p>}
    {available.length>0&&!draftBrand.trim()&&<p role="status">Enter a brand or studio name to apply a template.</p>}
@@ -313,10 +330,10 @@ function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,
     {requests.map(item=><button type="button" key={item.kind} disabled={!artistName} onClick={()=>choose(item.kind)}><strong>{item.name}</strong><span>Inquiry for staff review, without a signature or booking.</span></button>)}
     {available.map(kind=><button type="button" key={kind} disabled={!artistName||!draftBrand.trim()} onClick={()=>choose(kind)}>
      <strong>{title(kind)}</strong>
-     <span>{kind.startsWith('MINOR_')?'Minor’s details and consent signed by a parent or legal guardian.':'Procedure details, risks, aftercare, and adult consent.'}</span>
+     <span>{kind.startsWith('MINOR_')?'Minor’s details and consent signed by a parent or legal guardian.':'Service details, acknowledgments and adult consent.'}</span>
     </button>)}
    </div>
-   {available.length>0&&<details><summary>About these consent starters</summary><p>These editable examples cover procedure details, risk acknowledgment, voluntary consent, questions, aftercare, and optional photo or apprentice permission. Review them for your services and local requirements before use. They include an optional photo ID element; select it to require an upload if your studio needs it. They do not include medical questionnaires or staff-only records.</p><p>Reference examples:</p><ul>{consentStarterReferences.map(reference=><li key={reference.url}><a href={reference.url} target="_blank" rel="noreferrer">{reference.name}</a></li>)}</ul></details>}
+   {available.length>0&&<details><summary>About these consent starters</summary><p>Review the wording, risks, age requirements and care instructions for each service before use. A guardian signature alone does not establish eligibility. These templates do not include a medical screening.</p><p>Body art references</p><ul>{consentStarterReferences.map(reference=><li key={reference.url}><a href={reference.url} target="_blank" rel="noreferrer">{reference.name}</a></li>)}</ul></details>}
    {intakeTemplates.length>0&&<details>
     <summary>Client intake templates ({intakeTemplates.length})</summary>
     <p>Collect preferences before a visit. These forms do not include procedure consent.</p>

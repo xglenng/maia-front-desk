@@ -1,3 +1,4 @@
+import {manualIndustryFor, matchesManualService} from './manual-consent';
 export type WaiverAudience = "ANY" | "ADULT" | "MINOR";
 export type WaiverCandidate = {
   id: string;
@@ -17,6 +18,8 @@ export function consentServiceScope(form:{metadata?:unknown}):string|null {
  return scope==null?null:isConsentService(scope)?String(scope):'INVALID';
 }
 export function consentFormMatchesService(form:{serviceId:string|null;metadata?:unknown},serviceId:string|null,serviceType?:string|null){
+ const industry=manualIndustryFor(form);
+ if(industry)return Boolean(serviceId && form.serviceId===serviceId && matchesManualService(industry,serviceType));
  const scope=consentServiceScope(form);
  return (!form.serviceId||form.serviceId===serviceId)&&(!scope||scope===serviceType);
 }
@@ -33,7 +36,7 @@ export function ageOn(dateOfBirth: string | Date | null, onDate: Date) {
 
 export function selectWaiverForm<T extends WaiverCandidate>(candidates: T[], input: { artistId: string; serviceId: string | null; isMinor: boolean | null; serviceType?:string|null }): T | null {
   return candidates
-    .filter(candidate => candidate.active)
+    .filter(candidate => candidate.active && !manualIndustryFor(candidate))
     .filter(candidate => !candidate.artistId || candidate.artistId === input.artistId)
     .filter(candidate => consentFormMatchesService(candidate,input.serviceId,input.serviceType))
     .filter(candidate => input.isMinor == null ? candidate.audience === "ANY" : candidate.audience === "ANY" || candidate.audience === (input.isMinor ? "MINOR" : "ADULT"))

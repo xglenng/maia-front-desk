@@ -1,3 +1,4 @@
+import {manualIndustryFor} from '@/packages/waivers/manual-consent';
 import {preparedConsentToken} from '@/packages/waivers/prepare-paid.server';
 import {consentShareUrl} from '@/packages/waivers/share-link';
 import {createConsentAssignment,ConsentVersionError} from '@/packages/waivers/versions.server';
@@ -30,6 +31,7 @@ async function handleGET(request: NextRequest) {
     clientDateOfBirth: clients.dateOfBirth,
     artistName: artists.displayName,
     serviceName: services.name,
+    serviceType: services.serviceType,
   }).from(appointments)
     .leftJoin(clients, and(eq(appointments.clientId, clients.id), eq(appointments.organizationId, clients.organizationId)))
     .innerJoin(artists, and(eq(appointments.artistId, artists.id), eq(appointments.organizationId, artists.organizationId)))
@@ -65,9 +67,16 @@ async function handlePOST(request: NextRequest) {
   const forms = await db.select().from(externalWaiverForms).where(and(eq(externalWaiverForms.organizationId, user.organization_id), eq(externalWaiverForms.active, true)));
   
   const [service]=appointment.serviceId?await db.select({serviceType:services.serviceType}).from(services).where(and(eq(services.id,appointment.serviceId),eq(services.organizationId,user.organization_id),eq(services.artistId,appointment.artistId))).limit(1):[];
-  if(appointment.serviceId&&!isConsentService(service?.serviceType))return NextResponse.json({error:'Consent forms apply only to tattoo and piercing services.'},{status:409});
   const age = client ? ageOn(client.dateOfBirth, appointment.startsAt) : null;
   const selected = parsed.data.externalWaiverFormId ? forms.find(form => form.id === parsed.data.externalWaiverFormId) : selectWaiverForm(forms, { artistId: appointment.artistId, serviceId: appointment.serviceId, serviceType:service?.serviceType, isMinor: age == null ? null : age < 18 });
+  if(selected && manualIndustryFor(selected)){
+    if(!organization?.consentFormsEnabled || !parsed.data.externalWaiverFormId || selected.provider!=='MAIA' || selected.artistId!==appointment.artistId)
+      return NextResponse.json({error:'Choose an enabled consent form for this provider.'},{status:409});
+    if(age!==null && selected.audience!=='ANY' && selected.audience!==(age<18?'MINOR':'ADULT'))
+      return NextResponse.json({error:'Choose a consent form matching the client’s age.'},{status:409});
+  } else if(appointment.serviceId&&!isConsentService(service?.serviceType)){
+    return NextResponse.json({error:'Choose a consent form linked to this appointment’s service.'},{status:409});
+  }
   if (selected && selected.artistId && selected.artistId !== appointment.artistId) return NextResponse.json({error:"This form belongs to another artist."},{status:403});
   if (selected?.serviceId && selected.serviceId !== appointment.serviceId) return NextResponse.json({error:"This form is assigned to a different service."},{status:409});
   if(selected&&!consentFormMatchesService(selected,appointment.serviceId,service?.serviceType))return NextResponse.json({error:'This form does not apply to the appointment service type.'},{status:409});
@@ -99,7 +108,7 @@ async function handlePOST(request: NextRequest) {
     if (!conversation) conversation = (await db.insert(conversations).values({ organizationId: user.organization_id, artistId: appointment.artistId, clientId: client.id, channel: "SMS", status: "OPEN", aiEnabled: true, lastMessageAt: now }).returning())[0];
     await db.insert(messages).values({ conversationId: conversation.id, senderType: "SYSTEM", role: "assistant", content: body, externalMessageId: sent.sid, metadata: { waiverAssignmentId: assignment.id, provider: "twilio", studioPhone: sent.studioPhone } });
     await db.update(conversations).set({ lastMessageAt: now, updatedAt: now }).where(eq(conversations.id, conversation.id));
-    if (dueAt.getTime() > Date.now() + 60_000) await db.insert(automationJobs).values({
+    if (!manualIndustryFor(selected) && dueAt.getTime() > Date.now() + 60_000) await db.insert(automationJobs).values({
       organizationId: user.organization_id,
       artistId: appointment.artistId,
       clientId: client.id,

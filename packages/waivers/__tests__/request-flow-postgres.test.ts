@@ -330,12 +330,58 @@ test('request migration and routes support isolated forms, uploads, retries and 
     assert.equal((await processClaimedAutomationJob(reminder)).status,'CANCELLED');
     assert.equal((await local.query('SELECT last_error_code FROM automation_jobs WHERE id=$1',[reminderId])).rows[0].last_error_code,'CONSENT_FORMS_DISABLED');
     const assignedService=randomUUID(),otherService=randomUUID(),serviceForm=randomUUID();
-    await local.query("INSERT INTO services(id,organization_id,artist_id,service_type,name,duration_minutes,pricing_type,base_price_cents) VALUES($1,$3,$4,'HAIR','Hair',60,'FLAT',5000),($2,$3,$4,'NAILS','Nails',60,'FLAT',5000)",[assignedService,otherService,org,artist]);
+    await local.query("INSERT INTO services(id,organization_id,artist_id,service_type,name,duration_minutes,pricing_type,base_price_cents) VALUES($1,$3,$4,'MASSAGE','Massage therapy',60,'FLAT',5000),($2,$3,$4,'NAILS','Nails',60,'FLAT',5000)",[assignedService,otherService,org,artist]);
     await local.query('UPDATE appointments SET service_id=$1 WHERE id=$2',[assignedService,appointment]);
     await local.query("INSERT INTO external_waiver_forms(id,organization_id,artist_id,service_id,provider,name,form_url,audience) VALUES($1,$2,$3,$4,'LINK','Synthetic other service','https://example.test/form','ANY')",[serviceForm,org,artist,otherService]);
     const {POST:assignWaiver}=await import('@/app/api/waiver-assignments/route');
     const badService=await assignWaiver(authenticated('/api/waiver-assignments','b',{action:'CREATE_LINK',appointmentId:appointment,externalWaiverFormId:serviceForm}),undefined);
     assert.equal(badService.status,409);
+    await updateSettings('a',{...settings,consentFormsEnabled:true});
+    const manual=buildConsentStarter('MASSAGE','Synthetic Studio','Synthetic Provider');
+    const saveManual=(serviceId:string|null,active=true)=>createConsent(authenticated('/api/waiver-integrations','b',{
+      action:'ADD_NATIVE_FORM',name:manual.name,definition:manual.definition,artistId:artist,
+      audience:manual.audience,manualIndustry:'MASSAGE',serviceId,active,
+    }),undefined);
+    assert.equal((await saveManual(otherService)).status,400);
+    assert.equal((await saveManual(null)).status,400);
+    assert.equal((await saveManual(null,false)).status,201);
+    const savedManual=await saveManual(assignedService);
+    assert.equal(savedManual.status,201);
+    const manualId=(await savedManual.json()).form.id;
+    const createLink=(cookie:string,formId?:string)=>assignWaiver(authenticated('/api/waiver-assignments',cookie,{
+      action:'CREATE_LINK',appointmentId:appointment,externalWaiverFormId:formId,
+    }),undefined);
+    assert.equal((await createLink('b')).status,409);
+    assert.ok([403,404].includes((await createLink('d',manualId)).status));
+    assert.ok([403,404].includes((await createLink('c',manualId)).status));
+    const updateManual=(serviceId:string|null)=>createConsent(authenticated('/api/waiver-integrations','b',{
+      action:'UPDATE_FORM',formId:manualId,category:'GENERAL',audience:'ADULT',artistId:artist,
+      serviceId,active:true,priority:100,collectsMedicalData:false,
+    }),undefined);
+    assert.equal((await updateManual(null)).status,400);
+    assert.equal((await updateManual(otherService)).status,400);
+    assert.equal((await updateManual(assignedService)).status,200);
+    await local.query("UPDATE clients SET date_of_birth='2025-01-01' WHERE id=$1",[client]);
+    assert.equal((await createLink('b',manualId)).status,409);
+    await local.query("UPDATE clients SET date_of_birth='1990-01-01' WHERE id=$1",[client]);
+    const link=await createLink('b',manualId);
+    assert.equal(link.status,201);
+    const token=new URL((await link.json()).url).searchParams.get('waiverToken');
+    const submitManual=(voluntary:boolean)=>signConsent(new NextRequest('http://localhost/api/public/waivers/native',{
+      method:'POST',headers:{origin:'http://localhost','content-type':'application/json'},
+      body:JSON.stringify({token,signedName:'Synthetic Client',agreed:true,
+        answers:{client_name:'Synthetic Client',date_of_birth:'1990-01-01',adult:true,appointment_date:'2035-01-08',
+          service_details:'Shoulder massage',service_review:true,questions:true,voluntary},
+        signature:{strokes:[[{x:0.1,y:0.5},{x:0.8,y:0.6}]]}}),
+    }));
+    assert.equal((await submitManual(false)).status,400);
+    const signedManual=await submitManual(true);
+    assert.equal(signedManual.status,200,await signedManual.clone().text());
+    await local.query('UPDATE appointments SET service_id=$1 WHERE id=$2',[otherService,appointment]);
+    assert.equal((await createLink('b',manualId)).status,409);
+    await local.query('UPDATE appointments SET service_id=$1 WHERE id=$2',[assignedService,appointment]);
+    await updateSettings('a',settings);
+    assert.equal((await createLink('b',manualId)).status,409);
     for (const kind of ['HAIR_REQUEST','NAILS_REQUEST','ESTHETICS_REQUEST'] as const) {
       const starter=buildRequestStarter(kind);
       const created=await saveForm(authenticated('/api/request-forms','b',{action:'CREATE',artistId:artist,name:starter.name,requestType:kind,definition:{body:starter.body,fields:starter.fields}}),undefined);

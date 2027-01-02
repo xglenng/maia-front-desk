@@ -1,3 +1,4 @@
+import {manualIndustryFor, manualIndustrySchema, matchesManualService} from '@/packages/waivers/manual-consent';
 import {consentServiceScope,isConsentService} from '@/packages/waivers/selection';
 import {contentHash,latestConsentVersion} from '@/packages/waivers/versions.server';
 import {canManageStudioSettings} from '@/packages/auth/settings-policy';
@@ -14,7 +15,7 @@ import { artists, organizations, consentFormVersions, externalWaiverAssignments,
 import {isMissingStudioLogoTable} from '@/packages/waivers/studio-logo-schema';
 
 const schema = z.discriminatedUnion("action", [
- z.object({action:z.literal("ADD_NATIVE_FORM"),name:z.string().trim().min(1).max(160),definition:nativeDefinition,artistId:z.string().uuid().nullable().optional(),audience:z.enum(["ANY","ADULT","MINOR"]).default("ADULT"),serviceId:z.string().uuid().nullable().optional(),active:z.boolean().optional()}),
+ z.object({action:z.literal("ADD_NATIVE_FORM"),manualIndustry:manualIndustrySchema.optional(),name:z.string().trim().min(1).max(160),definition:nativeDefinition,artistId:z.string().uuid().nullable().optional(),audience:z.enum(["ANY","ADULT","MINOR"]).default("ADULT"),serviceId:z.string().uuid().nullable().optional(),active:z.boolean().optional()}),
   z.object({ action: z.literal("CONNECT_JOTFORM"), apiKey: z.string().min(10), region: z.enum(["STANDARD", "EU", "HIPAA"]).default("STANDARD"), label: z.string().min(1).max(80).default("Jotform") }),
   z.object({ action: z.literal("SYNC"), connectionId: z.string().uuid() }),
   z.object({ action: z.literal("ROTATE_WEBHOOK"), connectionId: z.string().uuid() }),
@@ -67,7 +68,7 @@ async function handleGET(request: NextRequest) {
   ]);
   const ownRows=canManageStudioSettings(user.role)?artistRows:ownArtists;
   const ids=ownRows.map(a=>a.id);
-  return NextResponse.json({ studioBrand:organizationRows[0]?.publicName?.trim()||organizationRows[0]?.name||'', currentArtist:ownArtists.length===1?ownArtists[0]:null, artistProfileCount:ownArtists.length, studioLogoAssetId:logo.assetId, studioLogoAvailable:logo.available, isOwner:canManageStudioSettings(user.role),connections:canManageStudioSettings(user.role)?connections:[], forms:forms.filter(f=>canManageStudioSettings(user.role)||f.artistId&&ids.includes(f.artistId)).map(f=>({...f,serviceTypeScope:consentServiceScope(f),canDelete:canManageForm(user.role,ownArtists.map(a=>a.id),f.artistId)})), artists:ownRows, services:serviceRows.filter(s=>canManageStudioSettings(user.role)||ids.includes(s.artistId)) });
+  return NextResponse.json({ studioBrand:organizationRows[0]?.publicName?.trim()||organizationRows[0]?.name||'', currentArtist:ownArtists.length===1?ownArtists[0]:null, artistProfileCount:ownArtists.length, studioLogoAssetId:logo.assetId, studioLogoAvailable:logo.available, isOwner:canManageStudioSettings(user.role),connections:canManageStudioSettings(user.role)?connections:[], forms:forms.filter(f=>canManageStudioSettings(user.role)||f.artistId&&ids.includes(f.artistId)).map(f=>({...f,manualIndustry:manualIndustryFor(f),serviceTypeScope:consentServiceScope(f),canDelete:canManageForm(user.role,ownArtists.map(a=>a.id),f.artistId)})), artists:ownRows, services:serviceRows.filter(s=>canManageStudioSettings(user.role)||ids.includes(s.artistId)) });
 }
 
 async function handlePOST(request: NextRequest) {
@@ -84,12 +85,25 @@ async function handlePOST(request: NextRequest) {
     if (!organization?.enabled) return NextResponse.json({error:'Enable consent forms in business settings before creating or importing one.'},{status:409});
   }
   if(['CONNECT_JOTFORM','SYNC','ROTATE_WEBHOOK'].includes(input.action)&&!canManageStudioSettings(user.role))return NextResponse.json({error:'Only the studio owner can manage shared provider credentials.'},{status:403});
+  let linkedServiceType: string | undefined;
   if(input.action==='ADD_NATIVE_FORM'||input.action==='ADD_CUSTOM_FORM'||input.action==='UPDATE_FORM'){
    if(!canManageStudioSettings(user.role))return NextResponse.json({error:'Choose one of your own artist profiles.'},{status:403});
    if(input.artistId){const [artist]=await db.select({id:artists.id}).from(artists).where(and(eq(artists.id,input.artistId),eq(artists.organizationId,organizationId)));if(!artist)return NextResponse.json({error:'Artist not found.'},{status:404});}
-   if('serviceId' in input&&input.serviceId){const [service]=await db.select().from(services).where(and(eq(services.id,input.serviceId),eq(services.organizationId,organizationId)));const artistId=input.action==='ADD_NATIVE_FORM'?ownArtists[0]?.id:input.artistId;if(!service||artistId&&service.artistId!==artistId)return NextResponse.json({error:'Service does not belong to this artist.'},{status:400});if(!isConsentService(service.serviceType))return NextResponse.json({error:'Consent forms apply only to tattoo and piercing services.'},{status:400});if(input.action==='UPDATE_FORM'&&input.serviceTypeScope&&service.serviceType!==input.serviceTypeScope)return NextResponse.json({error:'The service does not match the selected consent service type.'},{status:400});}
+   if(input.serviceId){
+    const [service]=await db.select().from(services).where(and(eq(services.id,input.serviceId),eq(services.organizationId,organizationId)));
+    const artistId=input.action==='ADD_NATIVE_FORM'?ownArtists[0]?.id:input.artistId;
+    if(!service||artistId&&service.artistId!==artistId)return NextResponse.json({error:'Service does not belong to this artist.'},{status:400});
+    linkedServiceType=service.serviceType;
+    if(input.action!=='UPDATE_FORM'){
+     const manual=input.action==='ADD_NATIVE_FORM'&&input.manualIndustry;
+     if(manual ? !matchesManualService(manual,linkedServiceType) : !isConsentService(linkedServiceType))
+      return NextResponse.json({error:'Choose a service matching this consent form.'},{status:400});
+    }
+   }
   }
   if(input.action==='ADD_NATIVE_FORM'){
+   if(input.manualIndustry && !input.serviceId && input.active!==false)
+    return NextResponse.json({error:'Choose a matching service or save the form as inactive.'},{status:400});
    const ownProfile=ownArtists.length===1?ownArtists[0]:null;
    if(!ownProfile)return NextResponse.json({error:ownArtists.length?'More than one artist profile is linked to your sign-in. Ask the studio owner to resolve the profile before saving a form.':'No artist profile is linked to your sign-in in this studio. Ask the studio owner to create an artist profile and link it to your user before saving a form.'},{status:409});
    if(input.artistId&&input.artistId!==ownProfile.id)return NextResponse.json({error:'A consent form can only be created for the artist profile linked to your sign-in.'},{status:403});
@@ -100,7 +114,7 @@ async function handlePOST(request: NextRequest) {
    if(input.definition.fields?.some(field=>field.type==='PHOTO_ID')){const {identityImageStorageReady}=await import('@/packages/waivers/identity-image.server');if(!identityImageStorageReady())return NextResponse.json({error:'Private photo ID storage must be configured before saving this form.'},{status:503});}
    const form=await db.transaction(async tx=>{
     const [template]=await tx.insert(waiverTemplates).values({organizationId,name:input.name,body:input.definition.body,active:false}).returning();
-    const [created]=await tx.insert(externalWaiverForms).values({organizationId,name:input.name,provider:'MAIA',formUrl:'/waiver',artistId:ownProfile.id,audience:input.audience,serviceId:input.serviceId,active:input.active,completionMode:'HOSTED',metadata:{templateId:template.id,definition:input.definition}}).returning();
+    const [created]=await tx.insert(externalWaiverForms).values({organizationId,name:input.name,provider:'MAIA',formUrl:'/waiver',artistId:ownProfile.id,audience:input.audience,serviceId:input.serviceId,active:input.active,completionMode:'HOSTED',metadata:{templateId:template.id,definition:input.definition,manualIndustry:input.manualIndustry}}).returning();
     await tx.insert(consentFormVersions).values({organizationId,formId:created.id,version:1,name:input.name,audience:input.audience,definition:input.definition,templateId:template.id,contentHash:contentHash(input.name,input.audience,input.definition),createdByUserId:user.id});
     return created;
    });return NextResponse.json({form},{status:201});
@@ -150,6 +164,14 @@ async function handlePOST(request: NextRequest) {
     const [existingForm]=await tx.select().from(externalWaiverForms).where(and(eq(externalWaiverForms.id,input.formId),eq(externalWaiverForms.organizationId,organizationId),notArchived));
     if(!existingForm||!canManageForm(user.role,ownIds,existingForm.artistId))return {error:"Waiver form not found",status:404} as const;
     if(user.role!=="OWNER"&&(!input.artistId||!ownIds.includes(input.artistId)))return {error:"Choose one of your own artist profiles.",status:403} as const;
+    const manual=manualIndustryFor(existingForm);
+    if(manual){
+      if(input.artistId!==existingForm.artistId || input.serviceTypeScope || (input.active && !input.serviceId) ||
+         (input.serviceId && !matchesManualService(manual,linkedServiceType)))
+        return {error:'Choose a matching service for this provider or save the form as inactive.',status:400} as const;
+    } else if(input.serviceId && (!isConsentService(linkedServiceType) || input.serviceTypeScope && linkedServiceType!==input.serviceTypeScope)){
+      return {error:'The service does not match the selected consent service type.',status:400} as const;
+    }
     if(existingForm.provider==="MAIA"&&existingForm.audience!==input.audience){
       if(await latestConsentVersion(tx,organizationId,existingForm.id))return {error:"Use Edit form and publish a new version to change this consent form’s audience.",status:409} as const;
       const [issued]=await tx.select({id:externalWaiverAssignments.id}).from(externalWaiverAssignments).where(and(

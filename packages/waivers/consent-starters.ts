@@ -1,14 +1,25 @@
 import {nativeDefinition,type NativeDefinition,type NativeField} from './forms';
 import type {WaiverAudience} from './selection';
 
-export const consentStarterKinds = ['TATTOO','PIERCING','MINOR_TATTOO','MINOR_PIERCING'] as const;
-export type ConsentStarterKind = typeof consentStarterKinds[number];
+import {manualIndustrySchema} from './manual-consent';
+import {buildServiceConsent, serviceConsent} from './service-consent';
+
+const specialties = manualIndustrySchema.options;
 export const consentStarterMetadata = [
- {kind:'TATTOO',industry:'TATTOO',purpose:'CONSENT'},
- {kind:'PIERCING',industry:'PIERCING',purpose:'CONSENT'},
- {kind:'MINOR_TATTOO',industry:'TATTOO',purpose:'CONSENT'},
- {kind:'MINOR_PIERCING',industry:'PIERCING',purpose:'CONSENT'},
+ {kind:'TATTOO',industry:'TATTOO',purpose:'CONSENT',title:'Tattoo consent · adult'},
+ {kind:'PIERCING',industry:'PIERCING',purpose:'CONSENT',title:'Piercing consent · adult'},
+ {kind:'MINOR_TATTOO',industry:'TATTOO',purpose:'CONSENT',title:'Minor Tattoo Consent'},
+ {kind:'MINOR_PIERCING',industry:'PIERCING',purpose:'CONSENT',title:'Minor Piercing Consent'},
+ ...specialties.flatMap(industry => [
+   {kind:industry,industry,purpose:'CONSENT',title:serviceConsent[industry].name+' consent · adult'},
+   {kind:`MINOR_${industry}`,industry,purpose:'CONSENT',title:serviceConsent[industry].name+' consent · minor / guardian'},
+ ] as const),
 ] as const;
+export type ConsentStarterKind = typeof consentStarterMetadata[number]['kind'];
+export const consentStarterKinds = consentStarterMetadata.map(item => item.kind);
+export function isConsentStarter(kind:string):kind is ConsentStarterKind {
+ return consentStarterMetadata.some(item => item.kind === kind);
+}
 export function consentStarterKindsForAudience(audience:WaiverAudience):ConsentStarterKind[]{
  return consentStarterKinds.filter(kind=>audience==='ANY'||(audience==='ADULT'?!kind.startsWith('MINOR_'):kind.startsWith('MINOR_')));
 }
@@ -17,13 +28,17 @@ export const consentStarterReferences = [
  {name:'Southwest Utah Public Health: body art requirements',url:'https://swuhealth.gov/body-art/'},
 ] as const;
 
-// These are editable adult starters, not jurisdiction-specific approved forms.
+// These are editable starters, not jurisdiction-specific approved forms.
 // Brand and artist names are resolved when the artist loads a draft; saved evidence is immutable.
 export function buildConsentStarter(kind:ConsentStarterKind,brandName:string,artistName:string):{name:string;audience:'ADULT'|'MINOR';definition:NativeDefinition}{
  const brand=brandName.trim(),artist=artistName.trim();
  if(!brand||!artist||brand.length>160||artist.length>200)throw Error('Choose an artist and enter a brand name of 160 characters or fewer.');
- if(!consentStarterKinds.includes(kind))throw Error('Choose a consent template.');
+ const template=consentStarterMetadata.find(item=>item.kind===kind);
+ if(!template)throw Error('Choose a consent template.');
  const minor=kind.startsWith('MINOR_');
+ if(template.industry!=='TATTOO'&&template.industry!=='PIERCING'){
+  return buildServiceConsent(template.industry,minor,brand,artist);
+ }
  const tattoo=kind.endsWith('TATTOO');
  const procedure=tattoo?'tattoo':'piercing';
  const extra=tattoo
