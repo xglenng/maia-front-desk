@@ -10,7 +10,7 @@ import QuestionBuilder from './question-builder';
 import {nativeDefinition} from '@/packages/waivers/forms';
 import {buildConsentStarter,consentStarterReferences,type ConsentStarterKind} from '@/packages/waivers/consent-starters';
 import {buildRequestStarter,requestStarterMetadata,type RequestStarterKind} from '@/packages/waivers/request-starters';
-import {suggestedStarters} from '@/packages/waivers/starter-catalog';
+import {consentCatalog,suggestedStarters} from '@/packages/waivers/starter-catalog';
 import type {Industry} from '@/packages/onboarding/industry';
 import {requestDefinition,type RequestDefinition,type RequestField} from '@/packages/waivers/request-forms';
 import {isConsentService} from '@/packages/waivers/selection';
@@ -290,7 +290,7 @@ function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,
  function choose(kind:FormStarterKind){if(hasEdits)setPending(kind);else apply(kind);}
  const title=(kind:FormStarterKind)=>kind==='LASHES_REQUEST_STARTER'?'Lashes & Brows Request Form':industryIntakeTemplates.find(item=>item.kind===kind)?.title||requestStarterMetadata.find(item=>item.kind===kind)?.name|| (kind==='TATTOO'?'Tattoo consent · adult':kind==='PIERCING'?'Piercing consent · adult':kind==='MINOR_TATTOO'?'Minor Tattoo Consent':'Minor Piercing Consent');
  const suggestions=suggestedStarters(specialties,audience);
- const available=purpose==='REQUEST'?[]:suggestions.consent;
+ const available=purpose==='REQUEST'?[]:consentCatalog(specialties,audience);
  const intakeTemplates=purpose==='REQUEST'||!specialties.consentFormsEnabled?[]:[
   ...industryIntakeTemplates.filter(item=>specialties.industries.includes(item.industry)),
   ...industryIntakeTemplates.filter(item=>!specialties.industries.includes(item.industry)),
@@ -309,15 +309,21 @@ function TemplatePicker({specialties,audience,brand,artistName,hasEdits,onApply,
    {!artistName&&<p role="status">Your artist profile must be linked before applying a template.</p>}
    {available.length>0&&!draftBrand.trim()&&<p role="status">Enter a brand or studio name to apply a template.</p>}
    <div className="template-picker-options">
-    {intakeTemplates.map(item=><button type="button" key={item.kind} disabled={!artistName} onClick={()=>choose(item.kind)}><strong>{item.title}</strong><span>Collect client preferences and a signature before the visit.</span></button>)}
     {requests.length>0&&<button type="button" disabled={!artistName} onClick={()=>choose('LASHES_REQUEST_STARTER')}><strong>Lashes &amp; Brows Request Form</strong><span>Collect service inquiries for staff review.</span></button>}
     {requests.map(item=><button type="button" key={item.kind} disabled={!artistName} onClick={()=>choose(item.kind)}><strong>{item.name}</strong><span>Inquiry for staff review, without a signature or booking.</span></button>)}
-    {available.includes('TATTOO')&&<button type="button" disabled={!artistName||!draftBrand.trim()} onClick={()=>choose('TATTOO')}><strong>Tattoo consent · adult</strong><span>Adult tattoo procedure details, risks, aftercare, and consent.</span></button>}
-    {available.includes('PIERCING')&&<button type="button" disabled={!artistName||!draftBrand.trim()} onClick={()=>choose('PIERCING')}><strong>Piercing consent · adult</strong><span>Adult piercing procedure details, risks, aftercare, and consent.</span></button>}
-    {available.includes('MINOR_TATTOO')&&<button type="button" disabled={!artistName||!draftBrand.trim()} onClick={()=>choose('MINOR_TATTOO')}><strong>Minor Tattoo Consent</strong><span>Editable starting point for studio review, including the minor’s details and parent or legal guardian consent and signature.</span></button>}
-    {available.includes('MINOR_PIERCING')&&<button type="button" disabled={!artistName||!draftBrand.trim()} onClick={()=>choose('MINOR_PIERCING')}><strong>Minor Piercing Consent</strong><span>Editable starting point for studio review, including the minor’s details and parent or legal guardian consent and signature.</span></button>}
+    {available.map(kind=><button type="button" key={kind} disabled={!artistName||!draftBrand.trim()} onClick={()=>choose(kind)}>
+     <strong>{title(kind)}</strong>
+     <span>{kind.startsWith('MINOR_')?'Minor’s details and consent signed by a parent or legal guardian.':'Procedure details, risks, aftercare, and adult consent.'}</span>
+    </button>)}
    </div>
    {available.length>0&&<details><summary>About these consent starters</summary><p>These editable examples cover procedure details, risk acknowledgment, voluntary consent, questions, aftercare, and optional photo or apprentice permission. Review them for your services and local requirements before use. They include an optional photo ID element; select it to require an upload if your studio needs it. They do not include medical questionnaires or staff-only records.</p><p>Reference examples:</p><ul>{consentStarterReferences.map(reference=><li key={reference.url}><a href={reference.url} target="_blank" rel="noreferrer">{reference.name}</a></li>)}</ul></details>}
+   {intakeTemplates.length>0&&<details>
+    <summary>Client intake templates ({intakeTemplates.length})</summary>
+    <p>Collect preferences before a visit. These forms do not include procedure consent.</p>
+    <div className="template-picker-options">
+    {intakeTemplates.map(item=><button type="button" key={item.kind} disabled={!artistName} onClick={()=>choose(item.kind)}><strong>{item.title}</strong><span>Collect client preferences and a signature before the visit.</span></button>)}
+    </div>
+   </details>}
    </>:<p>No {purpose==='CONSENT'?'consent':'request'} templates are available for this selection. You can start from scratch instead.</p>}
   </>}
   </div>

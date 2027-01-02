@@ -14,3 +14,13 @@ export function suggestedStarters(settings: { industries: Industry[]; consentFor
       : [],
   };
 }
+
+// Specialties rank the catalog. Only the selected audience and form settings limit it.
+export function consentCatalog(settings: { industries: Industry[]; consentFormsEnabled: boolean }, audience: WaiverAudience) {
+  if (!settings.consentFormsEnabled) return [];
+  const kinds = consentStarterKindsForAudience(audience);
+  const preferred = consentStarterMetadata
+    .filter(item => settings.industries.includes(item.industry))
+    .map(item => item.kind);
+  return kinds.sort((a, b) => Number(preferred.includes(b)) - Number(preferred.includes(a)));
+}

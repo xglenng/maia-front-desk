@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {consentCatalog} from '../starter-catalog';
 import assert from 'node:assert/strict';
 import {buildConsentStarter,consentStarterKinds,consentStarterKindsForAudience} from '../consent-starters';
 import {nativeDefinition,validateNativeAnswers} from '../forms';
@@ -55,4 +56,14 @@ test('template generation requires explicit branding and does not share mutable 
  const first=buildConsentStarter('TATTOO','One','First');first.definition.fields![0].label='Changed';
  const second=buildConsentStarter('PIERCING','Two','Second');assert.notEqual(second.definition.fields![0].label,'Changed');
  assert.ok(!JSON.stringify(second).includes('First'));
+});
+
+test('consent picker shows the full audience-safe catalog even for a nails-only studio', () => {
+ const nails = {industries:['NAILS' as const], consentFormsEnabled:true};
+ assert.deepEqual(consentCatalog(nails,'ANY'), [...consentStarterKinds]);
+ assert.deepEqual(consentCatalog(nails,'ADULT'), ['TATTOO','PIERCING']);
+ assert.deepEqual(consentCatalog(nails,'MINOR'), ['MINOR_TATTOO','MINOR_PIERCING']);
+ assert.deepEqual(consentCatalog({...nails,consentFormsEnabled:false},'ANY'), []);
+ assert.deepEqual(consentCatalog({...nails,industries:['PIERCING']},'ANY'),
+   ['PIERCING','MINOR_PIERCING','TATTOO','MINOR_TATTOO']);
 });
