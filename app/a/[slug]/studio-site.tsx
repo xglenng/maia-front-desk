@@ -73,7 +73,6 @@ export default async function StudioSite({ params, searchParams, section }: {
   const contactHref = `${homeHref}/contact`;
   const bookingTarget = site.requests.length ? publicBookingTarget(site.requests) : undefined;
   const bookingHref = bookingTarget ? `${homeHref}/book${bookingTarget}` : undefined;
-  const privacy = webLink(site.legal?.privacy), terms = webLink(site.legal?.terms);
   return <main className={styles.site} inert={preview||undefined} data-design-preview={preview?'true':undefined} data-designed={site.design?'true':undefined} data-layout={site.design?.layout} data-alignment={site.design?.alignment} style={site.design?websiteDesignStyle(site.design) as CSSProperties:undefined}>
     {!section && !preview && <LegacySectionLinks homeHref={homeHref}/>}
     {preview&&<p className={styles.previewNotice}>Design preview · Not published. Request forms remain subject to their own publishing settings.</p>}
@@ -145,7 +144,15 @@ export default async function StudioSite({ params, searchParams, section }: {
         <span className={styles.sectionLabel}>Before your visit</span><h2>Frequently asked questions</h2>
         <div className={styles.faqs}>{site.faqs.map(faq => <details key={faq.id}><summary>{faq.question}</summary>{faq.location && <span className={styles.faqLocation}>{faq.location}</span>}<p>{faq.answer}</p></details>)}</div>
       </section>}
-      <footer className={styles.footer}><span>{site.name}</span><div>{site.smsLinks.map(link => <a key={link.url} href={link.url}>SMS preferences · {link.artist}</a>)}{privacy && <a href={privacy}>Studio Privacy Policy</a>}{terms && <a href={terms}>Studio Terms</a>}<a href="/legal/privacy">Maia Privacy Policy</a><a href="/legal/terms">Maia Terms &amp; Conditions</a><span>Powered by Maia</span></div></footer>
+      <footer className={styles.footer}>
+        <span>{site.name}</span>
+        <div>
+          {site.smsLinks.map(link => <a key={link.url} href={link.url}>SMS preferences · {link.artist}</a>)}
+          <a href="/legal/privacy">Maia Privacy Policy</a>
+          <a href="/legal/terms">Maia Terms &amp; Conditions</a>
+          <span>Powered by Maia</span>
+        </div>
+      </footer>
     </div>
   </main>;
 }
