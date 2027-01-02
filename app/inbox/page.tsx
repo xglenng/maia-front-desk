@@ -451,7 +451,7 @@ export default function InboxPage() {
         })}`} className="inbox-assistant-settings" onClick={() => {
           try { window.sessionStorage.setItem(inboxSearchKey, search); } catch {}
         }}>
-          <UiIcon name="settings" /> AI assistant settings
+          <UiIcon name="settings" /> Configure
         </a>
       )}
     </header>
