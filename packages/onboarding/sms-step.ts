@@ -26,3 +26,19 @@ export function resolveSmsStep(facts: SmsStepFacts): SmsStepId {
   if (notSubmitted && !readiness.ready && !consentFormsReady) return 'consent';
   return 'campaign';
 }
+
+type ReviewPhone = {phoneNumber: {phoneNumber:string; complianceStatus:string; sid?:string|null; provider?:string} | null};
+
+// Pending numbers are assigned but stay inactive until verification succeeds.
+// Keep the wizard available when another assigned line has a different status.
+export function pendingTollFreeNumber(phones: ReviewPhone[]): string | null {
+  let number: string | null = null;
+  for (const {phoneNumber: phone} of phones) {
+    if (!phone) continue;
+    if (phone.complianceStatus !== 'TOLL_FREE_PENDING' || !isUsTollFreeNumber(phone.phoneNumber)
+      || phone.sid?.startsWith('PNMOCK') || (phone.provider && phone.provider !== 'twilio')
+      || (number && number !== phone.phoneNumber)) return null;
+    number = phone.phoneNumber;
+  }
+  return number;
+}

@@ -111,3 +111,8 @@
  padding:10px 16px;
  text-decoration:none;
 }
+
+.sms-review { max-width: 36rem; margin-top: 24px; }
+.sms-review .studio-texting-number { border-inline-start-color: #72518f; }
+.sms-review .studio-texting-number span { padding: 5px 12px; border-radius: 20px; background: #efe6f7; color: #432a50; font-weight: 600; }
+.sms-review p { line-height: 1.5; }

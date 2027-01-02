@@ -5,6 +5,8 @@ import { hostedAppointmentMessaging } from '@/packages/compliance/toll-free-host
 import { generatePrivacyPolicy, generateTerms } from '@/packages/compliance/legal-pages';
 import { normalizePhone } from '@/packages/consent/normalize-phone';
 import { LegalDocument } from '@/components/legal-document';
+import TollFreeReview from './toll-free-review';
+import {pendingTollFreeNumber} from '@/packages/onboarding/sms-step';
 import CampaignRegistration from './campaign-registration';
 import {isUsTollFreeNumber} from '@/packages/integrations/phone-number-type';
 type StudioSmsPrefill = {
@@ -56,7 +58,7 @@ const fields = [...contactFields.filter(([key]) => key !== 'BusinessAddressLine2
 export default function MessagingRegistration({artistId,managed=false,inOnboarding=false,fromWelcome=false,onBusyChange,onQueued}:{
  artistId?:string;managed?:boolean;inOnboarding?:boolean;fromWelcome?:boolean;onBusyChange?:(busy:boolean)=>void;onQueued?:()=>void;
 }){
- const user=useSession();const [phones,setPhones]=useState<Phone[]>([]),[selected,setSelected]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(''),[status,setStatus]=useState('');
+ const user=useSession();const [phones,setPhones]=useState<Phone[]>([]),[selected,setSelected]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState('');
  useEffect(()=>{let cancelled=false;if(!user?.organization_id)return;setLoading(true);setError('');fetch('/api/twilio/status',{cache:'no-store'}).then(async r=>{const b=await r.json();if(!r.ok)throw Error(b.error||'Unable to load numbers.');return b;}).then(b=>{if(cancelled)return;setPhones(b.artists);setSelected(artistId||b.defaultArtistId||b.artists[0]?.artist.id||'');}).catch(e=>{if(!cancelled)setError(e.message);}).finally(()=>{if(!cancelled)setLoading(false);});return()=>{cancelled=true;};},[user?.organization_id,artistId]);
  const [setupChecked,setSetupChecked]=useState(false);
  const [setupError,setSetupError]=useState('');
@@ -138,7 +140,7 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
   return () => controller.abort();
  }, [managed, user?.organization_id, detailsArtistId, scope, setup?.status, setupChecked]);
  const phone=phones.find(row=>row.artist.id===selected);
- useEffect(()=>{setStatus(phone?.phoneNumber?.complianceStatus||'');},[selected,phone?.phoneNumber?.complianceStatus]);
+ const status=phone?.phoneNumber?.complianceStatus||'';
  async function send(action:'SUBMIT'|'SYNC'|'QUEUE_SHARED',event?:FormEvent<HTMLFormElement>){
   event?.preventDefault();if(busy)return;setBusy(true);onBusyChange?.(true);setError('');setResult('');
   const form=event?new FormData(event.currentTarget):null;
@@ -166,7 +168,9 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
    OptInType: 'WEB_FORM',
    MessageVolume: form.get('MessageVolume'),
   } : undefined;
-  try{const r=await fetch('/api/twilio/toll-free',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId:user?.organization_id,artistId:selected,action,...(action==='QUEUE_SHARED'?{customerType:form?.get('customerType')}:{}),...(details?{details,confirmed:form?.get('confirmed')==='on'}:{})})});const b=await r.json();if(!r.ok)throw Error(b.error||'Unable to update verification.');if(action==='QUEUE_SHARED'){setCompleteVerification(false);setSetup(b.setup);onQueued?.();return;}setStatus(b.status);setResult(b.message);if(b.phoneNumber)setPhones(rows=>rows.map(row=>row.artist.id===selected?{...row,phoneNumber:{phoneNumber:b.phoneNumber,complianceStatus:row.phoneNumber?.complianceStatus||b.status}}:row));}catch(e){setError(e instanceof Error?e.message:'Unable to update verification.');}finally{setBusy(false);onBusyChange?.(false);}
+  try{const r=await fetch('/api/twilio/toll-free',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId:user?.organization_id,artistId:selected,action,...(action==='QUEUE_SHARED'?{customerType:form?.get('customerType')}:{}),...(details?{details,confirmed:form?.get('confirmed')==='on'}:{})})});const b=await r.json();if(!r.ok)throw Error(b.error||'Unable to update verification.');if(action==='QUEUE_SHARED'){setCompleteVerification(false);setSetup(b.setup);onQueued?.();return;}setResult(b.message);
+   if(b.phoneNumber)setPhones(rows=>rows.map(row=>row.artist.id===selected
+    ? {...row,phoneNumber:{...row.phoneNumber,phoneNumber:b.phoneNumber,complianceStatus:b.status}} :row));}catch(e){setError(e instanceof Error?e.message:'Unable to update verification.');}finally{setBusy(false);onBusyChange?.(false);}
  }
  async function reserveNumber(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
@@ -232,6 +236,8 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  }
  if (managed && setup && !reviewingAssigned) {
   const { phone_number: studioNumber, status: setupStatus } = setup;
+  if(!inOnboarding&&!fromWelcome&&setupStatus==='PENDING_REVIEW'&&studioNumber&&isUsTollFreeNumber(studioNumber))
+   return <TollFreeReview number={studioNumber}/>;
   const statusMessage = setupStatus === 'APPROVED'
    ? 'Approved for texting. Client SMS consent still applies.'
    : setupStatus === 'ACTION_REQUIRED'
@@ -286,17 +292,23 @@ export default function MessagingRegistration({artistId,managed=false,inOnboardi
  if(loading)return <p role="status">Loading messaging registration…</p>;
  if(!phone||(!phone.phoneNumber&&!managed))return <section><h2>Messaging registration</h2>{error&&<p role="alert">{error}</p>}<p>Get a toll-free number in Phone setup first.</p><a href="/settings/sms?tab=phone">Phone setup →</a></section>;
  if(!managed&&phone.phoneNumber&&!isUsTollFreeNumber(phone.phoneNumber.phoneNumber))return <CampaignRegistration embedded includeBusinessSetup={false} artistId={selected}/>;
- return <section className="toll-free-registration">
- <h2>{managed ? (reviewing ? 'Review messaging verification' : 'Confirm your business details') : 'Toll-free verification'}</h2>
- <p>{managed ? (reviewing ? 'Review the details Twilio needs to approve texting for your studio.' : 'Enter the contact and address for the business that will use this number.') : 'Verify this artist’s toll-free number with Twilio. Texting requires approval and client consent.'}</p>
- {(!managed || (phones.length > 1 && !reviewingAssigned)) && <label>{managed ? 'Provider used for opt-in evidence' : 'Artist'}
+ const artistPicker=<label>{managed ? 'Provider used for opt-in evidence' : 'Artist'}
   <select value={selected} disabled={busy} onChange={event => {
    setSelected(event.target.value);
    setReviewScope(null);
    setResult('');
    setError('');
   }}>{phones.map(row => <option key={row.artist.id} value={row.artist.id}>{row.artist.displayName}</option>)}</select>
- </label>}
+ </label>;
+ const pending=!managed && pendingTollFreeNumber([phone]);
+ if(pending)return <section>
+  {phones.length>1 && artistPicker}
+  <TollFreeReview number={pending}/>
+ </section>;
+ return <section className="toll-free-registration">
+ <h2>{managed ? (reviewing ? 'Review messaging verification' : 'Confirm your business details') : 'Toll-free verification'}</h2>
+ <p>{managed ? (reviewing ? 'Review the details Twilio needs to approve texting for your studio.' : 'Enter the contact and address for the business that will use this number.') : 'Verify this artist’s toll-free number with Twilio. Texting requires approval and client consent.'}</p>
+ {(!managed || (phones.length > 1 && !reviewingAssigned)) && artistPicker}
  {phone.phoneNumber && <><p><strong>{phone.phoneNumber.phoneNumber}</strong> · {status==='TOLL_FREE_PENDING'?'In Review':status.replaceAll('_',' ')}</p><button type="button" className="studio-texting-secondary" disabled={busy} onClick={() => void send('SYNC')}>{busy ? 'Checking…' : 'Sync toll-free status'}</button></>}
  {error && <p role="alert">{error}</p>}
  {result && <p role="status">{result}</p>}
